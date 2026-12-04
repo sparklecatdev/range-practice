@@ -5,7 +5,7 @@ Range Practice is a client mod for Minecraft Java Edition 1.8.9. Gameplay module
 ## Install
 
 1. Install [Forge 1.8.9](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.8.9.html).
-2. Copy `range-practice-1.0.0.jar` into the Forge profile’s `mods` folder.
+2. Download the JAR from [GitHub Releases](https://github.com/sparklecatdev/range-practice/releases/latest) and copy it into the Forge profile’s `mods` folder.
 3. Launch Forge, enter a world, and press **Right Shift**.
 
 ## Pit multiplayer
