@@ -1,0 +1,223 @@
+package dev.range.practice;
+
+import dev.range.practice.Controls.Module;
+import dev.range.practice.Controls.Option;
+import dev.range.practice.PracticeHud.Widget;
+
+import java.awt.Point;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Properties;
+import java.util.stream.Stream;
+
+final class SettingsStore {
+    private static final String PIT_SERVER = "pit.server";
+    private final Path root;
+
+    SettingsStore(Path root) {
+        this.root = root;
+    }
+
+    void load(Controls controls) throws IOException {
+        Properties data = read(root.resolve("settings.properties"));
+        controls.pitServer = data.getProperty(PIT_SERVER, "");
+        apply(data, controls);
+    }
+
+    void save(Controls controls) throws IOException {
+        writeSettings(snapshot(controls), controls);
+    }
+
+    List<String> profiles() throws IOException {
+        Path directory = root.resolve("profiles");
+        if (!Files.isDirectory(directory)) {
+            return Collections.emptyList();
+        }
+        List<String> profiles = new ArrayList<>();
+        try (Stream<Path> files = Files.list(directory)) {
+            files.filter(Files::isRegularFile).map(file -> file.getFileName().toString())
+                .filter(name -> name.endsWith(".properties"))
+                .map(name -> name.substring(0, name.length() - ".properties".length()))
+                .filter(SettingsStore::validName).sorted(String.CASE_INSENSITIVE_ORDER)
+                .forEach(profiles::add);
+        }
+        return profiles;
+    }
+
+    void saveProfile(String name, Controls controls) throws IOException {
+        write(profile(name), snapshot(controls));
+    }
+
+    void loadProfile(String name, Controls controls) throws IOException {
+        Path profile = profile(name);
+        if (!Files.isRegularFile(profile)) {
+            throw new IOException("Profile is unavailable");
+        }
+        Properties data = read(profile);
+        writeSettings(data, controls);
+        apply(data, controls);
+    }
+
+    void deleteProfile(String name) throws IOException {
+        Files.delete(profile(name));
+    }
+
+    private Path profile(String name) {
+        if (!validName(name)) {
+            throw new IllegalArgumentException("Use 1–24 letters, numbers, spaces, hyphens or underscores");
+        }
+        return root.resolve("profiles").resolve(name + ".properties");
+    }
+
+    private static boolean validName(String name) {
+        return name.matches("[A-Za-z0-9][A-Za-z0-9 _-]{0,23}") && name.equals(name.trim());
+    }
+
+    void reloadScripts(Controls controls) throws IOException {
+        applyScripts(read(root.resolve("settings.properties")), controls);
+    }
+
+    private void writeSettings(Properties data, Controls controls) throws IOException {
+        data.setProperty(PIT_SERVER, controls.pitServer);
+        write(root.resolve("settings.properties"), data);
+    }
+
+    private static Properties snapshot(Controls controls) {
+        Properties data = new Properties();
+        data.setProperty("chat", Boolean.toString(controls.chat));
+        for (String key : controls.pitPreferences.stringPropertyNames()) {
+            data.setProperty("pit.preference." + key, controls.pitPreferences.getProperty(key));
+        }
+        for (Widget widget : Widget.values()) {
+            Point position = controls.hudPositions.get(widget);
+            data.setProperty(widget.key + ".x", Integer.toString(position.x));
+            data.setProperty(widget.key + ".y", Integer.toString(position.y));
+        }
+        for (Module module : Module.values()) {
+            String name = module.name().toLowerCase(Locale.ROOT);
+            data.setProperty(name + ".enabled", controls.enabled.get(module).toString());
+            data.setProperty(name + ".locked", controls.locked.get(module).toString());
+            data.setProperty(name + ".key", controls.keys.get(module).toString());
+        }
+        for (Option option : Option.values()) {
+            data.setProperty(option.name().toLowerCase(Locale.ROOT), controls.values.get(option).toString());
+        }
+        recordScripts(controls, data);
+        return data;
+    }
+
+    private static void apply(Properties data, Controls controls) {
+        controls.chat = bool(data, "chat", true);
+        controls.pitPreferences.clear();
+        for (String key : data.stringPropertyNames()) {
+            if (key.startsWith("pit.preference.")) {
+                controls.pitPreferences.setProperty(key.substring("pit.preference.".length()), data.getProperty(key));
+            }
+        }
+        for (Widget widget : Widget.values()) {
+            controls.hudPositions.get(widget).setLocation(
+                number(data, widget.key + ".x", widget.defaultX, 0, 1000),
+                number(data, widget.key + ".y", widget.defaultY, 0, 1000));
+        }
+        for (Module module : Module.values()) {
+            String name = module.name().toLowerCase(Locale.ROOT);
+            controls.enabled.put(module, bool(data, name + ".enabled", module == Module.HUD_STATS));
+            controls.locked.put(module, bool(data, name + ".locked", false));
+            controls.keys.put(module, number(data, name + ".key", 0, -100, 255));
+        }
+        for (Option option : Option.values()) {
+            controls.values.put(option, number(data, option.name().toLowerCase(Locale.ROOT),
+                option.initial, option.min, option.max));
+        }
+        applyScripts(data, controls);
+    }
+
+    private static void recordScripts(Controls controls, Properties data) {
+        data.setProperty("scripts.count", Integer.toString(controls.scripts.size()));
+        for (int index = 0; index < controls.scripts.size(); index++) {
+            ScriptRule rule = controls.scripts.get(index);
+            String prefix = "script." + index + ".";
+            data.setProperty(prefix + "enabled", Boolean.toString(rule.enabled));
+            data.setProperty(prefix + "trigger", rule.trigger.name());
+            data.setProperty(prefix + "action", rule.action.name());
+            data.setProperty(prefix + "cooldown", Integer.toString(rule.cooldown));
+        }
+    }
+
+    private static void applyScripts(Properties data, Controls controls) {
+        controls.scripts.clear();
+        int count = number(data, "scripts.count", 0, 0, ScriptRule.LIMIT);
+        for (int index = 0; index < count; index++) {
+            String prefix = "script." + index + ".";
+            ScriptRule rule = new ScriptRule();
+            rule.enabled = bool(data, prefix + "enabled", true);
+            rule.trigger = choice(ScriptRule.Trigger.class, data.getProperty(prefix + "trigger"), rule.trigger);
+            rule.action = choice(ScriptRule.Action.class, data.getProperty(prefix + "action"), rule.action);
+            rule.cooldown = number(data, prefix + "cooldown", ScriptRule.DEFAULT_COOLDOWN, 5, 120);
+            controls.scripts.add(rule);
+        }
+    }
+
+    private static <T extends Enum<T>> T choice(Class<T> type, String name, T fallback) {
+        try {
+            return name == null ? fallback : Enum.valueOf(type, name);
+        } catch (IllegalArgumentException ignored) {
+            return fallback;
+        }
+    }
+
+    private static boolean bool(Properties data, String key, boolean fallback) {
+        String raw = data.getProperty(key);
+        if ("true".equalsIgnoreCase(raw)) {
+            return true;
+        }
+        return "false".equalsIgnoreCase(raw) ? false : fallback;
+    }
+
+    private static int number(Properties data, String key, int fallback, int min, int max) {
+        try {
+            int value = Integer.parseInt(data.getProperty(key));
+            return Math.max(min, Math.min(max, value));
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private static Properties read(Path path) throws IOException {
+        Properties data = new Properties();
+        if (Files.isRegularFile(path)) {
+            try (InputStream input = Files.newInputStream(path)) {
+                data.load(input);
+            } catch (IllegalArgumentException malformed) {
+                throw new IOException("Invalid settings file", malformed);
+            }
+        }
+        return data;
+    }
+
+    private static void write(Path path, Properties properties) throws IOException {
+        Files.createDirectories(path.getParent());
+        Path temporary = Files.createTempFile(path.getParent(), "range-", ".tmp");
+        try {
+            try (OutputStream output = Files.newOutputStream(temporary)) {
+                properties.store(output, "Range Practice");
+            }
+            try {
+                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+}

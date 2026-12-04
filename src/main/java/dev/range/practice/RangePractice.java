@@ -1,0 +1,373 @@
+package dev.range.practice;
+
+import dev.range.practice.Controls.Module;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.command.CommandBase;
+import net.minecraft.command.ICommandSender;
+import net.minecraft.command.WrongUsageException;
+import net.minecraft.entity.monster.IMob;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.StringUtils;
+import net.minecraft.world.World;
+import net.minecraftforge.client.ClientCommandHandler;
+import net.minecraftforge.client.event.ClientChatReceivedEvent;
+import net.minecraftforge.client.event.MouseEvent;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingEvent.LivingJumpEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.fml.client.registry.ClientRegistry;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.event.FMLInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.InputEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import org.apache.logging.log4j.Logger;
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
+
+import java.io.IOException;
+import java.util.UUID;
+
+@Mod(modid = "rangepractice", name = "Range Practice", version = "1.0.0",
+    acceptedMinecraftVersions = "[1.8.9]", clientSideOnly = true)
+public final class RangePractice {
+    final Controls controls = new Controls();
+    SettingsStore store;
+    PracticeEngine engine;
+    PracticeHud hud;
+    PitItems items;
+    PitCombat combat;
+    PitGameplay pit;
+    PitOverlay overlay;
+    String status = "";
+    long statusUntil;
+    private Minecraft mc;
+    private KeyBinding menu;
+    private KeyBinding pickPlayer;
+    private boolean openStreakSettings;
+    private Logger log;
+
+    @Mod.EventHandler
+    public void preInit(FMLPreInitializationEvent event) {
+        log = event.getModLog();
+        store = new SettingsStore(event.getModConfigurationDirectory().toPath().resolve("range-practice"));
+        try {
+            store.load(controls);
+        } catch (IOException error) {
+            warn("Couldn't read the saved settings", error);
+        }
+    }
+
+    @Mod.EventHandler
+    public void init(FMLInitializationEvent event) {
+        mc = Minecraft.getMinecraft();
+        engine = new PracticeEngine(mc, this);
+        hud = new PracticeHud(mc, this);
+        items = new PitItems(mc, this);
+        combat = new PitCombat(mc, this, items);
+        pit = new PitGameplay(mc, this);
+        overlay = new PitOverlay(mc, this);
+        menu = new KeyBinding("Open Range Practice", Keyboard.KEY_RSHIFT, "Range Practice");
+        pickPlayer = new KeyBinding("Pick Player", Keyboard.KEY_P, "Range Practice");
+        ClientRegistry.registerKeyBinding(menu);
+        ClientRegistry.registerKeyBinding(pickPlayer);
+        ClientCommandHandler.instance.registerCommand(new CommandBase() {
+            @Override
+            public String getCommandName() {
+                return "autostreak";
+            }
+
+            @Override
+            public String getCommandUsage(ICommandSender sender) {
+                return "/autostreak";
+            }
+
+            @Override
+            public int getRequiredPermissionLevel() {
+                return 0;
+            }
+
+            @Override
+            public void processCommand(ICommandSender sender, String[] args) throws WrongUsageException {
+                if (args.length != 0) {
+                    throw new WrongUsageException(getCommandUsage(sender));
+                }
+                openStreakSettings = true;
+            }
+        });
+        ClientCommandHandler.instance.registerCommand(new CommandBase() {
+            @Override
+            public String getCommandName() {
+                return "pittools";
+            }
+
+            @Override
+            public String getCommandUsage(ICommandSender sender) {
+                return "/pittools <spawn|ring|party|follow|lobby|macro|macro2|macro3|modchat|modchat-command|alias|rank|level|prestige|name|chat|denick|denick-command|scammers> [value]";
+            }
+
+            @Override
+            public int getRequiredPermissionLevel() {
+                return 0;
+            }
+
+            @Override
+            public void processCommand(ICommandSender sender, String[] args) throws WrongUsageException {
+                if (!engine.inPitWorld()) {
+                    chat("Open the Range Practice menu and turn on Pit Multiplayer in the Client tab.");
+                } else if (!pit.configure(args)) {
+                    throw new WrongUsageException(getCommandUsage(sender));
+                }
+            }
+        });
+        MinecraftForge.EVENT_BUS.register(this);
+        MinecraftForge.EVENT_BUS.register(items);
+        MinecraftForge.EVENT_BUS.register(pit);
+        MinecraftForge.EVENT_BUS.register(overlay);
+    }
+
+    void togglePitServer() {
+        String current = engine.currentPitServer();
+        if (current.isEmpty()) {
+            return;
+        }
+        String previous = controls.pitServer;
+        controls.pitServer = current.equals(previous) ? "" : current;
+        try {
+            store.save(controls);
+            notice(controls.pitServer.isEmpty() ? "Pit Multiplayer disabled" : "Pit Multiplayer enabled for " + current);
+        } catch (IOException error) {
+            controls.pitServer = previous;
+            warn("Couldn't save Pit Multiplayer", error);
+        }
+    }
+
+    @SubscribeEvent
+    public void onKey(InputEvent.KeyInputEvent event) {
+        if (mc.currentScreen != null || mc.thePlayer == null) {
+            return;
+        }
+        if (menu.isPressed()) {
+            mc.displayGuiScreen(new ConsoleScreen(this));
+            return;
+        }
+        if (pickPlayer.isPressed() && !Keyboard.isRepeatEvent()) {
+            hud.toggleAimedPlayer();
+        }
+        if (!Keyboard.getEventKeyState() || Keyboard.isRepeatEvent()) {
+            return;
+        }
+        int key = Keyboard.getEventKey();
+        handleBind(key);
+        if (engine.inPitWorld()) {
+            suppressInput(key);
+        }
+    }
+
+    static boolean physical(KeyBinding binding) {
+        int key = binding.getKeyCode();
+        return key < 0 ? Mouse.isCreated() && key >= -100 && key < Mouse.getButtonCount() - 100
+            && Mouse.isButtonDown(key + 100) : Keyboard.isCreated() && key > 0 && key < Keyboard.KEYBOARD_SIZE
+            && Keyboard.isKeyDown(key);
+    }
+
+    @SubscribeEvent
+    public void onGameMouse(MouseEvent event) {
+        if (event.button < 0 || mc.currentScreen != null || !engine.inPitWorld()) {
+            return;
+        }
+        int key = event.button - 100;
+        if (event.buttonstate && suppressInput(key)) {
+            handleBind(key);
+            event.setCanceled(true);
+        }
+    }
+
+    private boolean suppressInput(int key) {
+        KeyBinding attack = mc.gameSettings.keyBindAttack;
+        KeyBinding use = mc.gameSettings.keyBindUseItem;
+        KeyBinding pick = mc.gameSettings.keyBindPickBlock;
+        KeyBinding drop = mc.gameSettings.keyBindDrop;
+        boolean camera = overlay.cameraActive();
+        if (key == attack.getKeyCode() && (camera || mc.objectMouseOver != null && combat.blocks(mc.objectMouseOver.entityHit))) {
+            clearInput(attack);
+        } else if (key == use.getKeyCode() && (camera || combat.usePressed())) {
+            clearInput(use);
+        } else if (camera && key == pick.getKeyCode()) {
+            clearInput(pick);
+        } else if (key == drop.getKeyCode() && (camera || items.locked(mc.thePlayer.inventory.currentItem)
+            || items.protectedDrop(mc.thePlayer.getHeldItem()))) {
+            clearInput(drop);
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    private static void clearInput(KeyBinding binding) {
+        KeyBinding.setKeyBindState(binding.getKeyCode(), false);
+        while (binding.isPressed()) {
+            // Drain queued presses before the game handles them.
+        }
+    }
+
+    @SubscribeEvent
+    public void onMouse(InputEvent.MouseInputEvent event) {
+        if (mc.currentScreen == null && mc.thePlayer != null && Mouse.getEventButtonState()) {
+            handleBind(Mouse.getEventButton() - 100);
+        }
+    }
+
+    private void handleBind(int key) {
+        for (Module module : Module.values()) {
+            if (key == 0 || controls.keys.get(module) != key
+                || (!engine.canPlay() && module != Module.HUD_PLAYERS && module != Module.HUD_PICKED
+                    && module != Module.HUD_TARGET)) {
+                continue;
+            }
+            if (module == Module.INVENTORY_SWAP) {
+                engine.inventorySwap();
+            } else if (module == Module.ARMA_SWAP || module == Module.PANT_SWAP || module == Module.SWORD_SWAP
+                || module == Module.DARK_SWAP || PitGameplay.macroKey(module) != null) {
+                if (engine.inPitWorld() && !overlay.cameraActive() && controls.active(module) && !controls.locked.get(module)) {
+                    if (PitGameplay.macroKey(module) != null) {
+                        pit.macro(module);
+                    } else {
+                        combat.action(module);
+                    }
+                }
+            } else {
+                toggle(module, true);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public void onTick(TickEvent.ClientTickEvent event) {
+        combat.syncWorld();
+        if (event.phase == TickEvent.Phase.START) {
+            combat.prepareInput();
+            if (overlay.cameraActive()) {
+                clearInput(mc.gameSettings.keyBindAttack);
+                clearInput(mc.gameSettings.keyBindUseItem);
+            }
+        } else {
+            if (openStreakSettings) {
+                openStreakSettings = false;
+                if (mc.thePlayer != null) {
+                    mc.displayGuiScreen(new ConsoleScreen(this, Module.AUTO_STREAK));
+                }
+            }
+            overlay.tick();
+            pit.tick();
+            engine.tick();
+            combat.finishInput();
+        }
+    }
+
+    @SubscribeEvent
+    public void onJump(LivingJumpEvent event) {
+        if (event.entityLiving == mc.thePlayer) {
+            engine.recordJump();
+        }
+    }
+
+    @SubscribeEvent
+    public void onAttack(AttackEntityEvent event) {
+        if (event.target instanceof IMob && engine.blocksSprintAttack(event.entityPlayer)) {
+            event.setCanceled(true);
+        }
+        if (event.entityPlayer == mc.thePlayer && engine.inPitWorld()) {
+            if (overlay.cameraActive() || combat.blocks(event.target)) {
+                event.setCanceled(true);
+            } else if (!event.isCanceled()) {
+                combat.attack(event.target);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public void onKill(LivingDeathEvent event) {
+        if (event.entityLiving.worldObj.isRemote || !(event.entityLiving instanceof IMob)
+            || !(event.source.getEntity() instanceof EntityPlayerMP)) {
+            return;
+        }
+        UUID attacker = event.source.getEntity().getUniqueID();
+        World clientWorld = mc.theWorld;
+        mc.addScheduledTask(() -> engine.recordKill(attacker, clientWorld));
+    }
+
+    @SubscribeEvent
+    public void onPitChat(ClientChatReceivedEvent event) {
+        if (engine.inPitWorld()) {
+            String line = StringUtils.stripControlCodes(event.message.getUnformattedText()).trim();
+            if (event.type != 2) {
+                engine.recordPitMessage(line);
+            }
+            pit.message(line, event.type);
+            event.message = pit.maskChat(event.message);
+        }
+    }
+
+    @SubscribeEvent
+    public void onHud(RenderGameOverlayEvent.Post event) {
+        if (event.type == RenderGameOverlayEvent.ElementType.ALL && mc.thePlayer != null
+            && mc.currentScreen == null && !mc.gameSettings.showDebugInfo
+            && !mc.gameSettings.hideGUI) {
+            hud.draw(event.resolution.getScaledWidth(), event.resolution.getScaledHeight(), false);
+        }
+    }
+
+    void toggle(Module module, boolean fromKey) {
+        if (!controls.toggle(module)) {
+            notice(module.label + " is locked");
+            return;
+        }
+        String message = module.label + (controls.enabled.get(module) ? " enabled" : " disabled");
+        if (controls.enabled.get(module) && !controls.active(module)) {
+            message += "  |  Enable " + module.parent.label;
+        }
+        notice(message);
+        if (fromKey && controls.chat) {
+            chat(message);
+        }
+        save();
+    }
+
+    boolean isMenuKey(int key) {
+        return key == menuKey();
+    }
+
+    int menuKey() {
+        return menu.getKeyCode();
+    }
+
+    void chat(String message) {
+        if (mc.thePlayer != null) {
+            mc.thePlayer.addChatMessage(new ChatComponentText("§3[Range] §r" + message));
+        }
+    }
+
+    void notice(String message) {
+        status = message;
+        statusUntil = System.currentTimeMillis() + 4200;
+    }
+
+    void save() {
+        try {
+            store.save(controls);
+        } catch (IOException error) {
+            warn("Couldn't save settings", error);
+        }
+    }
+
+    void warn(String message, Exception error) {
+        log.warn(message, error);
+        notice(message);
+    }
+}
