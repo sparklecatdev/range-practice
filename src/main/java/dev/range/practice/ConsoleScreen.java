@@ -438,14 +438,15 @@ final class ConsoleScreen extends GuiScreen {
         text("Change this key in Minecraft Controls under Range Practice.", LEFT + 12, BODY + 91, MUTED);
 
         int y = BODY + 118;
-        boolean connected = !mod.engine.currentPitServer().isEmpty();
+        String server = mod.engine.currentPitServer();
         boolean enabled = mod.engine.inPitWorld();
         rounded(LEFT, y, RIGHT - 10, 56, 10, CARD);
         text("Pit Multiplayer", LEFT + 12, y + 13, TEXT);
-        text(connected ? "Enable Pit modules on this server." : "Join a multiplayer server to enable Pit modules.",
-            LEFT + 12, y + 32, MUTED);
+        String state = server.isEmpty() ? "Join a multiplayer server to enable Pit modules."
+            : (enabled ? "On for " : "Off for ") + server;
+        text(fontRendererObj.trimStringToWidth(state, RIGHT - 34), LEFT + 12, y + 32, MUTED);
         switchTrack(RIGHT - 49, y + 11, 26, 14, enabled, false, ACCENT);
-        if (connected) {
+        if (!server.isEmpty()) {
             hit(LEFT, y, RIGHT - 10, 56, mod::togglePitServer);
         }
     }
@@ -615,12 +616,26 @@ final class ConsoleScreen extends GuiScreen {
     }
 
     private void footer() {
-        String status = System.currentTimeMillis() < mod.statusUntil ? mod.status : hint;
-        text(status == null ? "v" + RangePractice.VERSION : fontRendererObj.trimStringToWidth(status, 330),
-            5, BOTTOM + 9, status == null ? MUTED : ACCENT);
         String shortcuts = "Ctrl+F search   Tab category   Arrows select   Enter toggle   Esc close";
         float factor = 0.83f;
-        title(shortcuts, W - 5 - Math.round(fontRendererObj.getStringWidth(shortcuts) * factor), BOTTOM + 9, factor, MUTED);
+        int shortcutX = W - 5 - Math.round(fontRendererObj.getStringWidth(shortcuts) * factor);
+        int x = 5;
+        int y = BOTTOM + 9;
+        boolean inactive = !mod.engine.currentPitServer().isEmpty() && !mod.engine.inPitWorld();
+        if (inactive) {
+            String action = "Pit Multiplayer off  /  Enable in Client";
+            int width = fontRendererObj.getStringWidth(action);
+            text(action, x, y, AMBER);
+            hit(0, y - 4, width + 10, 17, () -> changePage(Page.CLIENT));
+            x += width + 12;
+        }
+        String status = System.currentTimeMillis() < mod.statusUntil ? mod.status : hint;
+        if (status != null) {
+            text(fontRendererObj.trimStringToWidth(status, Math.min(330, shortcutX - x - 10)), x, y, ACCENT);
+        } else if (!inactive) {
+            text("v" + RangePractice.VERSION, x, y, MUTED);
+        }
+        title(shortcuts, shortcutX, y, factor, MUTED);
     }
 
     private void choose(Module module) {

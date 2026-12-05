@@ -13,7 +13,7 @@ Download the JAR from [GitHub Releases](https://github.com/sparklecatdev/range-p
 
 ## Pit multiplayer
 
-- On your Pit server, press **Right Shift**, open **Client**, and turn on **Pit Multiplayer**. The selected server is saved across restarts and profile changes. Use the same switch to turn it off.
+- On your Pit server, press **Right Shift**, click **Enable in Client** at the bottom of the menu, and turn on **Pit Multiplayer**. The selected server is saved across restarts and profile changes. Enable the modules you want and close the menu to use them in game.
 - AutoAura and Auto Clicker use regular melee attacks within three blocks. The PvP options under AutoAura apply to automated targeting, including Auto Clicker. They skip scoreboard teammates and picked players by default. Anti Bot can also require targets to appear in tab.
 - AutoSoup uses the hotbar item. Multiplayer healing requires the server's instant-heal stew behavior.
 - AutoStreak reads `KILL! on …` notices. Practice Stats shows recent `MAJOR EVENT!` and `MINOR EVENT!` announcements. The format must match your server's messages.
