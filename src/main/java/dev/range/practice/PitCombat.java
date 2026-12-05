@@ -9,20 +9,30 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemBow;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 
 import java.util.EnumMap;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 final class PitCombat {
+    private static final Item[] DIAMOND_ARMOR = {
+        Items.diamond_boots, Items.diamond_leggings, Items.diamond_chestplate, Items.diamond_helmet
+    };
+    private static final Pattern ENCHANT_DAMAGE = Pattern.compile(
+        "^(?:\\[DAMAGE\\]|DAMAGE!)\\s+(Perun|Venom|Mind Assault|Pain Focus|Shark|Gamble|Regularity)"
+        + "\\s*:\\s*\\+?(\\d{1,5}(?:\\.\\d{1,3})?)\\s*(hp|hearts?)\\s*$", Pattern.CASE_INSENSITIVE);
     private final Minecraft mc;
     private final RangePractice mod;
     private final Controls controls;
@@ -32,17 +42,23 @@ final class PitCombat {
     private final Map<String, Long> manualCooldowns = new LinkedHashMap<>();
     private World world;
     private EntityPlayerSP owner;
-    private PitItems.Swap pants, boots, manualPants, venomBoots, venomWeapon;
+    private final PitItems.Swap[] venomArmor = new PitItems.Swap[4];
+    private PitItems.Swap pants, boots, manualPants, venomWeapon;
+    private int venomSlot = -1, venomReturn = -1;
+    private boolean paused, venomRestored, restoreRequested;
     private Module pantsOwner, useModule;
     private int swordReturn = -1, bulletReturn = -1, bulletSlot = -1, darkReturn = -1, darkSlot = -1;
     private ItemStack autoUse, bowStack;
     private int useSlot, useReturn;
-    private long useUntil, fireAt, nextDraw, telebowShot, lastHitAt;
+    private long useUntil, fireAt, nextDraw, telebowShot, lastHitAt, damageAt;
     private float shotYaw, shotPitch, hitHealth, damage;
     private double shotX, shotY, shotZ;
     private UUID hitTarget;
-    private String damageEnchant = "";
-    private int procHits;
+    private int perunHits, venomHits, targetHurtTime;
+    private int perunCadence, venomCadence, pendingPerunCadence, pendingVenomCadence;
+    private boolean countedHit;
+    private final Map<String, Float> enchantDamage = new LinkedHashMap<>();
+    private long reportedDamageAt;
     private boolean useDown, holdingUse, wTapPending, wTapActive;
     private boolean podTriggered, phoenixTriggered;
 
@@ -59,15 +75,19 @@ final class PitCombat {
             finishInput();
             world = mc.theWorld;
             owner = player();
-            pants = boots = manualPants = venomBoots = venomWeapon = null;
+            pants = boots = manualPants = venomWeapon = null;
+            Arrays.fill(venomArmor, null);
+            venomSlot = venomReturn = -1;
+            venomRestored = restoreRequested = false;
             pantsOwner = null;
             swordReturn = bulletReturn = darkReturn = -1;
             bowStack = autoUse = null;
-            nextDraw = telebowShot = lastHitAt = 0;
+            nextDraw = telebowShot = lastHitAt = damageAt = reportedDamageAt = 0;
             hitTarget = null;
-            procHits = 0;
+            perunHits = venomHits = 0;
+            perunCadence = venomCadence = 0;
             damage = 0;
-            damageEnchant = "";
+            enchantDamage.clear();
             useDown = podTriggered = phoenixTriggered = watchingManualShot = wTapPending = false;
             cooldowns.clear();
             manualCooldowns.clear();
@@ -75,7 +95,17 @@ final class PitCombat {
     }
 
     void prepareInput() {
-        boolean ready = mod.engine.inPitWorld() && mc.currentScreen == null && mc.inGameHasFocus
+        boolean inPit = mod.engine.inPitWorld();
+        if (inPit && player().isEntityAlive() && !mod.overlay.cameraActive()) {
+            if (mod.pit.venomUntil <= now()) {
+                venomRestored = false;
+            }
+            if (restoreRequested || (hasVenomGear() && !venomActive() && (value(Option.VENOM_RESTORE) == 1
+                || !on(Module.VENOM_SWAP)))) {
+                restoreVenom();
+            }
+        }
+        boolean ready = inPit && !paused && mc.currentScreen == null && mc.inGameHasFocus
             && player().isEntityAlive() && !mod.overlay.cameraActive();
         if (holdingUse) {
             ItemStack held = owner.getHeldItem();
@@ -98,6 +128,26 @@ final class PitCombat {
                 KeyBinding.setKeyBindState(mc.gameSettings.keyBindForward.getKeyCode(), false);
             }
         }
+    }
+
+    boolean paused() {
+        return paused;
+    }
+
+    void togglePause() {
+        paused = !paused;
+        if (paused) {
+            if (bowStack != null && player().getHeldItem() == bowStack && player().isUsingItem()) {
+                player().clearItemInUse();
+            }
+            bowStack = null;
+            endConsumable();
+            holdUse(false);
+            wTapPending = false;
+            finishInput();
+            bullet(false);
+        }
+        mod.chat(paused ? "Combat automation paused" : "Combat automation resumed");
     }
 
     void finishInput() {
@@ -132,7 +182,7 @@ final class PitCombat {
     }
 
     boolean usePressed() {
-        if (useDown || !player().isEntityAlive() || bowStack != null || autoUse != null) {
+        if (paused || useDown || !player().isEntityAlive() || bowStack != null || autoUse != null) {
             return false;
         }
         boolean swapped = items.rightSwap();
@@ -269,7 +319,7 @@ final class PitCombat {
             }
             bulletReturn = -1;
         }
-        if (right && !useDown && on(Module.BULLET_TIME) && !holdingBow()) {
+        if (right && !paused && !useDown && on(Module.BULLET_TIME) && !holdingBow() && venomSlot < 0) {
             int slot = items.find(9, stack -> PitItems.has(stack, "bullet time"));
             if (slot >= 0) {
                 bulletReturn = player().inventory.currentItem;
@@ -283,27 +333,12 @@ final class PitCombat {
         if (player().isUsingItem() || !items.canSwap()) {
             return;
         }
-        boolean venom = on(Module.VENOM_SWAP) && mod.pit.venomUntil > now();
-        ItemStack wornBoots = player().getCurrentArmor(0);
-        if (venom && venomBoots == null && (wornBoots == null || wornBoots.getItem() != Items.diamond_boots)) {
-            venomBoots = items.equip(items.find(36, stack -> stack.getItem() == Items.diamond_boots), 0);
+        if (venomActive()) {
+            equipVenom();
+            return;
         }
-        if (venom && venomWeapon == null && !holdingBow()) {
-            int slot = items.find(36, stack -> stack.getItem() == Items.diamond_sword || PitItems.has(stack, "spade"));
-            venomWeapon = items.weapon(slot, value(Option.VENOM_SLOT) - 1);
-            if (slot >= 0 && (venomWeapon != null || slot == value(Option.VENOM_SLOT) - 1)) {
-                player().inventory.currentItem = value(Option.VENOM_SLOT) - 1;
-            }
-        }
-        if (!venom && (value(Option.VENOM_RESTORE) == 1 || !on(Module.VENOM_SWAP))) {
-            if (items.restore(venomBoots)) {
-                venomBoots = null;
-            }
-            if (items.restore(venomWeapon)) {
-                venomWeapon = null;
-            }
-        } else if (!venom) {
-            venomBoots = venomWeapon = null;
+        if (venomArmor[1] != null) {
+            return;
         }
         boolean lowPod = player().getHealth() <= 2 * value(Option.POD_HEALTH);
         boolean lowPhoenix = player().getHealth() <= 2 * value(Option.PHOENIX_HEALTH);
@@ -314,9 +349,7 @@ final class PitCombat {
             phoenixTriggered = false;
         }
         Module wanted = null;
-        if (venom) {
-            wanted = Module.VENOM_SWAP;
-        } else if (on(Module.AUTO_POD) && lowPod && !podTriggered
+        if (on(Module.AUTO_POD) && lowPod && !podTriggered
             && (pantsOwner == Module.AUTO_POD || value(Option.POD_TRIGGER) == 0 || damaged)
             && (pantsOwner == Module.AUTO_POD || available("escape pod"))) {
             wanted = Module.AUTO_POD;
@@ -335,9 +368,7 @@ final class PitCombat {
             return;
         }
         if (pants != null && wanted != pantsOwner) {
-            if (pantsOwner == Module.VENOM_SWAP && value(Option.VENOM_RESTORE) == 0 && !venom) {
-                pants = null;
-            } else if (!items.restore(pants)) {
+            if (!items.restore(pants)) {
                 return;
             }
             pants = null;
@@ -348,7 +379,6 @@ final class PitCombat {
         }
         int slot;
         switch (wanted) {
-            case VENOM_SWAP: slot = items.find(36, stack -> stack.getItem() == Items.diamond_leggings); break;
             case AUTO_POD: slot = pantsWith("escape pod"); break;
             case AUTO_PHOENIX: slot = pantsWith("phoenix"); break;
             case PAPARAZZI: slot = pantsWith("paparazzi"); break;
@@ -358,6 +388,85 @@ final class PitCombat {
         if (pants != null) {
             pantsOwner = wanted;
         }
+    }
+
+    boolean venomActive() {
+        return world != null && !venomRestored && on(Module.VENOM_SWAP) && mod.pit.venomUntil > now();
+    }
+
+    private void equipVenom() {
+        for (int armor = 0; armor < venomArmor.length; armor++) {
+            Item item = DIAMOND_ARMOR[armor];
+            ItemStack worn = player().getCurrentArmor(armor);
+            if (venomArmor[armor] == null && (worn == null || worn.getItem() != item)) {
+                venomArmor[armor] = items.equip(items.find(36, stack -> stack.getItem() == item), armor);
+            }
+        }
+        if (venomSlot < 0 && bowStack == null) {
+            int destination = value(Option.VENOM_SLOT) - 1;
+            if (items.locked(destination)) {
+                return;
+            }
+            ItemStack stored = player().inventory.getStackInSlot(destination);
+            int slot = venomWeapon(stored) ? destination : items.find(36, PitCombat::venomWeapon);
+            venomWeapon = items.weapon(slot, destination);
+            if (venomWeapon != null || slot == destination) {
+                bullet(false);
+                venomReturn = player().inventory.currentItem;
+                venomSlot = destination;
+                player().inventory.currentItem = venomSlot;
+            }
+        }
+    }
+
+    private static boolean venomWeapon(ItemStack stack) {
+        return stack != null && (stack.getItem() == Items.diamond_sword || PitItems.has(stack, "spade"));
+    }
+
+    private boolean hasVenomGear() {
+        if (venomSlot >= 0) {
+            return true;
+        }
+        for (PitItems.Swap armor : venomArmor) {
+            if (armor != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void requestVenomRestore() {
+        if (!hasVenomGear()) {
+            mod.chat("No Venom gear to restore");
+            return;
+        }
+        venomRestored |= venomActive();
+        restoreRequested = true;
+        restoreVenom();
+        mod.chat(restoreRequested ? "Venom restore queued. Empty your cursor and unlock affected slots."
+            : "Venom gear restored");
+    }
+
+    private void restoreVenom() {
+        if (mc.currentScreen != null || player().isUsingItem() || !items.canSwap()) {
+            return;
+        }
+        boolean pending = false;
+        if (venomSlot >= 0 && items.restore(venomWeapon)) {
+            if (player().inventory.currentItem == venomSlot) {
+                player().inventory.currentItem = venomReturn;
+            }
+            venomWeapon = null;
+            venomSlot = venomReturn = -1;
+        }
+        for (int armor = 0; armor < venomArmor.length; armor++) {
+            if (items.restore(venomArmor[armor])) {
+                venomArmor[armor] = null;
+            } else {
+                pending = true;
+            }
+        }
+        restoreRequested &= pending || venomSlot >= 0;
     }
 
     private boolean available(String enchant) {
@@ -372,6 +481,9 @@ final class PitCombat {
     boolean action(Module module) {
         switch (module) {
             case ARMA_SWAP:
+                if (venomArmor[0] != null) {
+                    return true;
+                }
                 if (boots != null) {
                     if (items.restore(boots)) {
                         boots = null;
@@ -383,6 +495,9 @@ final class PitCombat {
                 }
                 return true;
             case PANT_SWAP:
+                if (venomArmor[1] != null) {
+                    return true;
+                }
                 if (manualPants == null) {
                     manualPants = items.equip(value(Option.PANT_SLOT) - 1, 1);
                 } else if (items.restore(manualPants)) {
@@ -390,6 +505,9 @@ final class PitCombat {
                 }
                 return true;
             case DARK_SWAP:
+                if (venomArmor[1] != null) {
+                    return true;
+                }
                 if (pantsOwner == Module.DARK_SWAP) {
                     if (items.restore(pants)) {
                         pants = null;
@@ -506,7 +624,7 @@ final class PitCombat {
     }
 
     boolean blocks(Entity target) {
-        return on(Module.GAMBLE_CHECK) && target instanceof EntityPlayer
+        return !paused && on(Module.GAMBLE_CHECK) && target instanceof EntityPlayer
             && PitItems.has(player().getHeldItem(), "gamble") && PitItems.wearing((EntityPlayer) target, "mirror");
     }
 
@@ -515,25 +633,17 @@ final class PitCombat {
             return;
         }
         EntityPlayer opponent = (EntityPlayer) target;
-        hitTarget = opponent.getUniqueID();
-        hitHealth = opponent.getHealth() + opponent.getAbsorptionAmount();
-        lastHitAt = now();
-        damage = 0;
-        damageEnchant = "";
-        ItemStack weapon = player().getHeldItem();
-        for (String enchant : new String[] {"Mind Assault", "Pain Focus", "Shark"}) {
-            if (PitItems.has(weapon, enchant.toLowerCase(Locale.ROOT))) {
-                damageEnchant = damageEnchant.isEmpty() ? enchant : damageEnchant + ", " + enchant;
-            }
+        updateDamage();
+        if (!opponent.getUniqueID().equals(hitTarget) || countedHit && now() - lastHitAt >= 7) {
+            hitTarget = opponent.getUniqueID();
+            hitHealth = opponent.getHealth() + opponent.getAbsorptionAmount();
+            targetHurtTime = opponent.hurtTime;
+            lastHitAt = now();
+            countedHit = false;
+            pendingPerunCadence = perunCadence();
+            pendingVenomCadence = venomCadence();
         }
-        if (opponent.hurtResistantTime <= opponent.maxHurtResistantTime / 2) {
-            if (PitItems.has(player().getHeldItem(), "perun") || PitItems.wearing(player(), "venom")) {
-                procHits = (procHits + 1) % value(Option.PROC_HITS);
-            } else {
-                procHits = 0;
-            }
-        }
-        if (on(Module.W_TAP) && player().onGround
+        if (!paused && on(Module.W_TAP) && player().onGround
             && player().getDistanceSqToEntity(opponent) <= value(Option.WTAP_DISTANCE) * value(Option.WTAP_DISTANCE)) {
             player().setSprinting(false);
             wTapPending = true;
@@ -541,18 +651,34 @@ final class PitCombat {
     }
 
     void updateDamage() {
-        if (hitTarget != null && now() - lastHitAt <= 14) {
-            EntityPlayer target = world.getPlayerEntityByUUID(hitTarget);
-            if (target != null) {
-                damage = Math.max(0, hitHealth - target.getHealth() - target.getAbsorptionAmount());
-                if (damage > 0) {
-                    hitTarget = null;
-                    if (on(Module.KILL_EFFECTS)) {
-                        player().playSound("random.orb", .22f, 1.7f);
-                        player().onCriticalHit(target);
-                    }
-                }
+        if (hitTarget == null || world == null) {
+            return;
+        }
+        EntityPlayer target = world.getPlayerEntityByUUID(hitTarget);
+        if (target == null || now() - lastHitAt > 14) {
+            hitTarget = null;
+            return;
+        }
+        float lost = Math.max(0, hitHealth - target.getHealth() - target.getAbsorptionAmount());
+        if (!countedHit && (lost > 0 || target.hurtTime > targetHurtTime)) {
+            countedHit = true;
+            if (pendingPerunCadence > 0) {
+                perunHits = ((perunCadence == pendingPerunCadence ? perunHits : 0) + 1) % pendingPerunCadence;
+                perunCadence = pendingPerunCadence;
             }
+            if (pendingVenomCadence > 0) {
+                venomHits = ((venomCadence == pendingVenomCadence ? venomHits : 0) + 1) % pendingVenomCadence;
+                venomCadence = pendingVenomCadence;
+            }
+            if (on(Module.KILL_EFFECTS)) {
+                player().playSound("random.orb", .22f, 1.7f);
+                player().onCriticalHit(target);
+            }
+        }
+        if (lost > 0) {
+            damage = lost;
+            damageAt = now();
+            hitTarget = null;
         }
     }
 
@@ -564,6 +690,16 @@ final class PitCombat {
         }
         if (lower.startsWith("phoenix!") || lower.startsWith("your phoenix")) {
             phoenixTriggered = true;
+        }
+        Matcher report = ENCHANT_DAMAGE.matcher(message);
+        if (world != null && report.matches()) {
+            if (now() - reportedDamageAt > 120) {
+                enchantDamage.clear();
+            }
+            float amount = Float.parseFloat(report.group(2));
+            enchantDamage.merge(report.group(1).toLowerCase(Locale.ROOT),
+                report.group(3).equalsIgnoreCase("hp") ? amount : amount * 2, Float::sum);
+            reportedDamageAt = now();
         }
     }
 
@@ -584,6 +720,9 @@ final class PitCombat {
 
     void addHud(java.util.List<String> lines) {
         long now = now();
+        if (paused) {
+            lines.add("Combat automation paused");
+        }
         if (on(Module.COOLDOWNS)) {
             cooldowns.forEach((module, until) -> {
                 if (until > now) {
@@ -600,13 +739,33 @@ final class PitCombat {
         if (on(Module.TELEBOW_TIMER)) {
             lines.add("Telebow " + (telebowShot > 0 && telebow > 0 ? "~" + PitGameplay.seconds(telebow) : "ready"));
         }
-        if (on(Module.DAMAGE_COUNTER) && lastHitAt > 0 && now - lastHitAt <= 120 && damage > 0) {
-            lines.add(String.format(Locale.ROOT, "Last hit %.1f damage%s", damage,
-                damageEnchant.isEmpty() ? "" : " (" + damageEnchant + ")"));
+        if (on(Module.DAMAGE_COUNTER) && now - damageAt <= 120 && damage > 0) {
+            lines.add(String.format(Locale.ROOT, "Observed hit %.1f HP", damage));
         }
-        if (on(Module.PROC_TICKS) && (PitItems.has(player().getHeldItem(), "perun") || PitItems.wearing(player(), "venom"))) {
-            lines.add("Proc in ~" + (value(Option.PROC_HITS) - procHits) + " hits");
+        if (on(Module.DAMAGE_COUNTER) && now - reportedDamageAt <= 120) {
+            enchantDamage.forEach((enchant, amount) -> lines.add(String.format(Locale.ROOT,
+                "%s (reported) %.1f HP", Character.toUpperCase(enchant.charAt(0)) + enchant.substring(1), amount)));
         }
+        if (on(Module.PROC_TICKS)) {
+            int perun = perunCadence();
+            if (perun > 0) {
+                lines.add("Perun proc in ~" + (perun - (perunCadence == perun ? perunHits : 0)) + " hits");
+            }
+            int venom = venomCadence();
+            if (venom > 0) {
+                lines.add("Venom proc in ~" + (venom - (venomCadence == venom ? venomHits : 0)) + " hits");
+            }
+        }
+    }
+
+    private int perunCadence() {
+        return PitItems.procHits(player().getHeldItem(), "combo: perun's wrath", "perun", value(Option.PROC_HITS));
+    }
+
+    private int venomCadence() {
+        int fallback = value(Option.VENOM_PROC_HITS);
+        int hits = PitItems.procHits(player().getCurrentArmor(1), "combo: venom", "venom", fallback);
+        return hits == 0 && PitItems.wearing(player(), "venom") ? fallback : hits;
     }
 
     boolean holdingBow() {

@@ -23,6 +23,11 @@ Range Practice is a client mod for Minecraft Java Edition 1.8.9. Gameplay module
 - Configure `/pittools macro MESSAGE` (also `macro2` and `macro3`) and bind the corresponding Chat Macro. Mod Chat forwards `/pittools modchat MESSAGE` through the server command set with `/pittools modchat-command /COMMAND`.
 - Name Changer uses `/pittools alias NAME` and `/pittools rank`, `/pittools level`, or `/pittools prestige` with `CURRENT -> DISPLAY`. Custom Item Names uses `/pittools name DISPLAY` on a held item and supports `&` formatting.
 - Autodenicker uses `/pittools denick NICK REAL` or a bulk lookup configured with `/pittools denick-command /COMMAND`. Scammer Alerts uses `/pittools scammers PLAYER1,PLAYER2`. Loot priorities, item tooltips, and timers use data exposed by the server. Middle-click an item to see owner history when its lore includes it.
+- **VenomSwap** equips available diamond armor and a diamond sword or spade when the server reports that you've been venomed. **F6** restores the prior loadout. Aim at a player and press **F7** to lock automated targeting, or **F8** to pause or resume combat automation. These binds are in Minecraft's Controls menu.
+- **Slot Lock** protects multiple hotbar slots. In **Drop Fix**, choose **Selected** and run `/pittools protect` while holding each mystic you want to protect. Items with identical names and enchants share protection when the server supplies no item ID.
+- **Streak Info** shows progress toward the configured megastreak milestone and your best streak on the current server. `/pittools streaks` shows your last 10 completed streaks.
+- Open **Pit Supporter: /events** with **Event List** enabled to load the upcoming events. **Proc Ticks** reads Perun and Venom timing from item lore and estimates progress from observed hits.
+- **Bounty Hunters** requires `Bounty Hunter` tags in player names, tab names, or scoreboard teams. Custom servers can supply notices such as `MEGASTREAK! You activated Overdrive.`, `EVENT SCHEDULE: MAJOR Raffle in 10m`, and `[DAMAGE] Perun: +2 HP`. Event notices also accept `at` with an ISO 8601 timestamp.
 
 ## Controls
 

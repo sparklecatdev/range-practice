@@ -114,11 +114,12 @@ final class PracticeHud {
                 lines.add("No modules active");
             }
         } else if (widget == Widget.TARGET) {
-            EntityPlayer target = aimedPlayer();
+            EntityPlayer locked = mod.engine.lockedPlayer();
+            EntityPlayer target = locked == null ? aimedPlayer() : locked;
             if (target == null || !target.isEntityAlive()) {
                 lines.add("Target HUD");
             } else {
-                lines.add(target.getName());
+                lines.add(locked == null ? target.getName() : "Locked " + target.getName());
                 lines.add(String.format(Locale.ROOT, "%.1f hearts  /  %d armor", target.getHealth() / 2,
                     target.getTotalArmorValue()));
                 lines.add(String.format(Locale.ROOT, "%.1f blocks", mc.thePlayer.getDistanceToEntity(target)));

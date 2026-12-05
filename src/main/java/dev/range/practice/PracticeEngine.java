@@ -38,7 +38,7 @@ final class PracticeEngine {
     private World world;
     private boolean activeSession;
     private boolean pit;
-    private UUID lastTarget;
+    private UUID lastTarget, lockedTarget;
     private boolean openerUsed;
     private boolean finisherUsed;
     private boolean lowHealth;
@@ -95,14 +95,26 @@ final class PracticeEngine {
         if (player != null && (player.onGround || !player.isEntityAlive() || !guardsSprintJumps())) {
             sprintJumpPlayer = null;
         }
+        if (lockedTarget != null) {
+            lockedPlayer();
+        }
         expireStreak();
+        if (pit) {
+            mod.combat.updateDamage();
+        }
         if (!ready()) {
             wasSprinting = false;
             return;
         }
         tick++;
         if (pit) {
-            mod.combat.updateDamage();
+            if (mod.combat.paused()) {
+                lastHealth = player.getHealth();
+                killsPending = 0;
+                lastTarget = null;
+                lowHealth = wasSprinting = false;
+                return;
+            }
             mod.combat.aimAssist();
         }
         EntityLivingBase aimed = aimedTarget();
@@ -137,12 +149,15 @@ final class PracticeEngine {
         if (aimed != null && controls.active(Module.NO_HIT_DELAY)) {
             clearMissedSwing();
         }
-        boolean scriptActed = runScripts(aimed, newTarget, wounded, killsPending > 0);
+        boolean usingVenomGear = pit && mod.combat.venomActive();
+        boolean scriptActed = !usingVenomGear && runScripts(aimed, newTarget, wounded, killsPending > 0);
         killsPending = 0;
         if (!scriptActed) {
             boolean attacking = target != null && !player.isUsingItem() && sprintJumpPlayer == null
                 && (target == auraTarget || (target == aimed && mc.gameSettings.keyBindAttack.isKeyDown()));
-            applySwaps(target, newTarget, defensive, damaged, attacking);
+            if (!usingVenomGear) {
+                applySwaps(target, newTarget, defensive, damaged, attacking);
+            }
             lowHealth = defensive;
         }
         boolean canConsume = !pit || !mod.combat.holdingBow();
@@ -265,7 +280,7 @@ final class PracticeEngine {
         nextAttack = 0;
         nextEgg = nextSoup = nextRefill = killsPending = streak = 0;
         previousSlot = -1;
-        lastTarget = sprintJumpPlayer = null;
+        lastTarget = lockedTarget = sprintJumpPlayer = null;
         lastHealth = player == null ? 0 : player.getHealth();
         lowHealth = wasSprinting = openerUsed = finisherUsed = false;
         for (ScriptRule rule : controls.scripts) {
@@ -284,6 +299,37 @@ final class PracticeEngine {
         Entity entity = hit == null ? null : hit.entityHit;
         return eligible(entity) && player.getDistanceSqToEntity(entity) <= REACH * REACH
             ? (EntityLivingBase) entity : null;
+    }
+
+    EntityPlayer lockedPlayer() {
+        if (lockedTarget == null) {
+            return null;
+        }
+        EntityPlayer target = world == mc.theWorld && world != null && player != null && player == mc.thePlayer
+            && player.isEntityAlive() ? world.getPlayerEntityByUUID(lockedTarget) : null;
+        if (target == null || !target.isEntityAlive()) {
+            lockedTarget = null;
+            return null;
+        }
+        return target;
+    }
+
+    void toggleTargetLock() {
+        if (lockedPlayer() != null) {
+            lockedTarget = null;
+            mod.chat("Target lock cleared");
+            return;
+        }
+        if (player != mc.thePlayer || !pit) {
+            return;
+        }
+        Entity target = mc.objectMouseOver == null ? null : mc.objectMouseOver.entityHit;
+        if (eligible(target)) {
+            lockedTarget = target.getUniqueID();
+            mod.chat("Locked target " + target.getName());
+        } else {
+            mod.chat("Aim at an eligible player to lock a target");
+        }
     }
 
     private EntityLivingBase nearestTarget(double range) {
@@ -313,6 +359,7 @@ final class PracticeEngine {
         if (pit) {
             EntityPlayer target = (EntityPlayer) entity;
             return !target.isSpectator()
+                && (lockedTarget == null || lockedTarget.equals(target.getUniqueID()))
                 && (controls.value(Option.SKIP_TEAMS) == 0 || !player.isOnSameTeam(target))
                 && (controls.value(Option.SKIP_PICKED) == 0 || !mod.hud.isPicked(target.getUniqueID()))
                 && (!controls.active(Module.ANTI_BOT) || (mc.getNetHandler() != null

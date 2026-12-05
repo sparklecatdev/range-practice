@@ -616,7 +616,7 @@ final class ConsoleScreen extends GuiScreen {
 
     private void footer() {
         String status = System.currentTimeMillis() < mod.statusUntil ? mod.status : hint;
-        text(status == null ? "v1.0.0" : fontRendererObj.trimStringToWidth(status, 330),
+        text(status == null ? "v1.1.0" : fontRendererObj.trimStringToWidth(status, 330),
             5, BOTTOM + 9, status == null ? MUTED : ACCENT);
         String shortcuts = "Ctrl+F search   Tab category   Arrows select   Enter toggle   Esc close";
         float factor = 0.83f;

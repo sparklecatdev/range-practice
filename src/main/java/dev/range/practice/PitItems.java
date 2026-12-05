@@ -9,7 +9,9 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.Container;
+import net.minecraft.inventory.ContainerPlayer;
 import net.minecraft.inventory.Slot;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemArmor;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -22,8 +24,12 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import java.nio.charset.StandardCharsets;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,11 +38,17 @@ public final class PitItems {
     private static final Pattern LIVES = Pattern.compile("\\blives?\\s*:?\\s*(\\d{1,3})\\b|\\b(\\d{1,3})/\\d{1,3}\\s+lives?\\b",
         Pattern.CASE_INSENSITIVE);
     private static final Pattern ENCHANT = Pattern.compile("([A-Za-z][A-Za-z '’-]{1,26}) (I{1,3}|IV|V)");
+    private static final Pattern PROC_CADENCE = Pattern.compile("^(?:each|every)\\s+(\\w+)\\s+(?:hit|strike)\\b");
+    private static final List<String> ORDINALS = Arrays.asList("first", "second", "third", "fourth",
+        "fifth", "sixth", "seventh", "eighth");
     private static final Pattern TIER_COLOR = Pattern.compile("\\b(?:tier (?:iii|3)|t3)\\b.*?\\b(red|orange|yellow|lime|green|blue|aqua|cyan|purple|pink|white|black|gray|grey|brown|dark|sewer)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Option[] EXTRA_LOCKS = {Option.LOCK_SLOT_1, Option.LOCK_SLOT_2, Option.LOCK_SLOT_3,
+        Option.LOCK_SLOT_4, Option.LOCK_SLOT_5, Option.LOCK_SLOT_6, Option.LOCK_SLOT_7, Option.LOCK_SLOT_8, Option.LOCK_SLOT_9};
     private final Minecraft mc;
     private final RangePractice mod;
     private final Controls controls;
     private java.lang.reflect.Field guiLeft, guiTop, guiWidth, guiHeight;
+    private java.lang.reflect.Field dragSlots, dragging, doubleClick, lastClickTime, shiftClicked, touchSlot, ignoreMouseUp;
 
     PitItems(Minecraft mc, RangePractice mod) {
         this.mc = mc;
@@ -83,6 +95,27 @@ public final class PitItems {
         return -1;
     }
 
+    static int procHits(ItemStack stack, String enchant, String shorthand, int fallback) {
+        List<String> lines = lore(stack);
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i).toLowerCase(Locale.ROOT).replace('’', '\'');
+            if (line.startsWith("rare! ")) {
+                line = line.substring(6);
+            }
+            if (line.equals(enchant) || line.equals(enchant + " i") || line.equals(enchant + " ii")
+                || line.equals(enchant + " iii")) {
+                String description = i + 1 < lines.size() ? lines.get(i + 1) : "";
+                if (i + 2 < lines.size()) {
+                    description += " " + lines.get(i + 2);
+                }
+                Matcher cadence = PROC_CADENCE.matcher(description.trim().toLowerCase(Locale.ROOT));
+                int hits = cadence.find() ? ORDINALS.indexOf(cadence.group(1)) + 1 : 0;
+                return hits >= 2 ? hits : fallback;
+            }
+        }
+        return has(stack, shorthand) ? fallback : 0;
+    }
+
     static List<String> enchants(ItemStack stack) {
         List<String> names = new ArrayList<>();
         for (String line : lore(stack)) {
@@ -111,12 +144,47 @@ public final class PitItems {
     }
 
     boolean locked(int hotbar) {
-        return active(Module.SLOT_LOCK) && controls.value(Option.LOCKED_SLOT) == hotbar + 1;
+        return hotbar >= 0 && hotbar < EXTRA_LOCKS.length && active(Module.SLOT_LOCK)
+            && (controls.value(Option.LOCKED_SLOT) == hotbar + 1 || controls.value(EXTRA_LOCKS[hotbar]) == 1);
     }
 
     boolean protectedDrop(ItemStack stack) {
-        return active(Module.DROP_FIX) && (lives(stack) >= 0 || has(stack, "mystic")
-            || has(stack, "fresh ") || has(stack, "dark pants"));
+        return active(Module.DROP_FIX) && mystic(stack) && (controls.value(Option.DROP_SCOPE) == 0
+            || controls.pitPreferences.containsKey(protectionKey(stack)));
+    }
+
+    private static boolean mystic(ItemStack stack) {
+        return stack != null && (lives(stack) >= 0 || has(stack, "mystic") || has(stack, "fresh ") || has(stack, "dark pants"));
+    }
+
+    private static String protectionKey(ItemStack stack) {
+        String item = Item.itemRegistry.getNameForObject(stack.getItem()) + ":"
+            + (stack.getHasSubtypes() ? stack.getMetadata() : 0);
+        if (stack.hasTagCompound()) {
+            for (String field : new String[]{"item_uuid", "uuid", "UUID"}) {
+                String id = stack.getTagCompound().getString(field);
+                if (!id.isEmpty()) {
+                    return "protect." + UUID.nameUUIDFromBytes((item + ":" + id).getBytes(StandardCharsets.UTF_8));
+                }
+            }
+        }
+        String identity = item + ":" + name(stack) + ":" + String.join("|", enchants(stack));
+        return "protect." + UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
+    }
+
+    void toggleProtection() {
+        ItemStack stack = mc.thePlayer.getHeldItem();
+        if (!mystic(stack)) {
+            mod.chat("Hold a mystic to change its drop protection");
+            return;
+        }
+        String key = protectionKey(stack);
+        boolean selected = controls.pitPreferences.remove(key) == null;
+        if (selected) {
+            controls.pitPreferences.setProperty(key, "true");
+        }
+        mod.save();
+        mod.chat((selected ? "Added to selected protection: " : "Removed from selected protection: ") + name(stack));
     }
 
     int find(int limit, Predicate<ItemStack> matches) {
@@ -203,19 +271,28 @@ public final class PitItems {
 
     @SubscribeEvent
     public void onInventoryMouse(GuiScreenEvent.MouseInputEvent.Pre event) {
-        if (!(event.gui instanceof GuiContainer) || !mod.engine.inPitWorld() || !Mouse.getEventButtonState()) {
+        if (!(event.gui instanceof GuiContainer) || !mod.engine.inPitWorld()) {
             return;
         }
         GuiContainer gui = (GuiContainer) event.gui;
-        Slot slot = gui.getSlotUnderMouse();
+        Slot slot = mouseSlot(gui);
         int button = Mouse.getEventButton();
+        if (!Mouse.getEventButtonState()) {
+            if (button < 0) {
+                event.setCanceled(locked(slot));
+            } else if (protectRelease(gui, slot, button)) {
+                event.setCanceled(true);
+            }
+            return;
+        }
         if (button == 2 && slot != null && slot.getHasStack()) {
             ownerStack = slot.getStack();
             ownerUntil = System.currentTimeMillis() + 4200;
             event.setCanceled(true);
             return;
         }
-        if (slot != null && slot.inventory == mc.thePlayer.inventory && locked(slot.getSlotIndex())) {
+        if (locked(slot) || ((button == 0 || button == 1) && GuiContainer.isShiftKeyDown()
+            && shiftCouldFillLocked(gui, slot))) {
             event.setCanceled(true);
             return;
         }
@@ -228,7 +305,7 @@ public final class PitItems {
             }
             event.setCanceled(true);
         } else if (button == 0 || button == 1) {
-            boolean outside = !insideContainer(gui);
+            boolean outside = slot == null && !insideContainer(gui);
             ItemStack cursor = mc.thePlayer.inventory.getItemStack();
             if (outside && protectedDrop(cursor)) {
                 event.setCanceled(true);
@@ -238,6 +315,99 @@ public final class PitItems {
 
     private ItemStack ownerStack;
     private long ownerUntil;
+
+    private boolean locked(Slot slot) {
+        return slot != null && slot.inventory == mc.thePlayer.inventory && locked(slot.getSlotIndex());
+    }
+
+    private boolean shiftCouldFillLocked(GuiContainer gui, Slot source) {
+        if (!active(Module.SLOT_LOCK) || source == null || !source.getHasStack()) {
+            return false;
+        }
+        if (source.inventory == mc.thePlayer.inventory) {
+            if (!(gui.inventorySlots instanceof ContainerPlayer) || source.getSlotIndex() < 9) {
+                return false;
+            }
+        }
+        ItemStack moving = source.getStack();
+        for (Slot slot : gui.inventorySlots.inventorySlots) {
+            if (locked(slot) && slot.isItemValid(moving) && Container.canAddItemToSlot(slot, moving, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean protectRelease(GuiContainer gui, Slot slot, int button) {
+        boolean lockedSlot = locked(slot);
+        boolean outside = slot == null && !insideContainer(gui);
+        if (!lockedSlot && !active(Module.SLOT_LOCK) && !(outside && active(Module.DROP_FIX))) {
+            return false;
+        }
+        try {
+            if (dragSlots == null) {
+                doubleClick = guiField("doubleClick", "field_146993_M");
+                lastClickTime = guiField("lastClickTime", "field_146997_J");
+                shiftClicked = guiField("shiftClickedSlot", "field_146994_N");
+                touchSlot = guiField("clickedSlot", "field_147005_v");
+                ignoreMouseUp = guiField("ignoreMouseUp", "field_146995_H");
+                dragging = guiField("dragSplitting", "field_147007_t");
+                dragSlots = guiField("dragSplittingSlots", "field_147008_s");
+            }
+            Set<?> drag = (Set<?>) dragSlots.get(gui);
+            drag.removeIf(candidate -> candidate instanceof Slot && locked((Slot) candidate));
+            ItemStack cursor = mc.thePlayer.inventory.getItemStack();
+            Slot touched = (Slot) touchSlot.get(gui);
+            if ((lockedSlot && (drag.isEmpty() || touched != null))
+                || (outside && drag.isEmpty() && (protectedDrop(cursor) || touched != null && protectedDrop(touched.getStack())))
+                || GuiContainer.isShiftKeyDown() && shiftCouldFillLocked(gui, slot)) {
+                drag.clear();
+                dragging.setBoolean(gui, false);
+                doubleClick.setBoolean(gui, false);
+                lastClickTime.setLong(gui, 0);
+                touchSlot.set(gui, null);
+                ignoreMouseUp.setBoolean(gui, true);
+            }
+            if (button == 0 && doubleClick.getBoolean(gui)) {
+                boolean shift = GuiContainer.isShiftKeyDown();
+                ItemStack matching = shift ? (ItemStack) shiftClicked.get(gui) : cursor;
+                if (lockedSlot || matching != null && wouldCollectLocked(gui, matching, shift)) {
+                    doubleClick.setBoolean(gui, false);
+                    lastClickTime.setLong(gui, 0);
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            return lockedSlot || outside && protectedDrop(mc.thePlayer.inventory.getItemStack());
+        }
+        return false;
+    }
+
+    private boolean wouldCollectLocked(GuiContainer gui, ItemStack stack, boolean shift) {
+        for (Slot slot : gui.inventorySlots.inventorySlots) {
+            if (shift && shiftCouldFillLocked(gui, slot) && Container.canAddItemToSlot(slot, stack, true)
+                || locked(slot) && slot.getHasStack() && Container.canAddItemToSlot(slot, stack, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Slot mouseSlot(GuiContainer gui) {
+        try {
+            inventoryFields();
+            int x = Mouse.getEventX() * gui.width / mc.displayWidth - guiLeft.getInt(gui);
+            int y = gui.height - Mouse.getEventY() * gui.height / mc.displayHeight - 1 - guiTop.getInt(gui);
+            for (Slot slot : gui.inventorySlots.inventorySlots) {
+                if (x >= slot.xDisplayPosition - 1 && x < slot.xDisplayPosition + 17
+                    && y >= slot.yDisplayPosition - 1 && y < slot.yDisplayPosition + 17) {
+                    return slot;
+                }
+            }
+            return null;
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            return gui.getSlotUnderMouse();
+        }
+    }
 
     private boolean insideContainer(GuiContainer gui) {
         int x = Mouse.getEventX() * gui.width / mc.displayWidth;
@@ -286,17 +456,14 @@ public final class PitItems {
             event.setCanceled(true);
         } else if ((key == Keyboard.KEY_ESCAPE || key == mc.gameSettings.keyBindInventory.getKeyCode())
             && protectedDrop(cursor)) {
-            int empty = mc.thePlayer.inventory.getFirstEmptyStack();
-            if (empty < 0 || locked(empty)) {
-                mod.notice("Place the mystic in a slot before closing");
-                event.setCanceled(true);
-            }
+            mod.notice("Place the mystic in a slot before closing");
+            event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
     public void onInventoryRender(GuiScreenEvent.DrawScreenEvent.Post event) {
-        if (!(event.gui instanceof GuiContainer) || !active(Module.LOW_LIFE)) {
+        if (!(event.gui instanceof GuiContainer) || (!active(Module.LOW_LIFE) && !active(Module.SLOT_LOCK))) {
             return;
         }
         GuiContainer gui = (GuiContainer) event.gui;
@@ -305,10 +472,13 @@ public final class PitItems {
             int left = guiLeft.getInt(gui);
             int top = guiTop.getInt(gui);
             for (Slot slot : gui.inventorySlots.inventorySlots) {
-                int remaining = lives(slot.getStack());
+                int x = left + slot.xDisplayPosition;
+                int y = top + slot.yDisplayPosition;
+                if (locked(slot)) {
+                    Gui.drawRect(x, y, x + 16, y + 1, 0xff79adfa);
+                }
+                int remaining = active(Module.LOW_LIFE) ? lives(slot.getStack()) : -1;
                 if (remaining >= 0 && remaining <= 2 && slot != gui.getSlotUnderMouse()) {
-                    int x = left + slot.xDisplayPosition;
-                    int y = top + slot.yDisplayPosition;
                     Gui.drawRect(x, y + 15, x + 16, y + 16, 0xffef6481);
                 }
             }
@@ -324,6 +494,9 @@ public final class PitItems {
             return;
         }
         ItemStack stack = event.itemStack;
+        if (protectedDrop(stack)) {
+            event.toolTip.add("§7Drop protected");
+        }
         if (stack == ownerStack && System.currentTimeMillis() < ownerUntil) {
             boolean found = false;
             for (String line : lore(stack)) {

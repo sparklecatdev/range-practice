@@ -212,7 +212,10 @@ public final class PitOverlay {
             return;
         }
         boolean items = on(Module.ITEM_ESP) || on(Module.CHERRY_ESP);
-        boolean players = on(Module.PLAYER_ESP) || on(Module.CHAMS) || on(Module.NAMETAGS) || on(Module.STREAK_HELPER);
+        EntityPlayer locked = mod.engine.lockedPlayer();
+        boolean bountyHunters = on(Module.BOUNTY_HUNTERS);
+        boolean players = on(Module.PLAYER_ESP) || on(Module.CHAMS) || on(Module.NAMETAGS)
+            || on(Module.STREAK_HELPER) || bountyHunters || locked != null;
         if (!items && !players && !on(Module.RING_HELPER) && !on(Module.BARRIER_ESP) && !on(Module.BLOCK_ESP)) {
             return;
         }
@@ -257,11 +260,12 @@ public final class PitOverlay {
                         continue;
                     }
                     AxisAlignedBB box = position(player, event.partialTicks, x, y, z);
-                    int color = player == streak ? 0xffdc6b : color(player);
+                    boolean bountyHunter = bountyHunters && mod.pit.bountyHunter(player);
+                    int color = player == locked ? 0xef6481 : bountyHunter ? 0xffa34d : player == streak ? 0xffdc6b : color(player);
                     if (on(Module.CHAMS)) {
                         silhouette(player, event.partialTicks, x, y, z, color);
                     }
-                    if (on(Module.PLAYER_ESP) || player == streak) {
+                    if (on(Module.PLAYER_ESP) || player == streak || player == locked || bountyHunter) {
                         outline(box, color);
                     }
                 }

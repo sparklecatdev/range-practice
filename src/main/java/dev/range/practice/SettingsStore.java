@@ -37,6 +37,17 @@ final class SettingsStore {
         writeSettings(snapshot(controls), controls);
     }
 
+    String loadStreaks(String server) throws IOException {
+        return read(root.resolve("streaks.properties")).getProperty(server, "");
+    }
+
+    void saveStreaks(String server, String records) throws IOException {
+        Path path = root.resolve("streaks.properties");
+        Properties data = read(path);
+        data.setProperty(server, records);
+        write(path, data);
+    }
+
     List<String> profiles() throws IOException {
         Path directory = root.resolve("profiles");
         if (!Files.isDirectory(directory)) {

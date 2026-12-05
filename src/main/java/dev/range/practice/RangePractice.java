@@ -33,7 +33,7 @@ import org.lwjgl.input.Mouse;
 import java.io.IOException;
 import java.util.UUID;
 
-@Mod(modid = "rangepractice", name = "Range Practice", version = "1.0.0",
+@Mod(modid = "rangepractice", name = "Range Practice", version = "1.1.0",
     acceptedMinecraftVersions = "[1.8.9]", clientSideOnly = true)
 public final class RangePractice {
     final Controls controls = new Controls();
@@ -49,6 +49,7 @@ public final class RangePractice {
     private Minecraft mc;
     private KeyBinding menu;
     private KeyBinding pickPlayer;
+    private KeyBinding restoreVenom, lockTarget, pauseCombat;
     private boolean openStreakSettings;
     private Logger log;
 
@@ -76,6 +77,9 @@ public final class RangePractice {
         pickPlayer = new KeyBinding("Pick Player", Keyboard.KEY_P, "Range Practice");
         ClientRegistry.registerKeyBinding(menu);
         ClientRegistry.registerKeyBinding(pickPlayer);
+        restoreVenom = pitKey("Restore Venom Gear", Keyboard.KEY_F6);
+        lockTarget = pitKey("Lock Combat Target", Keyboard.KEY_F7);
+        pauseCombat = pitKey("Pause Combat Automation", Keyboard.KEY_F8);
         ClientCommandHandler.instance.registerCommand(new CommandBase() {
             @Override
             public String getCommandName() {
@@ -108,7 +112,7 @@ public final class RangePractice {
 
             @Override
             public String getCommandUsage(ICommandSender sender) {
-                return "/pittools <spawn|ring|party|follow|lobby|macro|macro2|macro3|modchat|modchat-command|alias|rank|level|prestige|name|chat|denick|denick-command|scammers> [value]";
+                return "/pittools <spawn|ring|party|follow|lobby|macro|macro2|macro3|modchat|modchat-command|alias|rank|level|prestige|name|chat|denick|denick-command|scammers|protect|streaks> [value]";
             }
 
             @Override
@@ -159,14 +163,23 @@ public final class RangePractice {
         if (pickPlayer.isPressed() && !Keyboard.isRepeatEvent()) {
             hud.toggleAimedPlayer();
         }
-        if (!Keyboard.getEventKeyState() || Keyboard.isRepeatEvent()) {
+        if (!Keyboard.getEventKeyState()) {
             return;
         }
         int key = Keyboard.getEventKey();
-        handleBind(key);
-        if (engine.inPitWorld()) {
+        boolean repeat = Keyboard.isRepeatEvent();
+        if (!repeat) {
+            handleBind(key);
+        }
+        if (engine.inPitWorld() && (!repeat || key == mc.gameSettings.keyBindDrop.getKeyCode())) {
             suppressInput(key);
         }
+    }
+
+    private static KeyBinding pitKey(String label, int key) {
+        KeyBinding binding = new KeyBinding(label, key, "Range Practice");
+        ClientRegistry.registerKeyBinding(binding);
+        return binding;
     }
 
     static boolean physical(KeyBinding binding) {
@@ -218,12 +231,26 @@ public final class RangePractice {
 
     @SubscribeEvent
     public void onMouse(InputEvent.MouseInputEvent event) {
-        if (mc.currentScreen == null && mc.thePlayer != null && Mouse.getEventButtonState()) {
+        if (mc.currentScreen == null && mc.thePlayer != null && Mouse.getEventButton() >= 0 && Mouse.getEventButtonState()) {
             handleBind(Mouse.getEventButton() - 100);
         }
     }
 
     private void handleBind(int key) {
+        if (key != 0 && engine.inPitWorld() && mc.thePlayer.isEntityAlive() && !overlay.cameraActive()) {
+            if (key == restoreVenom.getKeyCode()) {
+                combat.requestVenomRestore();
+                return;
+            }
+            if (key == lockTarget.getKeyCode()) {
+                engine.toggleTargetLock();
+                return;
+            }
+            if (key == pauseCombat.getKeyCode()) {
+                combat.togglePause();
+                return;
+            }
+        }
         for (Module module : Module.values()) {
             if (key == 0 || controls.keys.get(module) != key
                 || (!engine.canPlay() && module != Module.HUD_PLAYERS && module != Module.HUD_PICKED
