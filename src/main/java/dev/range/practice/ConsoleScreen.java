@@ -26,7 +26,7 @@ final class ConsoleScreen extends GuiScreen {
     static final int TEXT = 0xFFF1F1F1;
     static final int ACCENT = 0xFFE769A1;
     private static final int MUTED = 0xFFB9B9B9;
-    private static final int FAINT = 0xFF878787;
+    private static final int FAINT = 0xFF9D9D9D;
     private static final int AMBER = 0xFFF2BD70;
     private static final int INK = 0xFF121212;
     private static final int CARD = 0xEC1C1C1C;
@@ -168,13 +168,13 @@ final class ConsoleScreen extends GuiScreen {
             boolean current = item == page && !searching();
             String count = item == Page.ACTIVE ? Integer.toString(controls.activeModules().size()) : "";
             int labelWidth = fontRendererObj.getStringWidth(item.label);
-            int tabWidth = labelWidth + 17 + (count.isEmpty() ? 0 : fontRendererObj.getStringWidth(count) + 4);
+            int tabWidth = labelWidth + 13 + (count.isEmpty() ? 0 : fontRendererObj.getStringWidth(count) + 4);
             if (current || over(x, 7, tabWidth, 23)) {
                 rounded(x, 7, tabWidth, 23, 11, current ? BORDER : HOVER);
             }
-            text(item.label, x + 8, 13, current ? TEXT : MUTED);
+            text(item.label, x + 6, 13, current ? TEXT : MUTED);
             if (!count.isEmpty()) {
-                text(count, x + 12 + labelWidth, 13, ACCENT);
+                text(count, x + 10 + labelWidth, 13, ACCENT);
             }
             hit(x, 7, tabWidth, 23, () -> changePage(item));
             x += tabWidth + 3;
@@ -616,7 +616,7 @@ final class ConsoleScreen extends GuiScreen {
 
     private void footer() {
         String status = System.currentTimeMillis() < mod.statusUntil ? mod.status : hint;
-        text(status == null ? "v1.1.0" : fontRendererObj.trimStringToWidth(status, 330),
+        text(status == null ? "v" + RangePractice.VERSION : fontRendererObj.trimStringToWidth(status, 330),
             5, BOTTOM + 9, status == null ? MUTED : ACCENT);
         String shortcuts = "Ctrl+F search   Tab category   Arrows select   Enter toggle   Esc close";
         float factor = 0.83f;

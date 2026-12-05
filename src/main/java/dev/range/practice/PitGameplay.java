@@ -1063,8 +1063,7 @@ public final class PitGameplay {
                     info.setDisplayName(maskComponent(originalTabName));
                 }
             }
-        } else if (event.type == RenderGameOverlayEvent.ElementType.ALL && mc.ingameGUI instanceof GuiIngameForge
-            && GuiIngameForge.renderObjective) {
+        } else if (event.type == RenderGameOverlayEvent.ElementType.ALL && GuiIngameForge.renderObjective) {
             GuiIngameForge.renderObjective = false;
             maskedScoreboard = true;
         }

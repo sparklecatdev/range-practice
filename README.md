@@ -4,9 +4,12 @@ Range Practice is a client mod for Minecraft Java Edition 1.8.9. Gameplay module
 
 ## Install
 
-1. Install [Forge 1.8.9](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.8.9.html).
-2. Download the JAR from [GitHub Releases](https://github.com/sparklecatdev/range-practice/releases/latest) and copy it into the Forge profile’s `mods` folder.
-3. Launch Forge, enter a world, and press **Right Shift**.
+Use either of these Minecraft 1.8.9 profiles.
+
+- [Forge 1.8.9](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.8.9.html) with Java 8.
+- [Ornithe Fabric Generation 2](https://wiki.ornithemc.net/wiki/Installing_Ornithe) with Fabric Loader 0.19.5 or later, Java 25 or later, [ForgeCompat 1.1.9 for 1.8.9](https://modrinth.com/mod/forgecompat/version/igbGnrXf), and [Pylon](https://modrinth.com/mod/pylon).
+
+Download the JAR from [GitHub Releases](https://github.com/sparklecatdev/range-practice/releases/latest) into that profile’s `mods` folder. Enter a world and press **Right Shift**.
 
 ## Pit multiplayer
 
