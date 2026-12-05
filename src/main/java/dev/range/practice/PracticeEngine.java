@@ -48,6 +48,7 @@ final class PracticeEngine {
     private int previousSlot = -1;
     private int tick;
     private double nextAttack;
+    private double firstRepeatAt;
     private int nextEgg;
     private int nextSoup;
     private int nextRefill;
@@ -104,6 +105,7 @@ final class PracticeEngine {
         }
         if (!ready()) {
             wasSprinting = false;
+            firstRepeatAt = 0;
             return;
         }
         tick++;
@@ -113,15 +115,21 @@ final class PracticeEngine {
                 killsPending = 0;
                 lastTarget = null;
                 lowHealth = wasSprinting = false;
+                firstRepeatAt = 0;
                 return;
             }
             mod.combat.aimAssist();
         }
+        if (!controls.active(Module.AUTO_CLICKER) || !mc.gameSettings.keyBindAttack.isKeyDown()) {
+            firstRepeatAt = 0;
+        } else if (firstRepeatAt == 0) {
+            // Minecraft handles the initial press. Start repeating after one click interval.
+            firstRepeatAt = tick + clickInterval();
+        }
         EntityLivingBase aimed = aimedTarget();
-        int auraReach = controls.value(Option.AIM_RANGE);
         EntityLivingBase auraTarget = null;
-        boolean aura = pit && controls.active(Module.KILLAURA) && !mod.combat.holdingBow();
-        if ((aura || controls.active(Module.AUTO_AURA)) && (!pit || !mod.pit.inSpawn())) {
+        if (pit && controls.active(Module.KILLAURA) && !mod.combat.holdingBow() && !mod.pit.inSpawn()) {
+            int auraReach = controls.value(Option.AIM_RANGE);
             auraTarget = aimed != null && player.getDistanceSqToEntity(aimed) <= auraReach * auraReach
                 ? aimed : nearestTarget(auraReach);
         }
@@ -160,11 +168,7 @@ final class PracticeEngine {
             }
             lowHealth = defensive;
         }
-        boolean canConsume = !pit || !mod.combat.holdingBow();
-        if (!scriptActed && canConsume && wounded && controls.active(Module.AUTO_SOUP) && healWithSoup()) {
-            return;
-        }
-        if (!scriptActed && canConsume && aimed != null && controls.active(Module.AUTO_EGG) && throwEgg()) {
+        if (!scriptActed && !pit && wounded && controls.active(Module.AUTO_SOUP) && healWithSoup()) {
             return;
         }
         if (!scriptActed && tick >= nextRefill) {
@@ -177,7 +181,7 @@ final class PracticeEngine {
             }
         }
         if (!scriptActed) {
-            attack(aimed, auraTarget, aura);
+            attack(aimed, auraTarget);
         }
     }
 
@@ -194,6 +198,7 @@ final class PracticeEngine {
         }
         if (line.startsWith("KILL! on ") && line.length() > 9) {
             recordKill("Pit streak");
+            mod.combat.eggKill();
         } else if (line.startsWith("MAJOR EVENT! ") || line.startsWith("MINOR EVENT! ")) {
             pitNotice = line;
             pitNoticeUntil = world.getTotalWorldTime() + 15 * TICKS_PER_SECOND;
@@ -277,7 +282,7 @@ final class PracticeEngine {
         player = mc.thePlayer;
         world = mc.theWorld;
         tick = 0;
-        nextAttack = 0;
+        nextAttack = firstRepeatAt = 0;
         nextEgg = nextSoup = nextRefill = killsPending = streak = 0;
         previousSlot = -1;
         lastTarget = lockedTarget = sprintJumpPlayer = null;
@@ -458,34 +463,33 @@ final class PracticeEngine {
     private boolean runAction(ScriptRule.Action action, EntityLivingBase aimed) {
         switch (action) {
             case MIDDLE_SLOT: return select(controls.value(Option.MIDDLE_SLOT) - 1);
-            case SOUP: return healWithSoup();
-            case EGG: return aimed != null && throwEgg();
+            case SOUP: return pit ? mod.combat.useSoup() : healWithSoup();
+            case EGG: return !pit && aimed != null && throwEgg();
             case REFILL: return refillPotion();
             default: throw new IllegalArgumentException("Unsupported script action");
         }
     }
 
-    private void attack(EntityLivingBase aimed, EntityLivingBase auraTarget, boolean aura) {
+    private void attack(EntityLivingBase aimed, EntityLivingBase auraTarget) {
         if (tick < nextAttack || player.isUsingItem() || sprintJumpPlayer != null) {
             return;
         }
-        boolean clicking = aimed != null && controls.active(Module.AUTO_CLICKER)
-            && mc.gameSettings.keyBindAttack.isKeyDown();
+        boolean clicking = aimed != null && firstRepeatAt > 0 && tick >= firstRepeatAt
+            && (controls.value(Option.CLICK_WEAPON) == 0 || mod.combat.holdingMeleeWeapon());
         if (pit && mod.combat.holdingBow()) {
             return;
         }
         if (clicking) {
-            double gap = (double) TICKS_PER_SECOND / controls.value(Option.CLICK_RATE);
-            if (controls.value(Option.CLICK_MODE) == 1) {
-                gap *= 0.85 + 0.30 * random.nextDouble();
-            }
-            strike(aimed, gap);
+            strike(aimed, clickInterval());
         } else if (auraTarget != null) {
-            if (aura) {
-                mod.combat.face(auraTarget, false, 180);
-            }
-            strike(auraTarget, (double) TICKS_PER_SECOND / controls.value(aura ? Option.KILLAURA_RATE : Option.AURA_RATE));
+            mod.combat.face(auraTarget, false, 180);
+            strike(auraTarget, (double) TICKS_PER_SECOND / controls.value(Option.KILLAURA_RATE));
         }
+    }
+
+    private double clickInterval() {
+        double gap = (double) TICKS_PER_SECOND / controls.value(Option.CLICK_RATE);
+        return controls.value(Option.CLICK_MODE) == 1 ? gap * (0.85 + 0.30 * random.nextDouble()) : gap;
     }
 
     private void strike(EntityLivingBase target, double gap) {
@@ -510,12 +514,11 @@ final class PracticeEngine {
         if (tick < nextEgg || player.isUsingItem()) {
             return false;
         }
-        int slot = find(0, 9, stack -> stack.getItem() == Items.egg
-            && (!pit || !mod.items.locked(player.inventory.currentItem) && !PitItems.has(stack, "heal")));
+        int slot = find(0, 9, stack -> stack.getItem() == Items.egg);
         if (slot < 0) {
             return false;
         }
-        nextEgg = tick + controls.value(Option.EGG_RATE);
+        nextEgg = tick + TICKS_PER_SECOND;
         int previous = player.inventory.currentItem;
         select(slot);
         try {
@@ -526,7 +529,7 @@ final class PracticeEngine {
     }
 
     private boolean healWithSoup() {
-        if (tick < nextSoup || player.getHealth() >= player.getMaxHealth() || (pit && player.isUsingItem())) {
+        if (tick < nextSoup || player.getHealth() >= player.getMaxHealth()) {
             return false;
         }
         int slot = find(0, 9, stack -> stack.getItem() == Items.mushroom_stew);
@@ -534,16 +537,6 @@ final class PracticeEngine {
             return false;
         }
         nextSoup = tick + 20;
-        if (pit) {
-            int previous = player.inventory.currentItem;
-            select(slot);
-            try {
-                mc.playerController.sendUseItem(player, world, player.getHeldItem());
-            } finally {
-                select(previous);
-            }
-            return true;
-        }
         UUID id = player.getUniqueID();
         IntegratedServer server = mc.getIntegratedServer();
         server.addScheduledTask(() -> {

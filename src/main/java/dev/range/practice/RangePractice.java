@@ -36,7 +36,7 @@ import java.util.UUID;
 @Mod(modid = "rangepractice", name = "Range Practice", version = RangePractice.VERSION,
     acceptedMinecraftVersions = "[1.8.9]", clientSideOnly = true)
 public final class RangePractice {
-    static final String VERSION = "1.1.2";
+    static final String VERSION = "1.1.3";
     final Controls controls = new Controls();
     SettingsStore store;
     PracticeEngine engine;

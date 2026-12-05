@@ -10,9 +10,13 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemAxe;
 import net.minecraft.item.ItemBow;
+import net.minecraft.item.ItemSpade;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemSword;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
 import java.util.EnumMap;
@@ -27,6 +31,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class PitCombat {
+    private static final int AURA_IMMUNITY_TICKS = 15 * 20;
+    private static final int FIRST_AID_COOLDOWN_TICKS = 30 * 20;
+    private static final int MOOSHROOM_SPAWN_EGG = 96;
     private static final Item[] DIAMOND_ARMOR = {
         Items.diamond_boots, Items.diamond_leggings, Items.diamond_chestplate, Items.diamond_helmet
     };
@@ -50,7 +57,7 @@ final class PitCombat {
     private int swordReturn = -1, bulletReturn = -1, bulletSlot = -1, darkReturn = -1, darkSlot = -1;
     private ItemStack autoUse, bowStack;
     private int useSlot, useReturn;
-    private long useUntil, fireAt, nextDraw, telebowShot, lastHitAt, damageAt;
+    private long useUntil, nextEggAttempt, fireAt, nextDraw, telebowShot, lastHitAt, damageAt;
     private float shotYaw, shotPitch, hitHealth, damage;
     private double shotX, shotY, shotZ;
     private UUID hitTarget;
@@ -90,6 +97,7 @@ final class PitCombat {
             enchantDamage.clear();
             useDown = podTriggered = phoenixTriggered = watchingManualShot = wTapPending = false;
             cooldowns.clear();
+            nextEggAttempt = 0;
             manualCooldowns.clear();
         }
     }
@@ -167,8 +175,11 @@ final class PitCombat {
     }
 
     void aimAssist() {
-        if (!on(Module.AIM_ASSIST) || !mc.gameSettings.keyBindAttack.isKeyDown() || player().isUsingItem()
-            || holdingBow() || mod.pit.inSpawn()) {
+        if (!on(Module.AIM_ASSIST) || player().isUsingItem() || holdingBow() || mod.pit.inSpawn()
+            || (value(Option.ASSIST_INPUT) == 0 && !mc.gameSettings.keyBindAttack.isKeyDown())
+            || (value(Option.ASSIST_WEAPON) == 1 && !holdingMeleeWeapon())
+            || (value(Option.ASSIST_BLOCK) == 1 && mc.objectMouseOver != null
+                && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK)) {
             return;
         }
         EntityLivingBase target = mod.engine.nearestTarget(3, entity -> {
@@ -177,7 +188,15 @@ final class PitCombat {
                 && Math.abs(angles[1] - player().rotationPitch) <= value(Option.ASSIST_FOV);
         });
         if (target != null) {
-            face(target, false, value(Option.ASSIST_STEP));
+            float[] angles = angles(target, false);
+            float step = value(Option.ASSIST_STEP);
+            float yaw = MathHelper.wrapAngleTo180_float(angles[0] - player().rotationYaw);
+            player().rotationYaw += MathHelper.clamp_float(yaw * .35f, -step, step);
+            if (value(Option.ASSIST_VERTICAL) == 1) {
+                float pitch = (angles[1] - player().rotationPitch) * .35f;
+                player().rotationPitch = MathHelper.clamp_float(player().rotationPitch
+                    + MathHelper.clamp_float(pitch, -step, step), -90, 90);
+            }
         }
     }
 
@@ -227,12 +246,13 @@ final class PitCombat {
             endConsumable();
         }
         autoArmor(target, damaged);
-        if (!holdingBow() && !player.isUsingItem()) {
+        if (!right && !holdingBow() && !player.isUsingItem() && !mod.pit.inSpawn()) {
             if (consume(Module.AUTO_GHEAD, Option.CONSUMABLE_HEALTH, stack -> PitItems.has(stack, "golden head"), 120)
                 || consume(Module.AUTO_STEAK, Option.STEAK_HEALTH, stack -> PitItems.has(stack, "steak")
                     || PitItems.has(stack, "feast"), 100)
-                || consume(Module.AUTO_HEAL_EGG, Option.HEAL_EGG_HEALTH, stack -> PitItems.has(stack, "heal")
-                    && stack.getItem() == Items.egg, 100)
+                || consume(Module.AUTO_AURA_ITEM, Option.AURA_HEALTH, PitCombat::aura, AURA_IMMUNITY_TICKS)
+                || consume(Module.AUTO_HEAL_EGG, Option.HEAL_EGG_HEALTH, PitCombat::readyEgg, FIRST_AID_COOLDOWN_TICKS)
+                || (on(Module.AUTO_SOUP) && player.getHealth() <= 2 * value(Option.SOUP_HEALTH) && useSoup())
                 || consume(Module.AUTO_POTATO, Option.POTATO_HEALTH, stack -> PitItems.has(stack, "rage potato"), 120)) {
                 return true;
             }
@@ -241,8 +261,19 @@ final class PitCombat {
     }
 
     private boolean consume(Module module, Option health, Predicate<ItemStack> matcher, int cooldown) {
-        if (!on(module) || player().getHealth() > 2 * value(health)
-            || now() < cooldowns.getOrDefault(module, 0L)) {
+        return on(module) && player().getHealth() <= 2 * value(health) && useConsumable(module, matcher, cooldown);
+    }
+
+    boolean useSoup() {
+        return !mod.pit.inSpawn() && !holdingBow() && !player().isUsingItem() && !useDown
+            && player().getHealth() < player().getMaxHealth()
+            && useConsumable(Module.AUTO_SOUP, PitCombat::soup, 20);
+    }
+
+    private boolean useConsumable(Module module, Predicate<ItemStack> matcher, int cooldown) {
+        // The egg's item variant is authoritative. The longer timer is a HUD estimate.
+        long readyAt = module == Module.AUTO_HEAL_EGG ? nextEggAttempt : cooldowns.getOrDefault(module, 0L);
+        if (now() < readyAt) {
             return false;
         }
         int slot = items.find(9, matcher);
@@ -253,12 +284,9 @@ final class PitCombat {
         useReturn = player().inventory.currentItem;
         player().inventory.currentItem = slot;
         autoUse = player().getHeldItem();
-        if (!mc.playerController.sendUseItem(player(), world, autoUse) && !player().isUsingItem()) {
-            player().inventory.currentItem = useReturn;
-            autoUse = null;
-            return false;
-        }
-        cooldowns.put(module, now() + cooldown);
+        // sendUseItem sends before vanilla checks for a local stack change.
+        mc.playerController.sendUseItem(player(), world, autoUse);
+        rememberConsumable(module, cooldown);
         useUntil = now() + 35;
         if (player().isUsingItem()) {
             useModule = module;
@@ -286,13 +314,15 @@ final class PitCombat {
     private void observeConsumable(ItemStack held) {
         observe(Module.AUTO_GHEAD, "golden head", held, 120);
         observe(Module.AUTO_STEAK, "steak", held, 100);
-        observe(Module.AUTO_HEAL_EGG, "heal egg", held, 100);
         observe(Module.AUTO_POTATO, "rage potato", held, 120);
-        if (held != null && held.getItem() == Items.mushroom_stew) {
-            cooldowns.put(Module.AUTO_SOUP, now() + 20);
+        if (readyEgg(held)) {
+            rememberConsumable(Module.AUTO_HEAL_EGG, FIRST_AID_COOLDOWN_TICKS);
         }
-        if (PitItems.has(held, "aura of protection")) {
-            manualCooldowns.put("Aura of Protection", now() + 600);
+        if (soup(held)) {
+            rememberConsumable(Module.AUTO_SOUP, 20);
+        }
+        if (aura(held)) {
+            rememberConsumable(Module.AUTO_AURA_ITEM, AURA_IMMUNITY_TICKS);
         }
         if (PitItems.has(held, "chicken")) {
             manualCooldowns.put("Chicken", now() + 100);
@@ -303,6 +333,35 @@ final class PitCombat {
                 manualCooldowns.put("Jump Potion", now() + 100);
             }
         }
+    }
+
+    private void rememberConsumable(Module module, int cooldown) {
+        long now = now();
+        cooldowns.put(module, now + cooldown);
+        if (module == Module.AUTO_HEAL_EGG) {
+            nextEggAttempt = now + 20;
+        }
+    }
+
+    void eggKill() {
+        cooldowns.computeIfPresent(Module.AUTO_HEAL_EGG, (module, until) -> Math.max(now(), until - 5 * 20));
+    }
+
+    private static boolean aura(ItemStack stack) {
+        return "Aura of Protection".equalsIgnoreCase(PitItems.name(stack));
+    }
+
+    private static boolean readyEgg(ItemStack stack) {
+        return stack != null && stack.getItem() == Items.spawn_egg && stack.getMetadata() == MOOSHROOM_SPAWN_EGG
+            && "First-Aid Egg".equalsIgnoreCase(PitItems.name(stack));
+    }
+
+    private static boolean soup(ItemStack stack) {
+        if (stack == null || stack.getItem() != Items.mushroom_stew) {
+            return false;
+        }
+        String name = PitItems.name(stack);
+        return "Tasty Soup".equalsIgnoreCase(name) || "Assist Soup".equalsIgnoreCase(name);
     }
 
     private void observe(Module module, String phrase, ItemStack stack, int ticks) {
@@ -771,6 +830,12 @@ final class PitCombat {
     boolean holdingBow() {
         ItemStack held = player().getHeldItem();
         return held != null && held.getItem() instanceof ItemBow;
+    }
+
+    boolean holdingMeleeWeapon() {
+        ItemStack held = player().getHeldItem();
+        Item item = held == null ? null : held.getItem();
+        return item instanceof ItemSword || item instanceof ItemAxe || item instanceof ItemSpade;
     }
 
     private long now() {

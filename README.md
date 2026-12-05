@@ -14,8 +14,9 @@ Download the JAR from [GitHub Releases](https://github.com/sparklecatdev/range-p
 ## Pit multiplayer
 
 - On your Pit server, press **Right Shift**, click **Enable in Client** at the bottom of the menu, and turn on **Pit Multiplayer**. The selected server is saved across restarts and profile changes. Enable the modules you want and close the menu to use them in game.
-- AutoAura and Auto Clicker use regular melee attacks within three blocks. The PvP options under AutoAura apply to automated targeting, including Auto Clicker. They skip scoreboard teammates and picked players by default. Anti Bot can also require targets to appear in tab.
-- AutoSoup uses the hotbar item. Multiplayer healing requires the server's instant-heal stew behavior.
+- Killaura and Auto Clicker use regular melee attacks within three blocks. The PvP filters under Killaura also apply to Auto Clicker and skip scoreboard teammates and picked players by default. Anti Bot can also require targets to appear in tab.
+- Aim Assist can track horizontally or on both axes, pause over blocks, and require a melee weapon. The clicker can also require a melee weapon and restarts its repeat timer on each press. Behavior references are [Raven B++ Combat](https://github.com/K-ov/Raven/tree/5f18282e78418a99ac4167fde3e90c49fa2487b5/src/main/java/keystrokesmod/client/module/modules/combat) and [Custom Autoclicker for Legacy Minecraft Forge](https://github.com/Jaccuse/custom-autoclicker-for-legacy-minecraft-forge/blob/be42afb684535bc46d91816361981b5db1cb0704/src/main/java/com/autoclicker/handler/RepeatingAction.java).
+- At configurable health thresholds, AutoAura uses Aura of Protection, AutoEgg uses a ready First-Aid Egg, and AutoSoup uses Tasty Soup or Assist Soup from the hotbar. These skip use while holding a bow. Re-enable AutoAura after updating to opt into item use. Item behavior follows [Hypixel's Pit 1.0.5 notes](https://hypixel.net/threads/the-pit-1-0-5-tryhard-patch.4667681/).
 - AutoStreak reads `KILL! on …` notices. Practice Stats shows recent `MAJOR EVENT!` and `MINOR EVENT!` announcements. The format must match your server's messages.
 - Enable **Target HUD** in Render to see the health, armor, and distance reported by the client for the player under your crosshair.
 
@@ -35,7 +36,7 @@ Download the JAR from [GitHub Releases](https://github.com/sparklecatdev/range-p
 ## Controls
 
 - Enable a group and its individual parts to use them. Click a part’s name to reveal its settings. The key button sets a hotkey and the lock freezes the module’s settings and toggle.
-- Inventory Swap switches to a chosen hotbar slot with its hotkey and switches back on the next press. AutoPod can switch on a low-health threshold or on damage below it. AutoMisery and VenomSwap can wait until you're holding Attack or AutoAura has a target.
+- Inventory Swap switches to a chosen hotbar slot with its hotkey and switches back on the next press. AutoPod can switch on a low-health threshold or on damage below it. AutoMisery and VenomSwap can wait until you're holding Attack or Killaura has a target.
 - Run `/autostreak` to set the notice interval, timeout, and HUD visibility. Keepsprint can block automated hits during a sprint jump and resume sprinting on landing. In private practice the guard also blocks manual hits on mobs. Anti Bot can filter practice mobs by ground contact and custom name.
 - In Scripts, Simple mode selects the Middle Hotbar slot when a target appears. Advanced mode runs saved rules in response to a target, low health, or a kill. Reload Scripts reads the saved rules from `config/range-practice/settings.properties`.
 - Enable Player List and Picked Players in Render. Aim at another player and press **P** to add or remove them from Picked Players. Rebind **P** in Minecraft's Controls menu.

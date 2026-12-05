@@ -8,7 +8,6 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.MathHelper;
-import net.minecraft.util.ResourceLocation;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
@@ -21,7 +20,7 @@ import java.util.List;
 import java.util.Locale;
 
 final class ConsoleScreen extends GuiScreen {
-    static final int PANEL = 0xF0131313;
+    static final int PANEL = 0xF5151515;
     static final int BORDER = 0xFF343434;
     static final int TEXT = 0xFFF1F1F1;
     static final int ACCENT = 0xFFE769A1;
@@ -29,7 +28,7 @@ final class ConsoleScreen extends GuiScreen {
     private static final int FAINT = 0xFF9D9D9D;
     private static final int AMBER = 0xFFF2BD70;
     private static final int INK = 0xFF121212;
-    private static final int CARD = 0xEC1C1C1C;
+    private static final int CARD = 0xED1A1A1A;
     private static final int HOVER = 0xF0292929;
     private static final int SELECTED = 0xF8252525;
     private static final int W = 796;
@@ -43,6 +42,7 @@ final class ConsoleScreen extends GuiScreen {
     private static final int CARD_WIDTH = 230;
     private static final int CARD_STEP = 237;
     private static final int ROW = 65;
+    private static final int CARD_ROWS = 3;
     private static final int DETAILS_TOP = 155;
     private static final int DETAILS_BOTTOM = BOTTOM - 6;
     private static final int PART_STEP = 32;
@@ -91,9 +91,7 @@ final class ConsoleScreen extends GuiScreen {
     @Override
     public void initGui() {
         if (menuFont == null) {
-            menuFont = new FontRenderer(mc.gameSettings,
-                new ResourceLocation("rangepractice", "textures/font/menu.png"), mc.getTextureManager(), false);
-            menuFont.onResourceManagerReload(mc.getResourceManager());
+            menuFont = new MenuFont(mc);
         }
         fontRendererObj = menuFont;
         float minimumWidth = Math.min(width - 12f, width * 620f / mc.displayWidth);
@@ -145,7 +143,7 @@ final class ConsoleScreen extends GuiScreen {
         mouseY = localY(y);
         hint = null;
         hits.clear();
-        drawRect(0, 0, width, height, 0xAC000000);
+        drawRect(0, 0, width, height, 0xA4000000);
         GlStateManager.alphaFunc(GL11.GL_GREATER, 0.01f);
         GlStateManager.pushMatrix();
         GlStateManager.translate(originX, originY, 0);
@@ -162,7 +160,7 @@ final class ConsoleScreen extends GuiScreen {
 
     private void header() {
         rounded(0, 0, W, 37, 12, PANEL);
-        title("otuka", 16, 10, 1.52f, TEXT);
+        title("otuka", 16, 10, 1.35f, TEXT);
         int x = 66;
         for (Page item : Page.values()) {
             boolean current = item == page && !searching();
@@ -221,14 +219,14 @@ final class ConsoleScreen extends GuiScreen {
             expanded = null;
             inspectorScroll = 0;
         }
-        int max = Math.max(0, (modules.size() + 1) / 2 - 4);
+        int max = Math.max(0, (modules.size() + 1) / 2 - CARD_ROWS);
         cardScroll = MathHelper.clamp_int(cardScroll, 0, max);
-        for (int index = cardScroll * 2; index < Math.min(modules.size(), cardScroll * 2 + 8); index++) {
+        for (int index = cardScroll * 2; index < Math.min(modules.size(), (cardScroll + CARD_ROWS) * 2); index++) {
             int position = index - cardScroll * 2;
             card(modules.get(index), LEFT + (position % 2) * CARD_STEP, MAIN_TOP + position / 2 * ROW);
         }
         if (max > 0) {
-            scrollIndicator(RIGHT - 5, MAIN_TOP, MAIN_TOP + 4 * ROW - 7, cardScroll, max);
+            scrollIndicator(RIGHT - 5, MAIN_TOP, MAIN_TOP + CARD_ROWS * ROW - 7, cardScroll, max);
         }
         inspect(selected, page);
     }
@@ -237,7 +235,8 @@ final class ConsoleScreen extends GuiScreen {
         String query = search.getText().trim().toLowerCase(Locale.ROOT);
         List<Module> modules = new ArrayList<>();
         if (query.isEmpty() && page == Page.COMBAT) {
-            Collections.addAll(modules, Module.AUTO_USE, Module.SWAPS, Module.REFILLER, Module.KEEP_SPRINT, Module.AUTO_STREAK);
+            Collections.addAll(modules, Module.AUTO_USE, Module.SWAPS, Module.REFILLER, Module.KEEP_SPRINT,
+                Module.AUTO_STREAK, Module.AIM_ASSIST);
         }
         for (Module module : Module.values()) {
             if (!query.isEmpty()) {
@@ -260,19 +259,19 @@ final class ConsoleScreen extends GuiScreen {
     private void card(Module module, int x, int y) {
         boolean hover = over(x, y, CARD_WIDTH, 58);
         if (selected == module) {
-            rounded(x, y, CARD_WIDTH, 58, 10, 0xFF666666);
+            rounded(x, y, CARD_WIDTH, 58, 10, 0xFF565656);
             rounded(x + 1, y + 1, CARD_WIDTH - 2, 56, 9, SELECTED);
         } else {
             rounded(x, y, CARD_WIDTH, 58, 10, hover ? HOVER : CARD);
         }
         int labelX = x + 13;
-        text(module.label, labelX, y + 10, TEXT);
+        text("§l" + module.label, labelX, y + 10, TEXT);
         if (!module.parts.isEmpty()) {
             String count = controls.enabledParts(module) + "/" + module.parts.size();
-            int badgeX = labelX + fontRendererObj.getStringWidth(module.label) + 7;
+            int badgeX = labelX + fontRendererObj.getStringWidth("§l" + module.label) + 7;
             int badgeWidth = fontRendererObj.getStringWidth(count) + 9;
             rounded(badgeX, y + 8, badgeWidth, 15, 4, BORDER);
-            center(count, badgeX + badgeWidth / 2, y + 11, MUTED);
+            center(count, badgeX + badgeWidth / 2, y + 10, MUTED);
         }
         List<String> lines = fontRendererObj.listFormattedStringToWidth(module.description, CARD_WIDTH - 26);
         for (int line = 0; line < Math.min(lines.size(), 2); line++) {
@@ -290,7 +289,7 @@ final class ConsoleScreen extends GuiScreen {
         int x = RIGHT + 16;
         int right = W - 16;
         rounded(RIGHT, MAIN_TOP, INSPECTOR, BOTTOM - MAIN_TOP, 12, PANEL);
-        title(module.label, x, 63, 1.7f, TEXT);
+        title("§l" + module.label, x, 62, 1.5f, TEXT);
         lock(right - 61, 60, module);
         toggle(right - 34, 62, 34, 18, module);
         paragraph(module.description, x, 86, right - x, MUTED);
@@ -301,7 +300,7 @@ final class ConsoleScreen extends GuiScreen {
             }
         } else {
             button(right - 111, 62, 48, 18, keyLabel(module), () -> beginBind(module));
-            text("Each part has its own key and lock", x, 123, FAINT);
+            text("Each part has a key and lock", x, 123, FAINT);
             noticeChoice(right - 103, 117, 44, "Chat", controls.chat, () -> setChat(true));
             noticeChoice(right - 54, 117, 54, "Hidden", !controls.chat, () -> setChat(false));
         }
@@ -347,7 +346,7 @@ final class ConsoleScreen extends GuiScreen {
 
     private void child(Module part, int x, int y, int right) {
         rounded(x, y, right - x, 27, 5, over(x, y, right - x, 27) ? HOVER : CARD);
-        text(expanded == part ? "⌄" : "›", x + 8, y + 8, FAINT);
+        chevron(x + 11, y + 13, expanded == part);
         text(part.label, x + 21, y + 9, TEXT);
         hit(x, y, right - x, 27, () -> {
             expanded = expanded == part ? null : part;
@@ -754,14 +753,14 @@ final class ConsoleScreen extends GuiScreen {
     private void button(int x, int y, int w, int h, String caption, Runnable action) {
         int color = action != null && over(x, y, w, h) ? BORDER : HOVER;
         rounded(x, y, w, h, h == 23 ? 11 : 5, color);
-        center(fontRendererObj.trimStringToWidth(caption, w - 4), x + w / 2, y + (h - 8) / 2, action == null ? FAINT : TEXT);
+        center(fontRendererObj.trimStringToWidth(caption, w - 4), x + w / 2, y + (h - 10) / 2, action == null ? FAINT : TEXT);
         hit(x, y, w, h, action);
     }
 
     private void choice(int x, int y, int w, String caption, boolean active, Runnable action) {
         if (active) {
             rounded(x, y, w, 20, 4, ACCENT);
-            center(caption, x + w / 2, y + 6, INK);
+            center(caption, x + w / 2, y + 5, INK);
             hit(x, y, w, 20, action);
         } else {
             button(x, y, w, 20, caption, action);
@@ -774,7 +773,7 @@ final class ConsoleScreen extends GuiScreen {
         if (!active) {
             rounded(x + 8, y + 8, 3, 3, 1, CARD);
         }
-        text(caption, x + 17, y + 6, active ? TEXT : MUTED);
+        text(caption, x + 17, y + 4, active ? TEXT : MUTED);
         hit(x, y, w, 19, action);
     }
 
@@ -783,6 +782,18 @@ final class ConsoleScreen extends GuiScreen {
         box(x, top, 2, range, BORDER);
         int size = Math.max(12, range / 4);
         box(x, top + (range - size) * value / max, 2, size, FAINT);
+    }
+
+    private void chevron(int x, int y, boolean expanded) {
+        GlStateManager.disableTexture2D();
+        GlStateManager.color(.6f, .6f, .6f, 1f);
+        GL11.glBegin(GL11.GL_LINE_STRIP);
+        GL11.glVertex2f(x - 3, y - 2);
+        GL11.glVertex2f(x, y + 1);
+        GL11.glVertex2f(expanded ? x + 3 : x - 3, expanded ? y - 2 : y + 4);
+        GL11.glEnd();
+        GlStateManager.color(1f, 1f, 1f, 1f);
+        GlStateManager.enableTexture2D();
     }
 
     private void beginClip(int top, int bottom) {
@@ -1018,7 +1029,7 @@ final class ConsoleScreen extends GuiScreen {
         }
         index = MathHelper.clamp_int(index, 0, modules.size() - 1);
         choose(modules.get(index));
-        cardScroll = Math.min(index / 2, Math.max(cardScroll, index / 2 - 3));
+        cardScroll = Math.min(index / 2, Math.max(cardScroll, index / 2 - CARD_ROWS + 1));
     }
 
     private static final class Hit {
