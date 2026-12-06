@@ -75,6 +75,7 @@ final class PitCombat {
     private boolean useQueued, usePressedThisTick;
     private boolean podTriggered, phoenixTriggered;
     private boolean eggOffered;
+    private int eggSlot = -1, eggReturn, eggCount;
 
     enum Consumable {
         GOLDEN_HEAD(Module.AUTO_GHEAD, Option.CONSUMABLE_HEALTH, Items.skull, "Golden Head"),
@@ -166,6 +167,7 @@ final class PitCombat {
             useDown = podTriggered = phoenixTriggered = false;
             cooldowns.clear();
             eggOffered = false;
+            eggSlot = -1;
             nextUseAttempt = 0;
             pendingUse = null;
         }
@@ -175,6 +177,7 @@ final class PitCombat {
         boolean inPit = mod.engine.inPitWorld();
         if (inPit && player().isEntityAlive() && !mod.overlay.cameraActive()) {
             updateConsumption();
+            updateEggSelection();
             if (mod.pit.venomUntil <= now()) {
                 venomRestored = false;
             }
@@ -315,8 +318,7 @@ final class PitCombat {
         if (mc.currentScreen != null) {
             return true;
         }
-        boolean eggEligible = on(Module.AUTO_HEAL_EGG) && player.getHealth() < player.getMaxHealth()
-            && player.getHealth() <= 2 * value(Option.HEAL_EGG_HEALTH);
+        boolean eggEligible = eggEligible();
         if (!eggEligible) eggOffered = false;
         if (eggOffered && Consumable.EGG.ready(player.getHeldItem())) return true;
         if (!right && !holdingBow() && !player.isUsingItem() && !mod.pit.inSpawn()
@@ -335,11 +337,33 @@ final class PitCombat {
 
     private boolean offerEgg() {
         if (eggOffered) return false;
-        int slot = items.find(9, Consumable.EGG::ready);
-        if (slot < 0) return false;
-        player().inventory.currentItem = slot;
+        if (!Consumable.EGG.ready(player().getHeldItem())) {
+            int slot = items.find(9, Consumable.EGG::ready);
+            if (slot < 0) return false;
+            eggReturn = player().inventory.currentItem;
+            eggSlot = slot;
+            player().inventory.currentItem = slot;
+            eggCount = player().getHeldItem().stackSize;
+        }
         eggOffered = true;
         return true;
+    }
+
+    private boolean eggEligible() {
+        return on(Module.AUTO_HEAL_EGG) && player().getHealth() < player().getMaxHealth()
+            && player().getHealth() <= 2 * value(Option.HEAL_EGG_HEALTH);
+    }
+
+    private void updateEggSelection() {
+        if (eggSlot < 0) return;
+        ItemStack held = player().getHeldItem();
+        if (player().inventory.currentItem != eggSlot) {
+            eggSlot = -1;
+        } else if ((paused || !eggEligible() || mod.pit.inSpawn() || !Consumable.EGG.ready(held) || held.stackSize < eggCount)
+            && mc.currentScreen == null && mc.inGameHasFocus && !RangePractice.physical(mc.gameSettings.keyBindUseItem)) {
+            player().inventory.currentItem = eggReturn;
+            eggSlot = -1;
+        }
     }
 
     boolean useSoup() {
@@ -417,7 +441,6 @@ final class PitCombat {
                 switch (pendingUse.item) {
                     case EGG:
                         cooldowns.put(Consumable.EGG, now() + FIRST_AID_COOLDOWN_TICKS);
-                        eggOffered = false;
                         break;
                     case AURA: cooldowns.put(Consumable.AURA, now() + AURA_IMMUNITY_TICKS); break;
                     case CHICKEN: cooldowns.put(Consumable.CHICKEN, now() + 120 * 20); break;
@@ -476,13 +499,13 @@ final class PitCombat {
                 && PitItems.sameGear(worn, pants.equipped);
         }
         Module wanted = null;
-        if (on(Module.AUTO_POD) && lowPod && !podTriggered
+        if (on(Module.AUTO_PHOENIX) && lowPhoenix && !phoenixTriggered
+            && (pantsOwner == Module.AUTO_PHOENIX || pantsWith("Phoenix") >= 0)) {
+            wanted = Module.AUTO_PHOENIX;
+        } else if (on(Module.AUTO_POD) && lowPod && !podTriggered
             && (pantsOwner == Module.AUTO_POD || value(Option.POD_TRIGGER) == 0 || damaged)
             && (pantsOwner == Module.AUTO_POD || pantsWith("Escape Pod") >= 0)) {
             wanted = Module.AUTO_POD;
-        } else if (on(Module.AUTO_PHOENIX) && lowPhoenix && !phoenixTriggered
-            && (pantsOwner == Module.AUTO_PHOENIX || pantsWith("Phoenix") >= 0)) {
-            wanted = Module.AUTO_PHOENIX;
         } else if (on(Module.AUTO_DARK) && target instanceof EntityPlayer
             && target.getHealth() <= 2 * value(Option.DARK_HEALTH)
             && (PitItems.pantsEnchant((EntityPlayer) target, "Escape Pod") || PitItems.pantsEnchant((EntityPlayer) target, "Phoenix"))) {

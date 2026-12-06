@@ -48,7 +48,7 @@ final class Controls {
     enum Module {
         AUTO_USE(Page.COMBAT, "Auto Use", "AutoAura, AutoEgg and other Pit consumables. Toggle each part in the settings."),
         AUTO_AURA_ITEM(Page.COMBAT, "AutoAura", "Use Aura of Protection at low health.", AUTO_USE),
-        AUTO_HEAL_EGG(Page.COMBAT, "AutoEgg", "Select a ready First-Aid Egg at low health for manual use.", AUTO_USE),
+        AUTO_HEAL_EGG(Page.COMBAT, "AutoEgg", "Select a ready First-Aid Egg at low health and return to your previous slot after use.", AUTO_USE),
         AUTO_SOUP(Page.PLAYER, "AutoSoup", "Use Pit soup or practice stew at low health.", AUTO_USE),
         REFILLER(Page.COMBAT, "Refiller", "Restock obsidian from your inventory."),
         POT_REFILLER(Page.PLAYER, "Pot Refiller", "Restock a jump potion in Pit or a splash potion in practice.", REFILLER),
