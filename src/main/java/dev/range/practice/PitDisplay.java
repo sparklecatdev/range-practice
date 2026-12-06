@@ -48,6 +48,7 @@ final class PitDisplay {
     double streakGold = -1;
     // null means the server hasn't published a megastreak state.
     String megastreak;
+    boolean eventKnown;
     String event = "";
     int remaining = -1;
 
@@ -57,7 +58,8 @@ final class PitDisplay {
         if (display.streak < 0) display.streak = tab.streak;
         if (display.streakGold < 0) display.streakGold = tab.streakGold;
         if (display.megastreak == null) display.megastreak = tab.megastreak;
-        if (display.event.isEmpty() && !tab.event.isEmpty()) {
+        if (!display.eventKnown && tab.eventKnown) {
+            display.eventKnown = true;
             display.event = tab.event;
             display.remaining = tab.remaining;
         }
@@ -154,7 +156,10 @@ final class PitDisplay {
                 bountied = bounty > 0;
                 break;
             case "event":
-                if (!value.isEmpty() && !value.matches("(?i)none|[-–—]")) event = value;
+                if (!value.isEmpty()) {
+                    eventKnown = true;
+                    event = value.matches("(?i)none|[-–—]") ? "" : value;
+                }
                 break;
             case "remaining":
                 Matcher time = COUNTDOWN.matcher(value);

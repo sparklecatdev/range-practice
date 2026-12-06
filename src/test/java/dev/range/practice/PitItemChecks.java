@@ -49,6 +49,7 @@ public final class PitItemChecks {
         swapTiming();
         statusNotices();
         featherSwapSignals();
+        featherBeastPause();
         pitDisplaySignals();
         eventNotices();
         simulationLabels();
@@ -158,6 +159,26 @@ public final class PitItemChecks {
             "a local streak count is not an activation");
         require("Beastmode".equals(PitGameplay.ownMegastreak("MEGASTREAK! Beastmode", "Tester", true)),
             "known personal shorthand during an active streak");
+    }
+
+    private static void featherBeastPause() {
+        Map<String, Long> events = new HashMap<>();
+        PitDisplay absent = new PitDisplay();
+        PitGameplay.updateEvents(events, "MAJOR EVENT! BEAST in 3 mins [INFO]", 100, 0, "pitclassic.net");
+        require(!PitGameplay.beastActive(absent, events, 100), "scheduled Beast leaves Feather Swap running");
+        PitGameplay.updateEvents(events, "MAJOR EVENT! BEAST starting now", 3700, 0, "pitclassic.net");
+        require(PitGameplay.beastActive(absent, events, 3700), "Beast start notice pauses with no event display");
+        require(!PitGameplay.beastActive(absent, events, 9700), "expiration resumes Feather Swap");
+        require(!PitGameplay.beastActive(PitDisplay.parse(Arrays.asList("Event: None")), events, 4000),
+            "explicit end on the display overrides the fallback timer");
+        require(!PitGameplay.beastActive(PitDisplay.parse(Arrays.asList("Event: Beast", "Remaining: 0:00")), events, 4000),
+            "a displayed countdown at zero resumes Feather Swap");
+        PitGameplay.updateEvents(events, "PIT EVENT ENDED: Beast!", 4000, 0, "pitclassic.net");
+        require(!PitGameplay.beastActive(absent, events, 4000), "explicit end notice clears the fallback timer");
+        require(PitGameplay.beastActive(PitDisplay.parse(Arrays.asList("§eEvent: §cBEAST", "Remaining: 2:34")), events, 4000),
+            "the event display pauses without a chat notice");
+        require(!PitGameplay.beastActive(PitDisplay.parse(Arrays.asList("Status: Beastmode")), events, 4000),
+            "the Beastmode megastreak is independent of the event");
     }
 
     private static void pitDisplaySignals() {

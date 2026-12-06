@@ -433,6 +433,7 @@ final class Controls {
         PAPARAZZI_EQUIP(Module.PAPARAZZI, "Equip before end", 0, 1, 0, "Off", "On"),
         INVENTORY_SWAP_DELAY(Module.INVENTORY_SWAP),
         FEATHER_SWAP_DELAY(Module.FEATHER_SWAP),
+        FEATHER_PAUSE_BEAST(Module.FEATHER_SWAP, "Pause during Beast", 0, 1, 0, "Off", "On"),
         ARMA_SWAP_DELAY(Module.ARMA_SWAP),
         PANT_SWAP_DELAY(Module.PANT_SWAP),
         SWORD_SWAP_DELAY(Module.SWORD_SWAP),

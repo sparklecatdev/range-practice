@@ -45,6 +45,7 @@ Foxtrot and OpenVape Linux run as separate mods. Use `/fx hud` for Foxtrot and *
 - In Pit, **Combat → Auto Pod** and **Auto Phoenix** equip leggings at their switch thresholds. **Restore at** sets the health to restore your previous leggings. Set it above **Switch at** to keep the leggings equipped while healing between the two thresholds. Recognized activations also trigger restoration. Auto Phoenix takes priority when both qualify. AutoMisery equips Misery leggings against opponents wearing leather leggings.
 - Health thresholds use a percentage of your current maximum health. For example, 40% is 4.8 hearts with a 12-heart cap and 8 hearts with a 20-heart cap. Absorption is tracked separately.
 - **Player → Feather Swap** uses the bottom-right inventory slot directly above hotbar slot 9. Put a Funky Feather there and the module puts it in slot 9 until your displayed status shows an active megastreak, then swaps the two slots back.
+- Turn on **Pause during Beast** in Feather Swap settings to leave both slots alone during the Beast major event. Feather Swap resumes once the event ends.
 - Gear swaps and refills use the inventory's normal pickup, placement, and number-key actions. Range Practice briefly opens the survival inventory when needed. If you already have it open, it stays open.
 - Automatic consumable use and bow draw and release use Minecraft's **Use Item** binding.
 - Run `/autostreak` to set the notice interval, timeout, and HUD visibility.

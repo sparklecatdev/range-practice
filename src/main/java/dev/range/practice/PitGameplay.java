@@ -632,7 +632,8 @@ public final class PitGameplay {
     }
 
     private boolean featherSwap(long now) {
-        if (!on(Module.FEATHER_SWAP) || mod.combat.paused() || mc.thePlayer.isUsingItem() || now < nextFeatherSwap) {
+        if (!on(Module.FEATHER_SWAP) || mod.combat.paused() || mc.thePlayer.isUsingItem() || now < nextFeatherSwap
+            || value(Option.FEATHER_PAUSE_BEAST) == 1 && beastActive(display, events, now)) {
             return false;
         }
         ItemStack stored = mc.thePlayer.inventory.getStackInSlot(FEATHER_STORAGE);
@@ -643,6 +644,19 @@ public final class PitGameplay {
             && mod.items.swapReady(Module.FEATHER_SWAP, active)) {
             nextFeatherSwap = now + 10;
             return mod.items.swapInventorySlotToHotbar(FEATHER_STORAGE, FEATHER_HOTBAR);
+        }
+        return false;
+    }
+
+    static boolean beastActive(PitDisplay display, Map<String, Long> events, long now) {
+        if (display.eventKnown) {
+            return "Beast".equalsIgnoreCase(display.event) && display.remaining != 0;
+        }
+        for (Map.Entry<String, Long> event : events.entrySet()) {
+            String name = event.getKey();
+            if (event.getValue() > now && (name.equalsIgnoreCase("major Beast ends") || name.equalsIgnoreCase("Beast ends"))) {
+                return true;
+            }
         }
         return false;
     }
