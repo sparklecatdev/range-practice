@@ -408,9 +408,22 @@ final class ConsoleScreen extends GuiScreen {
         RangeUi.icon('\uE5C4', LEFT + 12, navY + 12, backHover ? TEXT : MUTED);
         hit(LEFT, navY, 25, 24, this::backFromDetail);
         pageTitle(module.label, LEFT + 33);
+        boolean locked = controls.locked.get(module);
+        if (module.hasHudEntry()) {
+            boolean hidden = controls.hiddenHudEntries.contains(module);
+            button(RIGHT - 122, navY, 122, 24, hidden ? "Show in HUD" : "Hide from HUD", locked ? null : () -> {
+                if (hidden) controls.hiddenHudEntries.remove(module);
+                else controls.hiddenHudEntries.add(module);
+                mod.save();
+            });
+        }
         int descriptionY = 82;
         for (String line : fontRendererObj.listFormattedStringToWidth(module.description, RIGHT - LEFT)) {
             text(line, LEFT, descriptionY, MUTED);
+            descriptionY += fontRendererObj.FONT_HEIGHT;
+        }
+        if (module.pitOnly() && !mod.engine.inPitWorld()) {
+            text("Requires Pit Multiplayer in Settings.", LEFT, descriptionY, AMBER);
             descriptionY += fontRendererObj.FONT_HEIGHT;
         }
 
@@ -422,7 +435,6 @@ final class ConsoleScreen extends GuiScreen {
             mod.save();
         });
 
-        boolean locked = controls.locked.get(module);
         button(LEFT + 134, y, 113, 24, "Key: " + keyLabel(module), locked ? null : () -> beginBind(module));
         button(LEFT + 255, y, 112, 24, locked ? "Unlock settings" : "Lock settings", () -> {
             controls.locked.put(module, !locked);
@@ -882,8 +894,9 @@ final class ConsoleScreen extends GuiScreen {
             binding = null;
             return;
         }
-        if (key == 0 || mod.isMenuKey(key)) {
-            bindError = "Choose a key other than the menu key.";
+        String reserved = mod.reservedKey(key);
+        if (key == 0 || reserved != null) {
+            bindError = key == 0 ? "Choose a keyboard key or mouse button." : keyName(key) + " is assigned to " + reserved;
             return;
         }
         if (key == Keyboard.KEY_DELETE || key == Keyboard.KEY_BACK) {

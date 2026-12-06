@@ -122,6 +122,7 @@ final class SettingsStore {
     private static Properties snapshot(Controls controls) {
         Properties data = new Properties();
         data.setProperty("chat", Boolean.toString(controls.chat));
+        data.setProperty("scripts.independent", "true");
         for (String key : controls.pitPreferences.stringPropertyNames()) {
             data.setProperty("pit.preference." + key, controls.pitPreferences.getProperty(key));
         }
@@ -135,6 +136,9 @@ final class SettingsStore {
             data.setProperty(name + ".enabled", controls.enabled.get(module).toString());
             data.setProperty(name + ".locked", controls.locked.get(module).toString());
             data.setProperty(name + ".key", controls.keys.get(module).toString());
+            if (controls.hiddenHudEntries.contains(module)) {
+                data.setProperty(name + ".show_in_hud", "false");
+            }
         }
         for (Option option : Option.values()) {
             data.setProperty(option.name().toLowerCase(Locale.ROOT), option.displayValue(controls.value(option)));
@@ -156,11 +160,18 @@ final class SettingsStore {
                 number(data, widget.key + ".x", widget.defaultX, 0, 1000),
                 number(data, widget.key + ".y", widget.defaultY, 0, 1000));
         }
+        controls.hiddenHudEntries.clear();
         for (Module module : Module.values()) {
             String name = module.name().toLowerCase(Locale.ROOT);
             controls.enabled.put(module, bool(data, name + ".enabled", module == Module.HUD_STATS));
             controls.locked.put(module, bool(data, name + ".locked", false));
             controls.keys.put(module, number(data, name + ".key", 0, -100, 255));
+            if (module.hasHudEntry() && !bool(data, name + ".show_in_hud", true)) {
+                controls.hiddenHudEntries.add(module);
+            }
+        }
+        if (!bool(data, "scripts.independent", false) && !controls.enabled.get(Module.SWAPS)) {
+            controls.enabled.put(Module.SCRIPTS, false);
         }
         for (Option option : Option.values()) {
             String key = option.name().toLowerCase(Locale.ROOT);

@@ -9,6 +9,9 @@ import net.minecraft.launchwrapper.LaunchClassLoader;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.nbt.NBTTagString;
+import net.minecraft.scoreboard.ScorePlayerTeam;
+import net.minecraft.scoreboard.Scoreboard;
+import net.minecraft.util.ChatComponentText;
 import net.minecraftforge.fml.common.Loader;
 
 import java.io.File;
@@ -19,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Map;
 
 public final class PitItemChecks {
     public static void main(String[] args) throws ReflectiveOperationException {
@@ -36,6 +40,9 @@ public final class PitItemChecks {
         enchantments();
         gearIdentity();
         statusNotices();
+        eventNotices();
+        simulationLabels();
+        hudVisibilitySettings();
         standaloneSettingsRoundTrip();
         System.out.println("Pit item, gear, cooldown, status and standalone settings checks passed");
     }
@@ -75,7 +82,6 @@ public final class PitItemChecks {
         require(PitItems.lives(unrelated) == -1, "activation cost is not remaining lives");
         require(PitItems.darkPants(item(Items.leather_leggings, 0, "Tier II Pants", "Somber")), "unranked Somber header");
         require(!PitItems.combatSpade(item(Items.diamond_sword, 0, "Combat Spade")), "spade must be a shovel");
-        require(PitGameplay.lootPriority(item(Items.bread, 0, "Golden Sword")) > PitGameplay.lootPriority(sword), "loot uses item types");
 
         require(PitCombat.telebowSeconds(item(Items.bow, 0, "Mystic Bow", "Telebow I"), 12) == 90, "Telebow I default");
         require(PitCombat.telebowSeconds(item(Items.bow, 0, "Mystic Bow", "Telebow II"), 12) == 45, "Telebow II default");
@@ -105,6 +111,75 @@ public final class PitItemChecks {
         require(PitGameplay.incomingEffectSeconds("You were venomed", true) == 0, "duration is required for a countdown");
     }
 
+    private static void eventNotices() {
+        Map<String, Long> events = new HashMap<>();
+        PitGameplay.updateEvents(events, "MAJOR EVENT! RAGE PIT in 3 mins [INFO]", 100, 0, "pitclassic.net");
+        require(Long.valueOf(3700).equals(events.get("major RAGE PIT starts")), "short major countdown");
+        PitGameplay.updateEvents(events, "MAJOR EVENT! RAGE PIT starting now", 3700, 0, "pitclassic.net");
+        require(events.size() == 1 && Long.valueOf(8500).equals(events.get("major RAGE PIT ends")),
+            "start replaces countdown with PitClassic estimate");
+        PitGameplay.updateEvents(events, "MAJOR EVENT! RAGE PIT ends in 15 secs", 8180, 0, "pitclassic.net");
+        require(Long.valueOf(8480).equals(events.get("major RAGE PIT ends")), "explicit end supersedes estimate");
+        PitGameplay.updateEvents(events, "PIT EVENT ENDED: RAGE PIT!", 8400, 0, "pitclassic.net");
+        require(events.isEmpty(), "server end clears countdown");
+        PitGameplay.updateEvents(events, "MINOR EVENT! KOTH in City for 4 min", 100, 0, "pitclassic.net");
+        require(Long.valueOf(4900).equals(events.get("minor KOTH in City ends")), "minor event with location");
+        PitGameplay.updateEvents(events, "MINOR EVENT! KOTH in City ended", 4510, 0, "pitclassic.net");
+        require(events.isEmpty(), "minor event end without punctuation");
+        PitGameplay.updateEvents(events, "MAJOR EVENT! BEAST starting now", 100, 0, "example.test");
+        require(events.isEmpty(), "unknown servers need an explicit end");
+    }
+
+    private static void simulationLabels() {
+        ChatComponentText ordinaryName = new ChatComponentText("NpcFan");
+        require(PracticeEngine.labeledSimulation(new ChatComponentText("§a[§bNPC§a] Trainer"), null, null),
+            "colored NPC display label");
+        require(PracticeEngine.labeledSimulation(ordinaryName, null, new ChatComponentText("[ Simulated ] Trainer")),
+            "explicit tab label");
+        ScorePlayerTeam team = new Scoreboard().createTeam("test");
+        team.setNamePrefix("[NPC] ");
+        require(PracticeEngine.labeledSimulation(ordinaryName, team, null), "scoreboard prefix label");
+        team.setNamePrefix("");
+        team.setNameSuffix(" [SIMULATED]");
+        require(PracticeEngine.labeledSimulation(ordinaryName, team, null), "scoreboard suffix label");
+        team.setNameSuffix("");
+        require(!PracticeEngine.labeledSimulation(ordinaryName, team, new ChatComponentText("[VIP] NpcFan")),
+            "ordinary player name and rank");
+        require(!PracticeEngine.labeledSimulation(null, null, null), "missing metadata stays unclassified");
+        require(new Controls().toggle(Controls.Module.ANTI_BOT), "Range Practice Anti Bot is available");
+    }
+
+    private static void hudVisibilitySettings() throws IOException {
+        Path directory = Files.createTempDirectory("range-hud-visibility-");
+        Path settings = directory.resolve("settings.properties");
+        SettingsStore store = new SettingsStore(directory);
+        try {
+            Files.write(settings, "swaps.enabled=true\ninventory_swap.enabled=true\nscripts.enabled=true\n"
+                .getBytes(StandardCharsets.UTF_8));
+            Controls controls = new Controls();
+            store.load(controls);
+            require(controls.activeHudModules().contains(Controls.Module.SCRIPTS), "older settings show HUD entries");
+            controls.hiddenHudEntries.add(Controls.Module.SCRIPTS);
+            store.save(controls);
+            store.saveProfile("Hidden Scripts", controls);
+
+            Controls reloaded = new Controls();
+            store.load(reloaded);
+            require(reloaded.active(Controls.Module.SCRIPTS), "hiding a HUD entry leaves its module enabled");
+            require(!reloaded.activeHudModules().contains(Controls.Module.SCRIPTS), "HUD hides only the selected module");
+            require(reloaded.activeHudModules().contains(Controls.Module.INVENTORY_SWAP), "another entry remains visible");
+            reloaded.hiddenHudEntries.clear();
+            require(reloaded.activeHudModules().contains(Controls.Module.SCRIPTS), "HUD entry can be shown again");
+            store.loadProfile("Hidden Scripts", reloaded);
+            require(!reloaded.activeHudModules().contains(Controls.Module.SCRIPTS), "profile restores hidden HUD entry");
+        } finally {
+            Files.deleteIfExists(directory.resolve("profiles").resolve("Hidden Scripts.properties"));
+            Files.deleteIfExists(directory.resolve("profiles"));
+            Files.deleteIfExists(settings);
+            Files.delete(directory);
+        }
+    }
+
     private static void standaloneSettingsRoundTrip() throws IOException {
         Path directory = Files.createTempDirectory("range-standalone-check-");
         Path settings = directory.resolve("settings.properties");
@@ -128,6 +203,15 @@ public final class PitItemChecks {
             require(reloaded.favorites.contains(Controls.Module.INVENTORY_SWAP)
                 && !reloaded.favorites.contains(Controls.Module.AUTO_CLICKER), "legacy favorites are filtered");
             require(reloaded.menuAccent == Controls.MenuAccent.MINT, "appearance survives upgrade");
+            reloaded.enabled.put(Controls.Module.SWAPS, false);
+            store.save(reloaded);
+            store.load(controls);
+            require(controls.active(Controls.Module.SCRIPTS), "Scripts runs independently of Swaps");
+            Files.write(settings, "swaps.enabled=false\nscripts.enabled=true\nscripts.count=1\n"
+                .getBytes(StandardCharsets.UTF_8));
+            store.load(controls);
+            require(!controls.active(Controls.Module.SCRIPTS) && controls.scripts.size() == 1,
+                "legacy paused Scripts stays off while retaining rules");
         } finally {
             Files.deleteIfExists(settings);
             Files.delete(directory);

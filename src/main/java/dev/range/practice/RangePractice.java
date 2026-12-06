@@ -35,7 +35,7 @@ import java.util.UUID;
 @Mod(modid = "rangepractice", name = "Range Practice", version = RangePractice.VERSION,
     acceptedMinecraftVersions = "[1.8.9]", clientSideOnly = true)
 public final class RangePractice {
-    static final String VERSION = "1.6.0";
+    static final String VERSION = "1.6.5";
     final Controls controls = new Controls();
     SettingsStore store;
     PracticeEngine engine;
@@ -270,12 +270,15 @@ public final class RangePractice {
     public void onTick(TickEvent.ClientTickEvent event) {
         combat.syncWorld();
         if (event.phase == TickEvent.Phase.START) {
+            items.beginTick();
             combat.prepareInput();
             if (overlay.cameraActive()) {
                 clearInput(mc.gameSettings.keyBindAttack);
                 clearInput(mc.gameSettings.keyBindUseItem);
             }
         } else {
+            combat.finishInput();
+            items.finishTick();
             if (openStreakSettings) {
                 openStreakSettings = false;
                 if (mc.thePlayer != null) {
@@ -350,6 +353,14 @@ public final class RangePractice {
 
     boolean isMenuKey(int key) {
         return key == menuKey();
+    }
+
+    String reservedKey(int key) {
+        if (isMenuKey(key)) return "Open Range Practice";
+        if (key == pickPlayer.getKeyCode()) return "Pick Player";
+        if (key == lockTarget.getKeyCode()) return "Lock Combat Target";
+        if (key == pauseCombat.getKeyCode()) return "Pause Combat Automation";
+        return null;
     }
 
     int menuKey() {

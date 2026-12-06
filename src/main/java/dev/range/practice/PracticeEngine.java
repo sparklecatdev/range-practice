@@ -5,6 +5,7 @@ import dev.range.practice.Controls.Option;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.monster.IMob;
@@ -14,8 +15,12 @@ import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemPotion;
 import net.minecraft.item.ItemStack;
+import net.minecraft.scoreboard.ScorePlayerTeam;
+import net.minecraft.scoreboard.Team;
 import net.minecraft.server.integrated.IntegratedServer;
+import net.minecraft.util.IChatComponent;
 import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.StringUtils;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
 
@@ -23,10 +28,12 @@ import java.lang.reflect.Field;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 final class PracticeEngine {
     private static final int TICKS_PER_SECOND = 20;
     private static final double REACH = 3.0;
+    private static final Pattern NPC_LABEL = Pattern.compile("\\[\\s*(?:npc|simulated)\\s*\\]", Pattern.CASE_INSENSITIVE);
     private final Minecraft mc;
     private final RangePractice mod;
     private final Controls controls;
@@ -102,18 +109,18 @@ final class PracticeEngine {
             }
         }
         EntityLivingBase aimed = aimedTarget();
-        UUID targetId = aimed == null ? null : aimed.getUniqueID();
-        boolean newTarget = targetId != null && !targetId.equals(lastTarget);
-        if (newTarget || targetId == null) {
-            openerUsed = false;
-        }
-        lastTarget = targetId;
         float health = player.getHealth();
         boolean damaged = health < lastHealth;
         lastHealth = health;
         if (pit && mod.combat.tick(aimed, damaged)) {
             return;
         }
+        UUID targetId = aimed == null ? null : aimed.getUniqueID();
+        boolean newTarget = targetId != null && !targetId.equals(lastTarget);
+        if (newTarget || targetId == null) {
+            openerUsed = false;
+        }
+        lastTarget = targetId;
         boolean wounded = health <= controls.value(Option.SOUP_HEALTH) * 2;
         if (aimed != null && controls.active(Module.NO_HIT_DELAY)) {
             clearMissedSwing();
@@ -243,7 +250,7 @@ final class PracticeEngine {
         }
         EntityPlayer target = world == mc.theWorld && world != null && player != null && player == mc.thePlayer
             && player.isEntityAlive() ? world.getPlayerEntityByUUID(lockedTarget) : null;
-        if (target == null || !target.isEntityAlive()) {
+        if (target == null || !target.isEntityAlive() || ignoredSimulation(target, playerInfo(target))) {
             lockedTarget = null;
             return null;
         }
@@ -290,13 +297,38 @@ final class PracticeEngine {
         }
         if (pit) {
             EntityPlayer target = (EntityPlayer) entity;
-            return !target.isSpectator()
-                && mc.getNetHandler() != null && mc.getNetHandler().getPlayerInfo(target.getUniqueID()) != null
+            NetworkPlayerInfo info = playerInfo(target);
+            return !target.isSpectator() && info != null && !ignoredSimulation(target, info)
                 && (lockedTarget == null || lockedTarget.equals(target.getUniqueID()))
                 && (controls.value(Option.SKIP_TEAMS) == 0 || !player.isOnSameTeam(target))
                 && (controls.value(Option.SKIP_PICKED) == 0 || !mod.hud.isPicked(target.getUniqueID()));
         }
         return true;
+    }
+
+    private NetworkPlayerInfo playerInfo(EntityPlayer target) {
+        return mc.getNetHandler() == null ? null : mc.getNetHandler().getPlayerInfo(target.getUniqueID());
+    }
+
+    private boolean ignoredSimulation(EntityPlayer target, NetworkPlayerInfo info) {
+        return controls.active(Module.ANTI_BOT)
+            && labeledSimulation(target.getDisplayName(), target.getTeam(), info == null ? null : info.getDisplayName());
+    }
+
+    static boolean labeledSimulation(IChatComponent displayName, Team team, IChatComponent tabName) {
+        if (hasNpcLabel(displayName == null ? null : displayName.getUnformattedText())
+            || hasNpcLabel(tabName == null ? null : tabName.getUnformattedText())) {
+            return true;
+        }
+        if (team instanceof ScorePlayerTeam) {
+            ScorePlayerTeam scoreboardTeam = (ScorePlayerTeam) team;
+            return hasNpcLabel(scoreboardTeam.getColorPrefix()) || hasNpcLabel(scoreboardTeam.getColorSuffix());
+        }
+        return false;
+    }
+
+    private static boolean hasNpcLabel(String text) {
+        return text != null && NPC_LABEL.matcher(StringUtils.stripControlCodes(text)).find();
     }
 
     private void clearMissedSwing() {
@@ -362,17 +394,11 @@ final class PracticeEngine {
             return false;
         }
         int slot = find(0, 9, stack -> stack.getItem() == Items.egg);
-        if (slot < 0) {
+        if (slot < 0 || !mod.combat.throwPracticeEgg(slot)) {
             return false;
         }
         nextEgg = tick + TICKS_PER_SECOND;
-        int previous = player.inventory.currentItem;
-        select(slot);
-        try {
-            return mc.playerController.sendUseItem(player, world, player.getHeldItem());
-        } finally {
-            select(previous);
-        }
+        return true;
     }
 
     private boolean healWithSoup() {
@@ -448,8 +474,7 @@ final class PracticeEngine {
         if (source < 0) {
             return false;
         }
-        mc.playerController.windowClick(player.inventoryContainer.windowId, source, destination, 2, player);
-        return true;
+        return mod.items.swapInventorySlotToHotbar(source, destination);
     }
 
     private int find(int first, int end, Predicate<ItemStack> matcher) {

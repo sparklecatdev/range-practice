@@ -19,6 +19,7 @@ Foxtrot and OpenVape Linux run as separate mods. Use `/fx hud` for Foxtrot and *
 - Auto Use matches named Pit consumables in the hotbar at the configured health thresholds. AutoEgg selects a ready First-Aid Egg for manual use and reads the cooldown from its item variant. The cooldown HUD estimates timers after the inventory reflects a use, and labels Aura of Protection’s duration as protection time. [Hypixel’s Tryhard Patch](https://hypixel.net/threads/the-pit-1-0-5-tryhard-patch.4667681/) · [Bonk Patch](https://hypixel.net/threads/the-pit-1-0-6-bonk-patch.4838497/)
 - AutoStreak reads `KILL! on …` notices. Practice Stats shows recent `MAJOR EVENT!` and `MINOR EVENT!` announcements. The format must match your server's messages.
 - Enable **Target HUD** in Render to see the health, armor, and distance reported by the client for the player under your crosshair.
+- Enable **World → Anti Bot** to exclude players explicitly labeled `[NPC]` or `[Simulated]` in their name, tab entry, or scoreboard team from Range Practice targeting.
 
 ### Pit setup
 
@@ -26,11 +27,12 @@ Foxtrot and OpenVape Linux run as separate mods. Use `/fx hud` for Foxtrot and *
 - Set `/pittools lobby /play pit` using your server's lobby command. Use `/pittools follow PLAYER` for Lobby Follow or `/pittools party PLAYER1,PLAYER2` for Auto Party.
 - Mod Chat forwards `/pittools modchat MESSAGE` through the server command set with `/pittools modchat-command /COMMAND`.
 - Name Changer uses `/pittools alias NAME` and `/pittools rank`, `/pittools level`, or `/pittools prestige` with `CURRENT -> DISPLAY`. Custom Item Names uses `/pittools name DISPLAY` on a held item and supports `&` formatting.
-- Scammer Alerts uses `/pittools scammers PLAYER1,PLAYER2`. Loot priorities, item tooltips, and timers use data exposed by the server. Middle-click an item to see owner history when its lore includes it.
+- Scammer Alerts uses `/pittools scammers PLAYER1,PLAYER2`. Item tooltips and timers use data exposed by the server. Middle-click an item to see owner history when its lore includes it.
 - Aim at a player and press **F7** to lock automated targeting, or **F8** to pause or resume combat automation. These binds are in Minecraft's Controls menu.
 - **Slot Lock** protects multiple hotbar slots. In **Drop Fix**, choose **Selected** and run `/pittools protect` while holding each mystic you want to protect. Items with identical names and enchants share protection when the server supplies no item ID.
 - **Streak Info** shows progress toward the configured megastreak milestone and your best streak on the current server. `/pittools streaks` shows your last 10 completed streaks.
 - **Proc Ticks** reads Perun and Venom cadence from the equipped item and estimates progress from observed hits.
+- Paparazzi Helper uses a server's end countdown when available. On PitClassic, it estimates the end of Rage Pit and Beast from their start notices.
 - **Bounty Hunters** requires `Bounty Hunter` tags in player names, tab names, or scoreboard teams. Custom servers can supply notices such as `MEGASTREAK! You activated Overdrive.`, `EVENT SCHEDULE: MAJOR Raffle in 10m`, and `[DAMAGE] Perun: +2 HP`. Event notices also accept `at` with an ISO 8601 timestamp.
 
 ## Controls
@@ -39,10 +41,13 @@ Foxtrot and OpenVape Linux run as separate mods. Use `/fx hud` for Foxtrot and *
 - Under **Settings → Appearance**, choose the window size, accent color, and whether module lists show descriptions. Appearance and favorites are shared across profiles.
 - Change a module’s state from the list or from its settings. A part marked Paused waits for its parent group to be turned on. Each part has its own page for options, keybind and lock.
 - Inventory Swap exchanges the selected hotbar item with the item in the same column of the configured inventory row. It defaults to the bottom row. With the inventory open, hover a slot and press the hotkey to swap it with the hotbar slot directly below it. In Pit, Auto Phoenix equips Phoenix leggings, and AutoMisery equips Misery leggings against opponents wearing leather leggings. The practice slot options apply to practice mode.
+- Gear swaps and refills use the inventory's normal pickup, placement, and number-key actions. Range Practice briefly opens the survival inventory when needed. If you already have it open, it stays open.
+- Automatic consumable use and bow draw and release use Minecraft's **Use Item** binding.
 - Run `/autostreak` to set the notice interval, timeout, and HUD visibility.
-- In Scripts, Simple mode selects the Middle Hotbar slot when a target appears. Advanced mode runs saved rules in response to a target, low health, or a kill. Reload Scripts reads the saved rules from `config/range-practice/settings.properties`.
+- Enable Scripts from its sidebar page. Simple mode selects the Middle Hotbar slot when a target appears. Advanced mode runs saved rules in response to a target, low health, or a kill. Set the low-health threshold in Script settings. Reload Scripts reads the saved rules from `config/range-practice/settings.properties`.
 - Enable Player List and Picked Players in Render. Aim at another player and press **P** to add or remove them from Picked Players. Rebind **P** in Minecraft's Controls menu.
 - Use Profiles to save or restore your setup. In Edit HUD, drag widgets to move them. Use **Reset** to restore the default positions or **Done** to return to the menu.
+- Use **Hide from HUD** in a module's settings to remove its entry from **Active Modules** while it runs. **Show in HUD** brings the entry back. Profiles save this preference.
 - Use the mouse wheel or the scrollbar to browse. **Ctrl+F** focuses search, **Tab** changes categories, **Up/Down** selects a module, **Enter** opens settings, and **Space** toggles the selected module. **Esc** goes back, clears search or closes the menu.
 
 ## Build

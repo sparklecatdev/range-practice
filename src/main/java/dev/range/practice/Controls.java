@@ -54,18 +54,18 @@ final class Controls {
         POT_REFILLER(Page.PLAYER, "Pot Refiller", "Restock a jump potion in Pit or a splash potion in practice.", REFILLER),
         AUTO_OBI(Page.PLAYER, "AutoObi", "Restock obsidian when your hotbar supply runs low.", REFILLER),
         AUTO_STREAK(Page.COMBAT, "AutoStreak", "Track mob kills or Pit kill notices. Open settings with /autostreak."),
-        SWAPS(Page.COMBAT, "Swaps", "Inventory Swap, AutoMisery and Scripts. Toggle each part in the settings."),
+        SWAPS(Page.COMBAT, "Swaps", "Inventory Swap and AutoMisery. Toggle each part in the settings."),
         INVENTORY_SWAP(Page.COMBAT, "Inventory Swap", "Swap items between the same column in your hotbar and inventory.", SWAPS),
         AUTO_POD(Page.COMBAT, "AutoPod", "Equip Escape Pod pants at low health in Pit. Choose a defensive slot in practice.", SWAPS),
         AUTO_MISERY(Page.COMBAT, "AutoMisery", "Equip Misery pants against leather leggings in Pit. Choose an opening slot in practice.", SWAPS),
         VENOM_SWAP(Page.COMBAT, "VenomSwap", "Equip diamond gear when you are venomed in Pit. Use the finisher slot in practice.", SWAPS),
-        SCRIPTS(Page.SCRIPTS, "Scripts", "Run saved rules when a target, kill, or low health triggers them.", SWAPS),
+        SCRIPTS(Page.SCRIPTS, "Scripts", "Run saved rules when a target, kill, or low health triggers them."),
         KEEP_SPRINT(Page.MOVEMENT, "Keepsprint", "Retain horizontal movement after a sprint hit."),
         AUTO_CLICKER(Page.PLAYER, "Auto Clicker", "Repeat Attack input."),
         RIGHT_CLICKER(Page.PLAYER, "Right Clicker", "Repeat Use Item input."),
         INVENTORY_FILL(Page.PLAYER, "Inventory Fill", "Move stacks by holding Shift and left-click."),
         NO_HIT_DELAY(Page.PLAYER, "No Hit Delay", "Clear the missed-swing delay while aiming at an eligible target."),
-        ANTI_BOT(Page.WORLD, "Anti Bot", "Require PvP targets to appear in tab. Filter practice mobs by ground contact and name."),
+        ANTI_BOT(Page.WORLD, "Anti Bot", "Exclude players marked [NPC] or [Simulated] from Range Practice targeting."),
         HUD_STATS(Page.RENDER, "Practice Stats", "Display FPS, health, your streak, and recent Pit announcements."),
         HUD_MODULES(Page.RENDER, "Active Modules", "Display active controls and their modes."),
         HUD_PLAYERS(Page.RENDER, "Player List", "Display players from the current world's tab list."),
@@ -204,7 +204,7 @@ final class Controls {
         // Modules supplied by the companion mods. Keep their identifiers for older settings,
         // but exclude them from the menu, hotkeys, and local gameplay.
         private static final EnumSet<Module> COMPANION_MODULES = EnumSet.of(
-            AFK_SCRIPT, AIM_ASSIST, ANTI_BOT, ARMOR_SWITCH, ARROWS,
+            AFK_SCRIPT, AIM_ASSIST, ARMOR_SWITCH, ARROWS,
             AUTO_ARMOR, AUTO_CLICKER, AUTO_DENICK, AUTO_FISH, AUTO_GHEAD,
             AUTO_HOTBAR, AUTO_LADDER, AUTO_MATH, AUTO_PEARL, AUTO_POD,
             AUTO_SOUP, AUTO_SPRINT, AUTO_TOOL, BAN_DETECTOR, BED_PLATES,
@@ -235,6 +235,21 @@ final class Controls {
             return !COMPANION_MODULES.contains(this);
         }
 
+        boolean hasHudEntry() {
+            return included() && page != Page.RENDER && parts.isEmpty();
+        }
+
+        boolean pitOnly() {
+            switch (this) {
+                case REFILLER: case AUTO_OBI: case AUTO_STREAK: case SWAPS: case INVENTORY_SWAP:
+                case AUTO_MISERY: case SCRIPTS: case NO_HIT_DELAY: case HUD_STATS: case HUD_MODULES:
+                case HUD_PLAYERS: case HUD_PICKED: case HUD_TARGET:
+                    return false;
+                default:
+                    return true;
+            }
+        }
+
         final Page page;
         final String label;
         final String description;
@@ -259,7 +274,7 @@ final class Controls {
 
     enum Option {
         AURA_HEALTH(Module.AUTO_AURA_ITEM, "Use at (hearts)", 1, 9, 7),
-        SOUP_HEALTH(Module.AUTO_SOUP, "Heal at (hearts)", 1, 9, 5),
+        SOUP_HEALTH(Module.SCRIPTS, "Low-health trigger (hearts)", 1, 9, 5),
         OBSIDIAN_MIN(Module.AUTO_OBI, "Restock below", 1, 32, 8),
         STREAK_NOTICE(Module.AUTO_STREAK, "Kill notices", 0, 1, 1, "Off", "On"),
         STREAK_INTERVAL(Module.AUTO_STREAK, "Notice every (kills)", 1, 25, 1),
@@ -298,8 +313,6 @@ final class Controls {
         RIGHT_HOLD(Module.RIGHT_CLICKER, "Activation", 0, 1, 1, "Always", "Hold button"),
         RIGHT_BLOCKS(Module.RIGHT_CLICKER, "Blocks only", 0, 1, 1, "Off", "On"),
         CLICK_INV_CPS(Module.INVENTORY_FILL, "Inventory fill CPS", 5, 20, 15, 3),
-        TARGET_NAMES(Module.ANTI_BOT, "Target names", 0, 2, 0, "Any", "Unnamed", "Named"),
-        TARGET_GROUNDED(Module.ANTI_BOT, "Grounded only", 0, 1, 1, "Off", "On"),
         ASSIST_FOV(Module.AIM_ASSIST, "Aim cone", 5, 75, 25),
         ASSIST_STEP(Module.AIM_ASSIST, "Max turn per tick", 1, 20, 5),
         ASSIST_DISTANCE(Module.AIM_ASSIST, "Distance", 1, 8, 5),
@@ -341,7 +354,7 @@ final class Controls {
         LOOT_DELAY(Module.CARE_PACKAGE, "Click delay (ms)", 50, 500, 125),
         LOOT_KEEP_OPEN(Module.CARE_PACKAGE, "Keep chest open", 0, 1, 1, "Off", "On"),
         CAM_SPEED(Module.FREE_CAM, "Camera speed", 1, 15, 5),
-        RING_RADIUS(Module.RING_HELPER, "Ring radius", 2, 28, 8),
+        RING_RADIUS(Module.MID_COUNT, "Ring radius", 2, 28, 8),
         RING_GUARD(Module.RING_HELPER, "Guard placements", 0, 1, 0, "Off", "On"),
         SPAWN_RADIUS(Module.SPAWN_GUARD, "Spawn radius", 3, 40, 15),
         LOBBY_CAPACITY(Module.PARTY_WARPER, "Lobby capacity", 5, 150, 75),
@@ -370,7 +383,7 @@ final class Controls {
         FOCUS_GROUP(Module.FOCUS, "Show", 0, 2, 0, "Enemies", "Friends", "Diamond"),
         FOCUS_DISTANCE(Module.NEAR_FOCUS, "Range", 8, 64, 32),
         TRACKER_SOUND(Module.SOUND_REMOVER, "Sound", 0, 2, 0, "Thunder", "Note", "Both"),
-        TELEBOW_SECONDS(Module.TELEBOW_TIMER, "Unknown tier cooldown (s)", 1, 90, 20),
+        TELEBOW_SECONDS(Module.TELEBOW_ROTATION, "Unknown tier cooldown (s)", 1, 90, 20),
         STREAK_GOAL(Module.STREAK_INFO, "Kill goal", 5, 200, 50),
         MEGASTREAK_GOAL(Module.STREAK_INFO, "Megastreak milestone (0 = off)", 0, 200, 50),
         STREAK_GOLD(Module.STREAK_INFO, "Gold target", 0, 100000, 10000),
@@ -411,6 +424,7 @@ final class Controls {
     final EnumMap<PracticeHud.Widget, Point> hudPositions = new EnumMap<>(PracticeHud.Widget.class);
     final List<ScriptRule> scripts = new ArrayList<>();
     final EnumSet<Module> favorites = EnumSet.noneOf(Module.class);
+    final EnumSet<Module> hiddenHudEntries = EnumSet.noneOf(Module.class);
     MenuSize menuSize = MenuSize.STANDARD;
     MenuAccent menuAccent = MenuAccent.BLUE;
     boolean menuDescriptions;
@@ -460,10 +474,10 @@ final class Controls {
         return true;
     }
 
-    List<Module> activeModules() {
+    List<Module> activeHudModules() {
         List<Module> modules = new ArrayList<>();
         for (Module module : Module.values()) {
-            if (active(module)) {
+            if (module.hasHudEntry() && active(module) && !hiddenHudEntries.contains(module)) {
                 modules.add(module);
             }
         }

@@ -222,13 +222,11 @@ final class PracticeHud {
                 lines.add(font.trimStringToWidth(announcement, Math.max(10, Math.min(215, width - 12))));
             }
         } else if (widget == Widget.MODULES) {
-            for (Module module : controls.activeModules()) {
-                if (module.page != Controls.Page.RENDER && module.parts.isEmpty()) {
-                    lines.add(moduleLabel(module));
-                }
+            for (Module module : controls.activeHudModules()) {
+                lines.add(moduleLabel(module));
             }
-            if (lines.isEmpty()) {
-                lines.add("No modules active");
+            if (edit && lines.isEmpty()) {
+                lines.add("Active Modules");
             }
             lines.sort(Comparator.comparingInt(font::getStringWidth).reversed());
         } else if (widget == Widget.TARGET) {
@@ -252,12 +250,11 @@ final class PracticeHud {
         for (String line : lines) {
             maxWidth = Math.max(maxWidth, font.getStringWidth(line));
         }
-        int boxWidth = Math.max(font.getStringWidth("§l" + lines.get(0)) + 36, maxWidth + 16);
-        int boxHeight = lines.size() * 13 + (lines.size() == 1 ? 15 : 20);
-        if (widget == Widget.MODULES) {
-            boxWidth = maxWidth + 15;
-            boxHeight = lines.size() * 14;
-        } else if (widget == Widget.TARGET) {
+        int boxWidth = widget == Widget.MODULES ? maxWidth + 15
+            : Math.max(font.getStringWidth("§l" + lines.get(0)) + 36, maxWidth + 16);
+        int boxHeight = widget == Widget.MODULES ? lines.size() * 14
+            : lines.size() * 13 + (lines.size() == 1 ? 15 : 20);
+        if (widget == Widget.TARGET) {
             boxWidth = 170;
             boxHeight = lines.size() > 1 ? 61 : 46;
         }

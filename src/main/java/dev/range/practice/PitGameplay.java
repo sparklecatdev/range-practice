@@ -19,14 +19,10 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
-import net.minecraft.inventory.Container;
 import net.minecraft.inventory.ContainerChest;
 import net.minecraft.inventory.IInventory;
-import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemBlock;
-import net.minecraft.item.ItemBow;
 import net.minecraft.item.ItemStack;
-import net.minecraft.item.ItemSword;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.scoreboard.Score;
@@ -75,15 +71,23 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 public final class PitGameplay {
+    private static final String ONECLIENT_DISCONNECTED =
+        "org.polyfrost.polyplus.client.gui.screens.connection.DisconnectedShellScreen";
     private static final Pattern PLAYER = Pattern.compile("[A-Za-z0-9_]{1,16}");
     private static final Pattern INVITE = Pattern.compile("^(?:\\[[^]]+\\] )?([A-Za-z0-9_]{1,16}) has invited you to (?:join )?(?:their|the) party[!.].*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern MATH = Pattern.compile("^(?:QUICK MATHS!?[!: ]+|Solve: )([0-9 .+*/%()xX×÷−-]{3,70})(?:\\s*=\\s*\\?)?\\s*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern GOLD = Pattern.compile("\\+([0-9,]+(?:\\.[0-9]+)?)g\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern LIFESTEAL = Pattern.compile("^lifesteal[!: ]+(?:healed you for |\\+)([0-9]+(?:\\.[0-9]+)?)\\s*(?:hp|health|hearts?)?.*$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern DURATION = Pattern.compile("(\\d{1,3})\\s*(?:seconds?\\b|s\\b)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern MINUTES = Pattern.compile("(\\d{1,2})\\s*(?:minutes?\\b|m\\b)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DURATION = Pattern.compile("(\\d{1,3})\\s*(?:sec(?:onds?)?s?|s)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MINUTES = Pattern.compile("(\\d{1,2})\\s*(?:min(?:utes?)?s?|m)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern EVENT = Pattern.compile("^(?:(MAJOR|MINOR) EVENT[!: ]+|EVENT: )(.{2,56}?)\\s+(starts|ends|starting|ending) in\\s+(.+)$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern EVENT_ENDED = Pattern.compile("^(?:MAJOR|MINOR) EVENT! (.{2,56}?) ended!$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SHORT_EVENT = Pattern.compile(
+        "^(MAJOR|MINOR) EVENT! (.{2,56}?)\\s+(in|for)\\s+([0-9].*)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EVENT_STARTED = Pattern.compile(
+        "^(MAJOR|MINOR) EVENT! (.{2,56}?) starting now[!.]?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EVENT_ENDED = Pattern.compile(
+        "^(?:(?:MAJOR|MINOR) EVENT! (?:The )?(.{2,56}?)(?: event has)? ended|PIT EVENT ENDED: (.{2,56}?))[!.]?$",
+        Pattern.CASE_INSENSITIVE);
     private static final Pattern SCHEDULE = Pattern.compile("^EVENT SCHEDULE:[ ]+(?:(MAJOR|MINOR) )?(.{2,56}?)\\s+(at|in)\\s+(.{1,64})$", Pattern.CASE_INSENSITIVE);
     private static final Pattern MENU_EVENT = Pattern.compile("^\\+(?:(\\d{1,3})d)?(?:(\\d{1,3})h)?(?:(\\d{1,2})m)?:\\s+(.{2,56})$");
     private static final Pattern HOURS = Pattern.compile("(\\d{1,3})\\s*(?:hours?\\b|h\\b)", Pattern.CASE_INSENSITIVE);
@@ -113,9 +117,7 @@ public final class PitGameplay {
     private String streakServer = "", megastreak = "";
     private boolean reachedMilestone;
     private boolean wasDead, paparazziNotified, reconnectTried, manualSneak;
-    private long pinUntil, nextCommand, nextWarp, nextIdle, activeUntil, nextLoot;
-    private Container lootContainer;
-    private int previousLootSlot = -1;
+    private long pinUntil, nextCommand, nextWarp, nextIdle, activeUntil;
     long venomUntil;
     private float idleYaw, idlePitch;
     private long disconnectedAt;
@@ -140,17 +142,9 @@ public final class PitGameplay {
 
     void tick() {
         if (mod.engine.canPlay() && mc.thePlayer.isEntityAlive() && !mc.thePlayer.isSpectator()
-            && !mod.overlay.cameraActive() && (!mod.engine.inPitWorld() || !mod.combat.paused())) {
-            if (mc.currentScreen instanceof GuiChest && on(Module.CARE_PACKAGE)) {
-                loot((GuiChest) mc.currentScreen, System.currentTimeMillis());
-            } else {
-                lootContainer = null;
-            }
-            if (mc.currentScreen == null && mc.inGameHasFocus) {
-                fastPlace();
-            }
-        } else {
-            lootContainer = null;
+            && !mod.overlay.cameraActive() && (!mod.engine.inPitWorld() || !mod.combat.paused())
+            && mc.currentScreen == null && mc.inGameHasFocus) {
+            fastPlace();
         }
         if (!mod.engine.inPitWorld()) {
             if (world != null) {
@@ -168,7 +162,7 @@ public final class PitGameplay {
             finishStreak();
             loadStreaks(mod.engine.currentPitServer());
             world = mc.theWorld;
-            venomUntil = pinUntil = activeUntil = nextIdle = nextLoot = 0;
+            venomUntil = pinUntil = activeUntil = nextIdle = 0;
             nextWarp = 0;
             nextDenick = 0;
             partyInvite = null;
@@ -204,7 +198,7 @@ public final class PitGameplay {
         } else {
             paparazziNotified = false;
         }
-        if (dead || mc.currentScreen != null || mod.overlay.cameraActive() || !mc.inGameHasFocus) {
+        if (dead || mc.thePlayer.isSpectator() || mc.currentScreen != null || mod.overlay.cameraActive() || !mc.inGameHasFocus) {
             clearSneak();
             return;
         }
@@ -226,15 +220,17 @@ public final class PitGameplay {
     }
 
     private void reconnect() {
+        GuiScreen screen = mc.currentScreen;
         if (!on(Module.AUTO_RECONNECT) || reconnectTried || lastServer == null
             || !controls.pitServer.equalsIgnoreCase(lastServer.serverIP.trim())
-            || !(mc.currentScreen instanceof GuiDisconnected)) {
+            || screen == null || !(screen instanceof GuiDisconnected
+                || ONECLIENT_DISCONNECTED.equals(screen.getClass().getName()))) {
             disconnectScreen = null;
             return;
         }
         long now = System.currentTimeMillis();
-        if (disconnectScreen != mc.currentScreen) {
-            disconnectScreen = mc.currentScreen;
+        if (disconnectScreen != screen) {
+            disconnectScreen = screen;
             disconnectedAt = now;
         } else if (now - disconnectedAt >= 5000) {
             reconnectTried = true;
@@ -332,77 +328,6 @@ public final class PitGameplay {
             event.setCanceled(true);
             mod.notice("Placement outside the marked ring");
         }
-    }
-
-    private void loot(GuiChest gui, long now) {
-        if (mc.thePlayer.inventory.getItemStack() != null || !(gui.inventorySlots instanceof ContainerChest)) {
-            return;
-        }
-        ContainerChest container = (ContainerChest) gui.inventorySlots;
-        String title = StringUtils.stripControlCodes(container.getLowerChestInventory().getDisplayName()
-            .getUnformattedText()).trim().toLowerCase(Locale.ROOT);
-        boolean carePackage = title.startsWith("care package");
-        if (!carePackage && !title.equals("chest") && !title.equals("large chest")) {
-            return;
-        }
-        if (container != lootContainer) {
-            lootContainer = container;
-            previousLootSlot = -1;
-            nextLoot = now + controls.value(Option.LOOT_DELAY);
-        }
-        if (now < nextLoot) {
-            return;
-        }
-        Slot best = null;
-        int priority = 6;
-        double shortest = Double.MAX_VALUE;
-        for (Slot slot : container.inventorySlots) {
-            if (slot.inventory == mc.thePlayer.inventory || !slot.getHasStack() || !slot.canTakeStack(mc.thePlayer)) {
-                continue;
-            }
-            int rank = carePackage ? lootPriority(slot.getStack()) : 0;
-            double distance = chestSlotDistance(previousLootSlot, slot.slotNumber);
-            if (rank < priority || (rank == priority && distance < shortest)) {
-                best = slot;
-                priority = rank;
-                shortest = distance;
-            }
-        }
-        if (best == null) {
-            if (controls.value(Option.LOOT_KEEP_OPEN) == 0) {
-                mc.thePlayer.closeScreen();
-            }
-            return;
-        }
-        // OpenVape's cursor-travel delay grows by 30 ms per slot beyond three slots.
-        nextLoot = now + controls.value(Option.LOOT_DELAY) + (shortest < 3.0 ? 0 : (long) (shortest * 30.0));
-        previousLootSlot = best.slotNumber;
-        if (!on(Module.SLOT_LOCK)) {
-            mc.playerController.windowClick(container.windowId, best.slotNumber, 0, 1, mc.thePlayer);
-            return;
-        }
-        for (Slot slot : container.inventorySlots) {
-            int index = slot.getSlotIndex();
-            if (slot.inventory == mc.thePlayer.inventory && !mod.items.locked(index) && !slot.getHasStack()) {
-                mc.playerController.windowClick(container.windowId, best.slotNumber, 0, 0, mc.thePlayer);
-                mc.playerController.windowClick(container.windowId, slot.slotNumber, 0, 0, mc.thePlayer);
-                return;
-            }
-        }
-    }
-
-    private static double chestSlotDistance(int previousSlot, int nextSlot) {
-        return previousSlot < 0 ? nextSlot / 100.0
-            : Math.hypot(previousSlot % 9 - nextSlot % 9, previousSlot / 9 - nextSlot / 9);
-    }
-
-    static int lootPriority(ItemStack stack) {
-        if (stack.getItem() instanceof ItemSword) return 0;
-        if (stack.getItem() instanceof ItemBow) return 1;
-        if (PitItems.armor(stack, 1)) return 2;
-        if (stack.getItem() == Items.experience_bottle) return 3;
-        if (stack.getItem() == Items.gold_ingot) return 4;
-        return 5;
     }
 
     private void serverCommands() {
@@ -605,31 +530,64 @@ public final class PitGameplay {
     }
 
     private void trackEvent(String line, long now) {
+        updateEvents(events, line, now, Instant.now().getEpochSecond(), mod.engine.currentPitServer());
+        if (events.size() > 24) {
+            events.remove(java.util.Collections.max(events.keySet(), java.util.Comparator.comparingLong(events::get)));
+        }
+    }
+
+    static void updateEvents(Map<String, Long> events, String line, long now, long epochSeconds, String server) {
         Matcher ended = EVENT_ENDED.matcher(line);
         if (ended.matches()) {
-            String name = ended.group(1);
-            events.keySet().removeIf(key -> key.equalsIgnoreCase(name + " ends")
-                || key.equalsIgnoreCase("major " + name + " ends") || key.equalsIgnoreCase("minor " + name + " ends"));
+            String event = ended.group(1) == null ? ended.group(2) : ended.group(1);
+            removeEvent(events, event, " starts");
+            removeEvent(events, event, " ends");
+            return;
+        }
+        Matcher started = EVENT_STARTED.matcher(line);
+        if (started.matches()) {
+            String event = started.group(2);
+            removeEvent(events, event, " starts");
+            if (started.group(1).equalsIgnoreCase("major")) {
+                int estimatedSeconds = pitClassicEventSeconds(server, event);
+                String key = "major " + event + " ends";
+                if (estimatedSeconds > 0 && events.keySet().stream().noneMatch(key::equalsIgnoreCase)) {
+                    events.put(key, now + estimatedSeconds * 20L);
+                }
+            }
             return;
         }
         Matcher notice = EVENT.matcher(line);
         if (!notice.matches()) {
             notice = SCHEDULE.matcher(line);
             if (!notice.matches()) {
-                return;
+                notice = SHORT_EVENT.matcher(line);
+                if (!notice.matches()) return;
             }
         }
         String kind = notice.group(1);
-        String name = (kind == null ? "" : kind.toLowerCase(Locale.ROOT) + " ") + notice.group(2).trim();
-        String key = name + (notice.group(3).regionMatches(true, 0, "end", 0, 3) ? " ends" : " starts");
-        long time = eventSeconds(notice.group(3), notice.group(4), Instant.now().getEpochSecond());
+        String event = notice.group(2).trim();
+        String mode = notice.group(3);
+        boolean ending = mode.regionMatches(true, 0, "end", 0, 3) || mode.equalsIgnoreCase("for");
+        String suffix = ending ? " ends" : " starts";
+        long time = eventSeconds(mode, notice.group(4), epochSeconds);
         if (time > 0 && time <= 7 * 86400) {
-            events.keySet().removeIf(existing -> existing.equalsIgnoreCase(key));
-            events.put(key, now + time * 20);
-            if (events.size() > 24) {
-                events.remove(java.util.Collections.max(events.keySet(), java.util.Comparator.comparingLong(events::get)));
-            }
+            if (ending) removeEvent(events, event, " starts");
+            removeEvent(events, event, suffix);
+            events.put((kind == null ? "" : kind.toLowerCase(Locale.ROOT) + " ") + event + suffix, now + time * 20);
         }
+    }
+
+    private static void removeEvent(Map<String, Long> events, String event, String suffix) {
+        String name = event.trim() + suffix;
+        events.keySet().removeIf(key -> key.equalsIgnoreCase(name)
+            || key.equalsIgnoreCase("major " + name) || key.equalsIgnoreCase("minor " + name));
+    }
+
+    private static int pitClassicEventSeconds(String server, String event) {
+        if (!server.equals("pitclassic.net") && !server.equals("pitclassic.net:25565")) return 0;
+        if ("Rage Pit".equalsIgnoreCase(event)) return 4 * 60;
+        return "Beast".equalsIgnoreCase(event) ? 5 * 60 : 0;
     }
 
     private void readEventMenu(long now) {
@@ -1165,6 +1123,9 @@ public final class PitGameplay {
         }
         if (on(Module.PIN_TIMER) && pinUntil > now) {
             lines.add("Pinned " + seconds(pinUntil - now));
+        }
+        if (on(Module.PAPARAZZI) && paparazziWindow()) {
+            lines.add("Paparazzi: event ending soon");
         }
         if (on(Module.LIFESTEAL)) {
             lines.add(String.format(Locale.ROOT, "Lifesteal %.1f HP", healed));

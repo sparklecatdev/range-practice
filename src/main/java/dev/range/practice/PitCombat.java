@@ -54,7 +54,8 @@ final class PitCombat {
     private PitItems.Swap pants, boots, manualPants, venomWeapon;
     private int venomSlot = -1, venomReturn = -1;
     private boolean paused, venomRestored, restoreRequested;
-    private Module pantsOwner, useModule;
+    private Module pantsOwner;
+    private Consumable autoConsumable;
     private int swordReturn = -1, bulletReturn = -1, bulletSlot = -1, darkReturn = -1, darkSlot = -1;
     private ItemStack autoUse, bowStack;
     private int useSlot, useReturn;
@@ -71,6 +72,7 @@ final class PitCombat {
     private final Map<String, Float> enchantDamage = new LinkedHashMap<>();
     private long reportedDamageAt;
     private boolean useDown, holdingUse;
+    private boolean useQueued, usePressedThisTick;
     private boolean podTriggered, phoenixTriggered;
     private boolean eggOffered;
 
@@ -141,6 +143,7 @@ final class PitCombat {
 
     void syncWorld() {
         if (world != mc.theWorld || owner != player()) {
+            clearUnusedUsePress();
             holdUse(false);
             world = mc.theWorld;
             owner = player();
@@ -151,6 +154,8 @@ final class PitCombat {
             pantsOwner = null;
             swordReturn = bulletReturn = darkReturn = -1;
             bowStack = autoUse = null;
+            autoConsumable = null;
+            useQueued = false;
             nextDraw = telebowUntil = teleportUntil = lastHitAt = damageAt = reportedDamageAt = 0;
             manualBow = perunItem = venomItem = null;
             hitTarget = null;
@@ -178,22 +183,66 @@ final class PitCombat {
                 restoreVenom();
             }
         }
-        boolean ready = inPit && !paused && mc.currentScreen == null && mc.inGameHasFocus
-            && player().isEntityAlive() && !mod.overlay.cameraActive();
+        boolean ready = mod.engine.canPlay() && (inPit ? !paused : autoUse != null && autoConsumable == null)
+            && mc.currentScreen == null && mc.inGameHasFocus && player().isEntityAlive() && !player().isSpectator()
+            && !mod.overlay.cameraActive();
+        KeyBinding use = mc.gameSettings.keyBindUseItem;
+        if (useQueued) {
+            useQueued = false;
+            ItemStack expected = bowStack == null ? autoUse : bowStack;
+            boolean allowed = bowStack != null ? on(Module.AUTO_BOW) && !mod.pit.inSpawn() : autoUseAllowed();
+            if (!ready || !allowed || expected == null || owner.getHeldItem() != expected
+                || owner.isUsingItem() || RangePractice.physical(use) || use.getKeyCode() == 0) {
+                cancelBow();
+                endConsumable();
+                return;
+            }
+            if (autoConsumable != null) {
+                trackUse(autoConsumable, useSlot, autoUse);
+                useUntil = now() + 35;
+            }
+            KeyBinding.onTick(use.getKeyCode());
+            usePressedThisTick = true;
+            return;
+        }
         if (holdingUse) {
             ItemStack held = owner.getHeldItem();
-            if (ready && owner.isUsingItem() && (held == bowStack && on(Module.AUTO_BOW)
-                || held == autoUse && useModule != null && on(useModule))) {
+            if (ready && owner.isUsingItem() && (bowStack != null && held == bowStack && on(Module.AUTO_BOW)
+                || autoUse != null && held == autoUse && autoUseAllowed() && now() < useUntil)) {
                 holdUse(true);
             } else {
-                if (owner.isUsingItem() && held == bowStack && !RangePractice.physical(mc.gameSettings.keyBindUseItem)) {
-                    owner.clearItemInUse();
-                }
-                bowStack = null;
+                cancelBow();
                 endConsumable();
-                holdUse(false);
             }
         }
+    }
+
+    void finishInput() {
+        if (!usePressedThisTick) return;
+        clearUnusedUsePress();
+        if (bowStack != null) {
+            if (owner.getHeldItem() == bowStack && owner.isUsingItem()) {
+                fireAt = now() + value(Option.BOW_DRAW) + random.nextInt(value(Option.BOW_VARIATION) + 1);
+                holdUse(true);
+            } else {
+                bowStack = null;
+                nextDraw = now() + 10;
+            }
+        } else if (autoUse != null) {
+            if (autoConsumable != null && owner.getHeldItem() == autoUse && owner.isUsingItem()) {
+                holdUse(true);
+            } else {
+                endConsumable();
+            }
+        }
+    }
+
+    private void clearUnusedUsePress() {
+        if (usePressedThisTick && !RangePractice.physical(mc.gameSettings.keyBindUseItem)) {
+            // A screen can take focus after the press was queued.
+            mc.gameSettings.keyBindUseItem.isPressed();
+        }
+        usePressedThisTick = false;
     }
 
     boolean paused() {
@@ -203,12 +252,8 @@ final class PitCombat {
     void togglePause() {
         paused = !paused;
         if (paused) {
-            if (bowStack != null && player().getHeldItem() == bowStack && player().isUsingItem()) {
-                player().clearItemInUse();
-            }
-            bowStack = null;
+            cancelBow();
             endConsumable();
-            holdUse(false);
             bullet(false);
         }
         mod.chat(paused ? "Combat automation paused" : "Combat automation resumed");
@@ -267,6 +312,9 @@ final class PitCombat {
             endConsumable();
         }
         autoArmor(target, damaged);
+        if (mc.currentScreen != null) {
+            return true;
+        }
         boolean eggEligible = on(Module.AUTO_HEAL_EGG) && player.getHealth() < player.getMaxHealth()
             && player.getHealth() <= 2 * value(Option.HEAL_EGG_HEALTH);
         if (!eggEligible) eggOffered = false;
@@ -300,30 +348,35 @@ final class PitCombat {
             && useConsumable(Consumable.SOUP);
     }
 
+    boolean throwPracticeEgg(int slot) {
+        return queueItemUse(slot, null);
+    }
+
     private boolean useConsumable(Consumable item) {
         if (item == Consumable.EGG || pendingUse != null || now() < nextUseAttempt || item == Consumable.AURA
             && now() < cooldowns.getOrDefault(item, 0L)) {
             return false;
         }
-        int slot = items.find(9, item::ready);
-        if (slot < 0) {
-            return false;
-        }
+        return queueItemUse(items.find(9, item::ready), item);
+    }
+
+    private boolean queueItemUse(int slot, Consumable item) {
+        if (slot < 0 || autoUse != null || bowStack != null || useQueued
+            || mc.gameSettings.keyBindUseItem.getKeyCode() == 0
+            || RangePractice.physical(mc.gameSettings.keyBindUseItem)) return false;
         useSlot = slot;
         useReturn = player().inventory.currentItem;
         player().inventory.currentItem = slot;
         autoUse = player().getHeldItem();
-        trackUse(item, slot, autoUse);
-        // sendUseItem sends before vanilla checks for a local stack change.
-        mc.playerController.sendUseItem(player(), world, autoUse);
-        useUntil = now() + 35;
-        if (player().isUsingItem()) {
-            useModule = item.module;
-            holdUse(true);
-        } else {
-            endConsumable();
-        }
+        autoConsumable = item;
+        useQueued = true;
         return true;
+    }
+
+    private boolean autoUseAllowed() {
+        if (!mod.engine.inPitWorld()) return autoConsumable == null && on(Module.SCRIPTS);
+        return autoConsumable != null && !mod.pit.inSpawn()
+            && (autoConsumable == Consumable.SOUP ? on(Module.SCRIPTS) : on(autoConsumable.module));
     }
 
     private void endConsumable() {
@@ -335,7 +388,8 @@ final class PitCombat {
                 owner.inventory.currentItem = useReturn;
             }
             autoUse = null;
-            useModule = null;
+            autoConsumable = null;
+            useQueued = false;
             holdUse(false);
         }
     }
@@ -619,26 +673,19 @@ final class PitCombat {
 
     private boolean bow(boolean right) {
         if (right || !on(Module.AUTO_BOW) || !holdingBow() || mod.pit.inSpawn()) {
-            if (bowStack != null && player().isUsingItem() && player().getHeldItem() == bowStack && !right) {
-                player().clearItemInUse();
-            }
-            bowStack = null;
-            holdUse(false);
+            cancelBow();
             return false;
         }
         int range = value(Option.BOW_RANGE);
         EntityLivingBase target = mod.engine.nearestTarget(range, entity -> player().getDistanceSqToEntity(entity) >= 16);
         if (bowStack != null && player().getHeldItem() == bowStack && player().isUsingItem()) {
             if (target == null) {
-                player().clearItemInUse();
-                bowStack = null;
-                holdUse(false);
+                cancelBow();
                 nextDraw = now() + value(Option.BOW_PAUSE);
             } else {
                 face(target, true, 180);
                 if (now() >= fireAt) {
                     releaseTelebow(bowStack, player().getItemInUseDuration());
-                    mc.playerController.onStoppedUsingItem(player());
                     bowStack = null;
                     holdUse(false);
                     nextDraw = now() + value(Option.BOW_PAUSE);
@@ -646,22 +693,26 @@ final class PitCombat {
             }
             return true;
         }
-        bowStack = null;
-        holdUse(false);
-        if (target == null || player().isUsingItem() || now() < nextDraw) {
+        cancelBow();
+        if (target == null || player().isUsingItem() || now() < nextDraw
+            || mc.gameSettings.keyBindUseItem.getKeyCode() == 0) {
             return false;
         }
         face(target, true, 180);
-        ItemStack held = player().getHeldItem();
-        mc.playerController.sendUseItem(player(), world, held);
-        if (player().isUsingItem()) {
-            bowStack = player().getHeldItem();
-            holdUse(true);
-            fireAt = now() + value(Option.BOW_DRAW) + random.nextInt(value(Option.BOW_VARIATION) + 1);
-        } else {
-            nextDraw = now() + 10;
+        bowStack = player().getHeldItem();
+        useQueued = true;
+        return true;
+    }
+
+    private void cancelBow() {
+        if (bowStack == null) return;
+        if (owner.getHeldItem() == bowStack && owner.isUsingItem()
+            && !RangePractice.physical(mc.gameSettings.keyBindUseItem)) {
+            owner.clearItemInUse();
         }
-        return bowStack != null;
+        bowStack = null;
+        useQueued = false;
+        holdUse(false);
     }
 
     private void trackTelebow(boolean useHeld) {
