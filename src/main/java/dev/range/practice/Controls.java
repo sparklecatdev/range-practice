@@ -63,6 +63,23 @@ final class Controls {
         }
     }
 
+    enum TargetPart {
+        HEALTH_VALUE("Health value"),
+        HEALTH_BAR("Health bar"),
+        DISTANCE("Distance"),
+        ARMOR_VALUE("Armor value"),
+        ABSORPTION("Absorption"),
+        ARMOR_BAR("Armor bar"),
+        EQUIPMENT("Equipment"),
+        BOUNTY("Bounty");
+
+        final String label;
+
+        TargetPart(String label) {
+            this.label = label;
+        }
+    }
+
     static final class HudLayout {
         static final int MIN_SIZE = 50;
         static final int MAX_SIZE = 200;
@@ -73,6 +90,8 @@ final class Controls {
         boolean showIcon = true;
         boolean showTitle = true;
         HudAccent accent = HudAccent.DEFAULT;
+        int avatarFrame = 100;
+        final EnumSet<TargetPart> targetParts = EnumSet.allOf(TargetPart.class);
 
         HudLayout(Widget widget) {
             x = widget.defaultX;
@@ -81,6 +100,10 @@ final class Controls {
 
         boolean hasHeader() {
             return showIcon || showTitle;
+        }
+
+        int backgroundTint(int tint) {
+            return RangeUi.alpha(tint, (tint >>> 24) * background / 100);
         }
     }
 

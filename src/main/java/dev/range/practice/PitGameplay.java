@@ -60,6 +60,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -114,6 +115,7 @@ public final class PitGameplay {
     private static final Pattern BAN = Pattern.compile("^(?:BAN[!: ]+|WATCHDOG[!: ]+(?:banned )?)([\\w]{1,16})(?:\\s+was banned)?[.!]?$|^([\\w]{1,16}) was banned[.!]?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern TRADE = Pattern.compile("^(?:TRADE[!: ]+)?(?:\\[[^]]+\\] )?([\\w]{1,16}) has sent you a trade request[.!]?$|^You sent a trade request to (?:\\[[^]]+\\] )?([\\w]{1,16})[.!]?$", Pattern.CASE_INSENSITIVE);
     private static final String[] IDENTITY_FIELDS = {"alias", "rank", "level", "prestige"};
+    private static final Pattern TAB_STAR = Pattern.compile("(?i)\\h*((?:§[0-9a-fk-or])*)[✪★☆]\\ufe0f?");
     private final Minecraft mc;
     private final RangePractice mod;
     private final Controls controls;
@@ -146,8 +148,8 @@ public final class PitGameplay {
     private GuiScreen eventMenu;
     private ServerData lastServer;
     private GuiButton searchButton;
-    private NetworkPlayerInfo maskedTabPlayer;
-    private IChatComponent originalTabName;
+    private final Map<NetworkPlayerInfo, IChatComponent> originalTabNames = new IdentityHashMap<>();
+    private final Map<IChatComponent, IChatComponent> cleanTabNames = new IdentityHashMap<>();
     private boolean maskedScoreboard;
     private String partyInvite;
     private int partyStage;
@@ -162,6 +164,8 @@ public final class PitGameplay {
     }
 
     void tick() {
+        restoreTabRows();
+        if (!cleanTabNames.isEmpty()) cleanTabNames.clear();
         if (mod.engine.canPlay() && mc.thePlayer.isEntityAlive() && !mc.thePlayer.isSpectator()
             && !mod.overlay.cameraActive() && (!mod.engine.inPitWorld() || !mod.combat.paused())
             && mc.currentScreen == null && mc.inGameHasFocus) {
@@ -1155,37 +1159,74 @@ public final class PitGameplay {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void maskOverlay(RenderGameOverlayEvent.Pre event) {
         if ((event.type != RenderGameOverlayEvent.ElementType.PLAYER_LIST && event.type != RenderGameOverlayEvent.ElementType.ALL)
-            || !mod.engine.inPitWorld() || !identityActive()) {
+            || !mod.engine.inPitWorld()) {
             return;
         }
         if (event.type == RenderGameOverlayEvent.ElementType.PLAYER_LIST) {
-            NetworkPlayerInfo info = mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID());
-            if (info != null) {
-                maskedTabPlayer = info;
-                originalTabName = info.getDisplayName();
-                if (originalTabName == null) {
-                    String name = ScorePlayerTeam.formatPlayerName(info.getPlayerTeam(), info.getGameProfile().getName());
-                    info.setDisplayName(new ChatComponentText(maskText(name, true)));
-                } else {
-                    info.setDisplayName(maskComponent(originalTabName));
-                }
-            }
-        } else if (event.type == RenderGameOverlayEvent.ElementType.ALL && GuiIngameForge.renderObjective) {
+            maskTabRows();
+        } else if (GuiIngameForge.renderObjective && identityActive()) {
             GuiIngameForge.renderObjective = false;
             maskedScoreboard = true;
         }
     }
 
+    private void maskTabRows() {
+        if (mc.getNetHandler() == null) return;
+        restoreTabRows();
+        boolean disguise = identityActive();
+        UUID ownId = mc.thePlayer.getUniqueID();
+        for (NetworkPlayerInfo info : mc.getNetHandler().getPlayerInfoMap()) {
+            boolean maskOwn = disguise && ownId.equals(info.getGameProfile().getId());
+            IChatComponent original = info.getDisplayName();
+            IChatComponent replacement;
+            if (original == null) {
+                ScorePlayerTeam team = info.getPlayerTeam();
+                if (!maskOwn && (team == null || !hasTabStar(team.getColorPrefix()) && !hasTabStar(team.getColorSuffix()))) continue;
+                String name = ScorePlayerTeam.formatPlayerName(team, info.getGameProfile().getName());
+                replacement = new ChatComponentText(withoutTabStars(maskText(name, maskOwn)));
+            } else if (maskOwn) {
+                replacement = cleanTabName(maskComponent(original));
+            } else {
+                replacement = cleanTabNames.computeIfAbsent(original, PitGameplay::cleanTabName);
+            }
+            if (replacement != original) {
+                originalTabNames.put(info, original);
+                info.setDisplayName(replacement);
+            }
+        }
+    }
+
+    private static boolean hasTabStar(String name) {
+        return name.indexOf('✪') >= 0 || name.indexOf('★') >= 0 || name.indexOf('☆') >= 0;
+    }
+
+    static String withoutTabStars(String name) {
+        return hasTabStar(name) ? TAB_STAR.matcher(name).replaceAll("$1").trim() : name;
+    }
+
+    static IChatComponent cleanTabName(IChatComponent source) {
+        String name = source.getFormattedText();
+        String cleaned = withoutTabStars(name);
+        return cleaned.equals(name) ? source : new ChatComponentText(cleaned);
+    }
+
+    private void restoreTabRows() {
+        if (originalTabNames.isEmpty()) return;
+        originalTabNames.forEach(NetworkPlayerInfo::setDisplayName);
+        originalTabNames.clear();
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void restoreOverlay(RenderGameOverlayEvent.Post event) {
-        if (event.type == RenderGameOverlayEvent.ElementType.PLAYER_LIST && maskedTabPlayer != null) {
-            maskedTabPlayer.setDisplayName(originalTabName);
-            maskedTabPlayer = null;
-            originalTabName = null;
-        } else if (event.type == RenderGameOverlayEvent.ElementType.ALL && maskedScoreboard) {
-            GuiIngameForge.renderObjective = true;
-            maskedScoreboard = false;
-            drawScoreboard(event.resolution.getScaledWidth(), event.resolution.getScaledHeight());
+        if (event.type == RenderGameOverlayEvent.ElementType.PLAYER_LIST) {
+            restoreTabRows();
+        } else if (event.type == RenderGameOverlayEvent.ElementType.ALL) {
+            restoreTabRows();
+            if (maskedScoreboard) {
+                GuiIngameForge.renderObjective = true;
+                maskedScoreboard = false;
+                drawScoreboard(event.resolution.getScaledWidth(), event.resolution.getScaledHeight());
+            }
         }
     }
 

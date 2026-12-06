@@ -6,6 +6,7 @@ import dev.range.practice.Controls.Module;
 import dev.range.practice.Controls.MenuAccent;
 import dev.range.practice.Controls.MenuSize;
 import dev.range.practice.Controls.Option;
+import dev.range.practice.Controls.TargetPart;
 import dev.range.practice.PracticeHud.Widget;
 
 import java.io.IOException;
@@ -139,6 +140,11 @@ final class SettingsStore {
             data.setProperty(widget.key + ".show_title", Boolean.toString(layout.showTitle));
             data.setProperty(widget.key + ".accent", layout.accent.name());
         }
+        HudLayout target = controls.hudLayouts.get(Widget.TARGET);
+        data.setProperty("target.avatar_frame", Integer.toString(target.avatarFrame));
+        for (TargetPart part : TargetPart.values()) {
+            data.setProperty("target.show_" + part.name().toLowerCase(Locale.ROOT), Boolean.toString(target.targetParts.contains(part)));
+        }
         for (Module module : Module.values()) {
             String name = module.name().toLowerCase(Locale.ROOT);
             data.setProperty(name + ".enabled", controls.enabled.get(module).toString());
@@ -172,6 +178,12 @@ final class SettingsStore {
             layout.showIcon = bool(data, widget.key + ".show_icon", true);
             layout.showTitle = bool(data, widget.key + ".show_title", true);
             layout.accent = choice(HudAccent.class, data.getProperty(widget.key + ".accent"), HudAccent.DEFAULT);
+        }
+        HudLayout target = controls.hudLayouts.get(Widget.TARGET);
+        target.avatarFrame = number(data, "target.avatar_frame", 100, 0, 100);
+        target.targetParts.clear();
+        for (TargetPart part : TargetPart.values()) {
+            if (bool(data, "target.show_" + part.name().toLowerCase(Locale.ROOT), true)) target.targetParts.add(part);
         }
         controls.hiddenHudEntries.clear();
         for (Module module : Module.values()) {

@@ -2,6 +2,7 @@ package dev.range.practice;
 
 import dev.range.practice.Controls.HudAccent;
 import dev.range.practice.Controls.HudLayout;
+import dev.range.practice.Controls.TargetPart;
 import dev.range.practice.PracticeHud.Widget;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
@@ -15,6 +16,8 @@ import net.minecraft.nbt.NBTTagString;
 import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.IChatComponent;
+import net.minecraft.util.StringUtils;
 import net.minecraftforge.fml.common.Loader;
 
 import java.io.File;
@@ -51,6 +54,7 @@ public final class PitItemChecks {
         featherSwapSignals();
         featherBeastPause();
         pitDisplaySignals();
+        tabStars();
         eventNotices();
         simulationLabels();
         simulationUuids();
@@ -209,6 +213,20 @@ public final class PitItemChecks {
         require(PitGameplay.incomingEffectSeconds("PIN DOWN! You were pinned for 5 seconds", false) == 5, "incoming Pin Down");
         require(PitGameplay.incomingEffectSeconds("PIN DOWN! You pinned Alex for 5 seconds", false) == 0, "outgoing Pin Down");
         require(PitGameplay.incomingEffectSeconds("You were venomed", true) == 0, "duration is required for a countdown");
+    }
+
+    private static void tabStars() {
+        String name = "§a[VIP] Alex §b§l✪§r §6750g";
+        String cleaned = PitGameplay.withoutTabStars(name);
+        require(StringUtils.stripControlCodes(cleaned).equals("[VIP] Alex 750g"), "supporter star removed from a tab row");
+        require(cleaned.startsWith("§a[VIP] Alex") && cleaned.endsWith("§6750g"), "rank and bounty colors preserved");
+        ChatComponentText plain = new ChatComponentText("Alex 750g");
+        require(PitGameplay.cleanTabName(plain) == plain, "plain tab components are reused");
+        ChatComponentText decorated = new ChatComponentText("Alex");
+        decorated.appendSibling(new ChatComponentText(" §e§l✪"));
+        IChatComponent replacement = PitGameplay.cleanTabName(decorated);
+        require(StringUtils.stripControlCodes(replacement.getUnformattedText()).equals("Alex")
+            && decorated.getUnformattedText().contains("✪"), "the tab display copy preserves the original component");
     }
 
     private static void eventNotices() {
@@ -392,22 +410,32 @@ public final class PitItemChecks {
             stats.accent = HudAccent.MINT;
             stats.showIcon = false;
             HudLayout target = controls.hudLayouts.get(Widget.TARGET);
+            require(target.avatarFrame == 100 && target.targetParts.size() == TargetPart.values().length,
+                "previous profiles show all target parts and the full avatar frame");
+            require(stats.backgroundTint(0xff445566) == 0x00445566, "zero opacity removes decorative fills");
             target.showTitle = false;
+            target.avatarFrame = 25;
+            target.targetParts.remove(TargetPart.ARMOR_BAR);
             store.save(controls);
             store.load(controls);
-            require(!stats.showIcon && stats.showTitle && target.showIcon && !target.showTitle,
+            require(!stats.showIcon && stats.showTitle && target.showIcon && !target.showTitle
+                && target.avatarFrame == 25 && !target.targetParts.contains(TargetPart.ARMOR_BAR),
                 "HUD visibility settings save independently for each widget");
             store.saveProfile("Scaled HUD", controls);
             controls.resetHudLayouts();
             require(controls.hudLayouts.get(Widget.STATS).size == 100, "reset restores the widget size");
             require(controls.hudLayouts.get(Widget.STATS).showIcon && controls.hudLayouts.get(Widget.TARGET).showTitle,
                 "reset restores icons and titles");
+            require(controls.hudLayouts.get(Widget.TARGET).avatarFrame == 100
+                && controls.hudLayouts.get(Widget.TARGET).targetParts.contains(TargetPart.ARMOR_BAR), "reset restores Target HUD parts");
             store.loadProfile("Scaled HUD", controls);
             stats = controls.hudLayouts.get(Widget.STATS);
             target = controls.hudLayouts.get(Widget.TARGET);
             require(stats.x == 123 && stats.y == 987 && stats.size == 145
                 && stats.background == 0 && stats.accent == HudAccent.MINT, "profile restores position and appearance");
-            require(!stats.showIcon && stats.showTitle && target.showIcon && !target.showTitle,
+            require(!stats.showIcon && stats.showTitle && target.showIcon && !target.showTitle
+                && target.avatarFrame == 25 && !target.targetParts.contains(TargetPart.ARMOR_BAR)
+                && target.targetParts.contains(TargetPart.HEALTH_BAR),
                 "profile restores independent HUD visibility settings");
         } finally {
             Files.deleteIfExists(directory.resolve("profiles").resolve("Scaled HUD.properties"));

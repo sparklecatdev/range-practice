@@ -2,6 +2,7 @@ package dev.range.practice;
 
 import dev.range.practice.Controls.HudAccent;
 import dev.range.practice.Controls.HudLayout;
+import dev.range.practice.Controls.TargetPart;
 import dev.range.practice.PracticeHud.Box;
 import dev.range.practice.PracticeHud.Widget;
 import net.minecraft.client.gui.FontRenderer;
@@ -21,10 +22,17 @@ final class HudScreen extends GuiScreen {
     private static final int VISIBILITY_Y = 87;
     private static final int TITLE_X = 187;
     private static final int TOGGLE_WIDTH = 85;
+    private static final int DETAILS_X = 109;
+    private static final int DETAILS_WIDTH = 61;
+    private static final int PARTS_Y = 49;
+    private static final int PART_WIDTH = 131;
+    private static final int PART_STEP_X = 142;
+    private static final int PART_STEP_Y = 20;
     private static final int HANDLE_SIZE = 8;
     private static final Widget[] WIDGETS = Widget.values();
+    private static final TargetPart[] TARGET_PARTS = TargetPart.values();
 
-    private enum Drag { MOVE, RESIZE, SIZE, BACKGROUND }
+    private enum Drag { MOVE, RESIZE, SIZE, BACKGROUND, AVATAR_FRAME }
 
     private final RangePractice mod;
     private final ConsoleScreen parent;
@@ -36,6 +44,7 @@ final class HudScreen extends GuiScreen {
     private int anchorY;
     private int startSize;
     private boolean confirmReset;
+    private boolean targetDetails;
     private boolean dirty;
 
     HudScreen(RangePractice mod, ConsoleScreen parent) {
@@ -69,18 +78,28 @@ final class HudScreen extends GuiScreen {
     private void drawPanel(FontRenderer font, int mouseX, int mouseY) {
         int left = panelLeft();
         int top = panelTop();
-        int panelHeight = height - top - 6;
-        RangeUi.rounded(left, top, PANEL_WIDTH, panelHeight, 8, 0xf91b1e25);
-        RangeUi.outline(left, top, PANEL_WIDTH, panelHeight, 8, 1, 0xff343843);
+        RangeUi.rounded(left, top, PANEL_WIDTH, panelHeight(), 8, 0xf91b1e25);
+        RangeUi.outline(left, top, PANEL_WIDTH, panelHeight(), 8, 1, 0xff343843);
         String title = confirmReset ? "Reset all HUD settings?" : selected == null ? "Select a widget to edit" : selected.label();
         PracticeHud.text(font, title, left + 10, top + 8, RangeUi.TEXT);
         button(font, left + RESET_X, top + 4, 61,
             confirmReset ? "Confirm" : selected == null ? "Reset all" : "Reset widget", mouseX, mouseY, false);
         button(font, left + DONE_X, top + 4, 46, confirmReset ? "Cancel" : "Done", mouseX, mouseY, true);
         if (selected == null || confirmReset) return;
+        if (selected == Widget.TARGET) {
+            button(font, left + DETAILS_X, top + 4, DETAILS_WIDTH, targetDetails ? "Style" : "Parts", mouseX, mouseY, false);
+        }
 
         HudLayout layout = layout();
         RangeUi.rounded(left + 10, top + 24, PANEL_WIDTH - 20, 1, 0, 0xff343843);
+        if (targetDetails) {
+            slider(font, "Avatar frame", left, top + SIZE_Y, layout.avatarFrame, 0, 100);
+            for (TargetPart part : TARGET_PARTS) {
+                toggle(font, left + partX(part), top + partY(part), PART_WIDTH, part.label,
+                    layout.targetParts.contains(part), mouseX, mouseY);
+            }
+            return;
+        }
         slider(font, "Size", left, top + SIZE_Y, layout.size, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE);
         slider(font, "Background", left, top + BACKGROUND_Y, layout.background, 0, 100);
         PracticeHud.text(font, "Accent", left + 10, top + ACCENT_Y + 2, RangeUi.TEXT);
@@ -95,12 +114,20 @@ final class HudScreen extends GuiScreen {
         int hoveredAccent = accentAt(mouseX - left, mouseY - top);
         String name = hoveredAccent < 0 ? layout.accent.label : HudAccent.values()[hoveredAccent].label;
         right(font, name, left + PANEL_WIDTH - 10, top + ACCENT_Y + 2);
-        toggle(font, left + FIELD_X, top + VISIBILITY_Y, selected == Widget.TARGET ? "Show avatar" : "Show icon",
+        toggle(font, left + FIELD_X, top + VISIBILITY_Y, TOGGLE_WIDTH, selected == Widget.TARGET ? "Show avatar" : "Show icon",
             layout.showIcon, mouseX, mouseY);
         if (selected != Widget.MODULES) {
-            toggle(font, left + TITLE_X, top + VISIBILITY_Y, selected == Widget.TARGET ? "Show name" : "Show title",
+            toggle(font, left + TITLE_X, top + VISIBILITY_Y, TOGGLE_WIDTH, selected == Widget.TARGET ? "Show name" : "Show title",
                 layout.showTitle, mouseX, mouseY);
         }
+    }
+
+    private static int partX(TargetPart part) {
+        return 10 + (part.ordinal() % 2) * PART_STEP_X;
+    }
+
+    private static int partY(TargetPart part) {
+        return PARTS_Y + (part.ordinal() / 2) * PART_STEP_Y;
     }
 
     private void slider(FontRenderer font, String label, int left, int y, int value, int min, int max) {
@@ -125,9 +152,9 @@ final class HudScreen extends GuiScreen {
         PracticeHud.text(font, text, x - font.getStringWidth(text), y, RangeUi.MUTED);
     }
 
-    private void toggle(FontRenderer font, int x, int y, String label, boolean checked, int mouseX, int mouseY) {
-        boolean hover = over(mouseX, mouseY, x, y, TOGGLE_WIDTH, 17);
-        RangeUi.rounded(x, y, TOGGLE_WIDTH, 17, 4, hover ? 0xff404753 : 0xff2b2f3a);
+    private void toggle(FontRenderer font, int x, int y, int width, String label, boolean checked, int mouseX, int mouseY) {
+        boolean hover = over(mouseX, mouseY, x, y, width, 17);
+        RangeUi.rounded(x, y, width, 17, 4, hover ? 0xff404753 : 0xff2b2f3a);
         RangeUi.outline(x + 6, y + 4, 9, 9, 2, 1, checked ? RangeUi.PRIMARY : RangeUi.MUTED);
         if (checked) RangeUi.rounded(x + 8, y + 6, 5, 5, 1, RangeUi.PRIMARY);
         PracticeHud.text(font, label, x + 20, y + (17 - font.FONT_HEIGHT) / 2, RangeUi.TEXT);
@@ -138,11 +165,23 @@ final class HudScreen extends GuiScreen {
     }
 
     private int panelTop() {
-        return height - (selected == null || confirmReset ? 33 : 115);
+        int bottom = height - panelHeight() - 6;
+        if (selected == null || confirmReset) return bottom;
+        Box box = preview[selected.ordinal()];
+        if (box != null && box.y >= panelHeight() + 6 && box.y + box.height > bottom
+            && box.x < panelLeft() + PANEL_WIDTH && box.x + box.width > panelLeft()) {
+            return 6;
+        }
+        return bottom;
+    }
+
+    private int panelHeight() {
+        if (selected == null || confirmReset) return 27;
+        return targetDetails ? 132 : 109;
     }
 
     private boolean inPanel(int x, int y) {
-        return over(x, y, panelLeft(), panelTop(), PANEL_WIDTH, height - panelTop() - 6);
+        return over(x, y, panelLeft(), panelTop(), PANEL_WIDTH, panelHeight());
     }
 
     private static boolean over(int mouseX, int mouseY, int x, int y, int w, int h) {
@@ -176,6 +215,7 @@ final class HudScreen extends GuiScreen {
         Widget hit = widgetAt(mouseX, mouseY);
         boolean wasSelected = hit == selected;
         selected = hit;
+        if (!wasSelected) targetDetails = false;
         if (hit == null) return;
         Box box = preview[hit.ordinal()];
         if (wasSelected && mouseX >= box.x + box.width - HANDLE_SIZE && mouseY >= box.y + box.height - HANDLE_SIZE) {
@@ -203,6 +243,14 @@ final class HudScreen extends GuiScreen {
                 saveChanges();
             }
         } else if (selected != null && !confirmReset) {
+            if (selected == Widget.TARGET && over(x, y, DETAILS_X, 4, DETAILS_WIDTH, 17)) {
+                targetDetails = !targetDetails;
+                return;
+            }
+            if (targetDetails) {
+                targetPartClick(x, y);
+                return;
+            }
             if (over(x, y, FIELD_X - 5, SIZE_Y, TRACK_WIDTH + 10, 21)) {
                 dragging = Drag.SIZE;
                 updateSlider(x);
@@ -226,6 +274,21 @@ final class HudScreen extends GuiScreen {
         }
     }
 
+    private void targetPartClick(int x, int y) {
+        if (over(x, y, FIELD_X - 5, SIZE_Y, TRACK_WIDTH + 10, 21)) {
+            dragging = Drag.AVATAR_FRAME;
+            updateSlider(x);
+            return;
+        }
+        for (TargetPart part : TARGET_PARTS) {
+            if (over(x, y, partX(part), partY(part), PART_WIDTH, 17)) {
+                if (!layout().targetParts.remove(part)) layout().targetParts.add(part);
+                dirty = true;
+                return;
+            }
+        }
+    }
+
     private int accentAt(int x, int y) {
         if (y < ACCENT_Y || y >= ACCENT_Y + 17 || x < FIELD_X) return -1;
         int offset = x - FIELD_X;
@@ -237,6 +300,8 @@ final class HudScreen extends GuiScreen {
         float fraction = MathHelper.clamp_float((x - FIELD_X) / (float) TRACK_WIDTH, 0, 1);
         if (dragging == Drag.SIZE) {
             layout().size = HudLayout.MIN_SIZE + Math.round(fraction * (HudLayout.MAX_SIZE - HudLayout.MIN_SIZE));
+        } else if (dragging == Drag.AVATAR_FRAME) {
+            layout().avatarFrame = Math.round(fraction * 100);
         } else {
             layout().background = Math.round(fraction * 100);
         }
@@ -276,12 +341,14 @@ final class HudScreen extends GuiScreen {
     @Override
     protected void keyTyped(char character, int key) {
         if (key == Keyboard.KEY_ESCAPE) {
-            finishOrCancel();
+            if (targetDetails && !confirmReset) targetDetails = false;
+            else finishOrCancel();
         } else if (key == Keyboard.KEY_R && !Keyboard.isRepeatEvent()) {
             resetAll();
         } else if (key == Keyboard.KEY_TAB && dragging == null && !confirmReset) {
             int next = selected == null ? 0 : (selected.ordinal() + 1) % WIDGETS.length;
             selected = WIDGETS[next];
+            targetDetails = false;
         }
     }
 
