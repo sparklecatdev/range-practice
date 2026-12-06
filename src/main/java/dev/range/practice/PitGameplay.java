@@ -14,6 +14,7 @@ import net.minecraft.client.gui.inventory.GuiChest;
 import net.minecraft.client.multiplayer.GuiConnecting;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.network.NetworkPlayerInfo;
+import net.minecraft.event.ClickEvent;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
@@ -33,6 +34,7 @@ import net.minecraft.util.BlockPos;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.StringUtils;
@@ -58,6 +60,7 @@ import java.util.AbstractMap;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -67,13 +70,19 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 public final class PitGameplay {
+    static final List<String> CLEARABLE = Collections.unmodifiableList(Arrays.asList(
+        "spawn", "ring", "party", "follow", "lobby", "modchat-command", "alias", "rank",
+        "level", "prestige", "name", "scammers", "protect"));
     private static final String ONECLIENT_DISCONNECTED =
         "org.polyfrost.polyplus.client.gui.screens.connection.DisconnectedShellScreen";
     private static final Pattern PLAYER = Pattern.compile("[A-Za-z0-9_]{1,16}");
@@ -156,6 +165,7 @@ public final class PitGameplay {
     private long partyUntil, nextDenick;
     private Field rightClick, jumpTicks;
     private boolean noUseField, noJumpField;
+    private PendingClear pendingClear;
 
     PitGameplay(Minecraft mc, RangePractice mod) {
         this.mc = mc;
@@ -172,6 +182,7 @@ public final class PitGameplay {
             fastPlace();
         }
         if (!mod.engine.inPitWorld()) {
+            pendingClear = null;
             if (world != null) {
                 finishStreak();
                 world = null;
@@ -184,6 +195,7 @@ public final class PitGameplay {
         reconnectTried = false;
         disconnectScreen = null;
         if (world != mc.theWorld) {
+            pendingClear = null;
             finishStreak();
             loadStreaks(mod.engine.currentPitServer());
             world = mc.theWorld;
@@ -206,6 +218,7 @@ public final class PitGameplay {
         }
         long now = now();
         if (streakOwner != mc.thePlayer) {
+            pendingClear = null;
             finishStreak();
             streakOwner = mc.thePlayer;
             display = new PitDisplay();
@@ -252,6 +265,7 @@ public final class PitGameplay {
     @SubscribeEvent
     public void onWorldUnload(WorldEvent.Unload event) {
         if (event.world == world) {
+            pendingClear = null;
             finishStreak();
             world = null;
             venomUntil = pinUntil = 0;
@@ -971,11 +985,16 @@ public final class PitGameplay {
             return false;
         }
         switch (key) {
+            case "clear":
+                return clearPreference(value.toLowerCase(Locale.ROOT));
+            case "confirm":
+            case "cancel":
+                return answerClear(value, key.equals("confirm"));
             case "protect":
                 if (!value.isEmpty() || !mod.engine.inPitWorld()) {
                     return false;
                 }
-                mod.items.toggleProtection();
+                mod.items.toggleProtection(false);
                 return true;
             case "streaks":
                 if (!value.isEmpty()) {
@@ -1049,13 +1068,7 @@ public final class PitGameplay {
                 }
                 break;
             case "name":
-                ItemStack held = mc.thePlayer.getHeldItem();
-                if (held == null) {
-                    return false;
-                }
-                key = "name." + PitItems.name(held).toLowerCase(Locale.ROOT);
-                value = value.replaceAll("(?i)&([0-9a-fk-or])", "§$1");
-                break;
+                return configureItemName(value);
             case "chat":
                 if (value.isEmpty()) {
                     return false;
@@ -1064,14 +1077,157 @@ public final class PitGameplay {
                 return true;
             default: return false;
         }
-        if (value.isEmpty()) {
-            controls.pitPreferences.remove(key);
-        } else {
-            controls.pitPreferences.setProperty(key, value);
-        }
-        mod.save();
-        mod.chat(value.isEmpty() ? "Setting cleared" : "Saved " + args[0]);
+        if (value.isEmpty()) requestClear(key, null, key);
+        else savePreference(key, value, key);
         return true;
+    }
+
+    private boolean clearPreference(String key) {
+        if (!CLEARABLE.contains(key)) return false;
+        if (key.equals("name")) return configureItemName("");
+        if (key.equals("protect")) mod.items.toggleProtection(true);
+        else requestClear(key, null, key);
+        return true;
+    }
+
+    private boolean configureItemName(String input) {
+        ItemStack held = mc.thePlayer.getHeldItem();
+        if (held == null) {
+            mod.chat("Hold the item you want to rename");
+            return true;
+        }
+        String key = PitItems.aliasKey(held);
+        if (input.isEmpty() || input.equalsIgnoreCase("clear")) {
+            requestClear(key, PitItems.legacyAliasKey(held), "the alias for " + PitItems.name(held));
+            return true;
+        }
+        String color = "";
+        String name = input;
+        String[] parts = input.split("\\s+", 3);
+        if (parts[0].equalsIgnoreCase("--color")) {
+            if (parts.length == 1) {
+                showItemNameColors();
+                return true;
+            }
+            color = PitItems.aliasColor(parts[1]);
+            if (color.isEmpty()) {
+                mod.chat("Unknown color. Use /pittools name --color to pick one.");
+                return true;
+            }
+            if (parts.length > 2) {
+                name = parts[2];
+            } else {
+                String current = PitItems.itemAlias(controls.pitPreferences, held);
+                name = current.isEmpty() ? PitItems.name(held) : StringUtils.stripControlCodes(current);
+            }
+        }
+        String alias = color + PitItems.aliasFormatting(name);
+        if (StringUtils.stripControlCodes(alias).trim().isEmpty()) {
+            mod.chat("Enter a name with at least one visible character");
+            return true;
+        }
+        savePreference(key, alias, "item name " + PitItems.aliasTitle(alias));
+        if (!on(Module.ITEM_NAMES)) mod.chat("Enable Custom Item Names in Player to display your aliases");
+        return true;
+    }
+
+    private void showItemNameColors() {
+        IChatComponent palette = new ChatComponentText("Choose an item name color ");
+        for (EnumChatFormatting color : EnumChatFormatting.values()) {
+            if (!color.isColor()) continue;
+            String name = color.name().toLowerCase(Locale.ROOT);
+            ChatComponentText choice = new ChatComponentText("[" + name.replace('_', ' ') + "]");
+            choice.getChatStyle().setColor(color == EnumChatFormatting.BLACK ? EnumChatFormatting.DARK_GRAY : color)
+                .setChatClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/pittools name --color " + name + " "));
+            palette.appendSibling(choice).appendText(" ");
+        }
+        mod.chat(palette);
+    }
+
+    private void savePreference(String key, String value, String label) {
+        if (pendingClear != null && pendingClear.key.equals(key)) pendingClear = null;
+        controls.pitPreferences.setProperty(key, value);
+        mod.save();
+        mod.chat("Saved " + label);
+    }
+
+    void requestClear(String key, String fallback, String label) {
+        pendingClear = null;
+        Properties preferences = controls.pitPreferences;
+        String stored = preferences.getProperty(key);
+        String inherited = fallback == null ? null : preferences.getProperty(fallback);
+        String effective = stored == null ? inherited : stored;
+        if (effective == null || effective.isEmpty()) {
+            mod.chat("There is no saved value to clear for " + label);
+            return;
+        }
+        pendingClear = new PendingClear(key, stored, fallback, inherited, label, mc.theWorld, mc.thePlayer, System.nanoTime());
+        String token = pendingClear.token;
+        IChatComponent prompt = new ChatComponentText("Clear " + label + "? ")
+            .appendSibling(clearButton("[Confirm]", "/pittools confirm " + token, EnumChatFormatting.GREEN))
+            .appendText(" ")
+            .appendSibling(clearButton("[Cancel]", "/pittools cancel " + token, EnumChatFormatting.GRAY))
+            .appendText(" or type /pittools confirm within 20 seconds.");
+        mod.chat(prompt);
+    }
+
+    private static ChatComponentText clearButton(String label, String command, EnumChatFormatting color) {
+        ChatComponentText button = new ChatComponentText(label);
+        button.getChatStyle().setColor(color).setChatClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command));
+        return button;
+    }
+
+    private boolean answerClear(String token, boolean confirmed) {
+        PendingClear request = pendingClear;
+        if (request == null || !token.isEmpty() && !token.equals(request.token)) {
+            mod.chat("No matching clear request");
+            return true;
+        }
+        pendingClear = null;
+        if (!confirmed) {
+            mod.chat("Clear canceled");
+        } else if (!request.apply(controls.pitPreferences, mc.theWorld, mc.thePlayer, System.nanoTime())) {
+            mod.chat("This clear request expired or the setting changed. Request it again.");
+        } else {
+            mod.save();
+            mod.chat("Cleared " + request.label);
+        }
+        return true;
+    }
+
+    static final class PendingClear {
+        final String key, token, label;
+        private final String stored, fallback, inherited;
+        private final World world;
+        private final EntityPlayer player;
+        private final long created;
+
+        PendingClear(String key, String stored, String fallback, String inherited, String label,
+                     World world, EntityPlayer player, long created) {
+            this.key = key;
+            this.stored = stored;
+            this.fallback = fallback;
+            this.inherited = inherited;
+            this.label = label;
+            this.world = world;
+            this.player = player;
+            this.created = created;
+            token = Long.toHexString(created);
+        }
+
+        boolean apply(Properties preferences, World world, EntityPlayer player, long now) {
+            if (this.world != world || this.player != player || now - created >= TimeUnit.SECONDS.toNanos(20)
+                || !Objects.equals(stored, preferences.getProperty(key))
+                || fallback != null && !Objects.equals(inherited, preferences.getProperty(fallback))) {
+                return false;
+            }
+            if (inherited != null && !inherited.isEmpty()) {
+                preferences.setProperty(key, "");
+            } else {
+                preferences.remove(key);
+            }
+            return true;
+        }
     }
 
     @SubscribeEvent

@@ -26,7 +26,9 @@ Foxtrot and OpenVape Linux run as separate mods. Use `/fx hud` for Foxtrot and *
 - Stand at the center and run `/pittools spawn` or `/pittools ring` to mark the area. Set the radius in the corresponding module.
 - Set `/pittools lobby /play pit` using your server's lobby command. Use `/pittools follow PLAYER` for Lobby Follow or `/pittools party PLAYER1,PLAYER2` for Auto Party.
 - Mod Chat forwards `/pittools modchat MESSAGE` through the server command set with `/pittools modchat-command /COMMAND`.
-- Name Changer uses `/pittools alias NAME` and `/pittools rank`, `/pittools level`, or `/pittools prestige` with `CURRENT -> DISPLAY`. Custom Item Names uses `/pittools name DISPLAY` on a held item and supports `&` formatting.
+- Name Changer uses `/pittools alias NAME` and `/pittools rank`, `/pittools level`, or `/pittools prestige` with `CURRENT -> DISPLAY`.
+- With **Custom Item Names** enabled, hold an item and run `/pittools name --color aqua Moon Blade`. Run `/pittools name --color` to pick a color in chat, or use an `&` color code in the name. Omit the name after `--color aqua` to recolor your current alias. Aliases show in the inventory tooltip and above the hotbar. Items use their server UUID when available, and otherwise match by item type, original name, and recognized enchants.
+- To clear a setting, use `/pittools clear SETTING`, then click **Confirm** or run `/pittools confirm` within 20 seconds. Hold the item when requesting `/pittools clear name` or `/pittools clear protect`.
 - Scammer Alerts uses `/pittools scammers PLAYER1,PLAYER2`. Item tooltips and timers use data exposed by the server. Middle-click an item to see owner history when its lore includes it.
 - Aim at a player and press **F7** to lock automated targeting, or **F8** to pause or resume combat automation. These binds are in Minecraft's Controls menu.
 - **Slot Lock** protects multiple hotbar slots. In **Drop Fix**, choose **Selected** and run `/pittools protect` while holding each mystic you want to protect. Items with identical names and enchants share protection when the server supplies no item ID.

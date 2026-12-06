@@ -5,6 +5,7 @@ import dev.range.practice.Controls.Option;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiIngame;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
@@ -24,9 +25,12 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.StringUtils;
+import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.world.World;
 import net.minecraftforge.client.event.GuiScreenEvent;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
 import org.lwjgl.input.Keyboard;
@@ -34,14 +38,17 @@ import org.lwjgl.input.Mouse;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.nio.charset.StandardCharsets;
 import java.lang.reflect.Method;
+import java.lang.reflect.Field;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -50,6 +57,8 @@ import java.util.regex.Pattern;
 public final class PitItems {
     private static final int PICKUP = 0;
     private static final int HOTBAR_SWAP = 2;
+    private static final String[] ITEM_ID_FIELDS = {"item_uuid", "uuid", "UUID"};
+    private static final Pattern ALIAS_FORMAT = Pattern.compile("(?i)&([0-9a-fk-or])");
     private static final Pattern LIVES = Pattern.compile("^(?:lives?\\s*:\\s*(\\d{1,3})(?:\\s*/\\s*\\d{1,3})?|(\\d{1,3})\\s*/\\s*\\d{1,3}\\s+lives?)$",
         Pattern.CASE_INSENSITIVE);
     private static final Pattern LEGACY_ENCHANT = Pattern.compile("([A-Za-z][A-Za-z '’-]{1,26}) (I{1,3}|IV|V)");
@@ -74,6 +83,11 @@ public final class PitItems {
     private World timingWorld;
     private final EnumMap<Module, SwapWindow> swapWindows = new EnumMap<>(Module.class);
     private final EnumMap<Module, PendingSwap> pendingSwaps = new EnumMap<>(Module.class);
+    private Field highlightedItem, highlightTicks;
+    private GuiIngame aliasHud;
+    private ItemStack originalHighlight, renderedHighlight;
+    private ItemStack preparedSource, preparedHighlight;
+    private boolean highlightUnavailable;
     private java.lang.reflect.Field guiLeft, guiTop, guiWidth, guiHeight;
     private java.lang.reflect.Field dragSlots, dragging, doubleClick, lastClickTime, shiftClicked, touchSlot, ignoreMouseUp;
 
@@ -261,7 +275,7 @@ public final class PitItems {
 
     private static String itemId(ItemStack stack) {
         if (stack.hasTagCompound()) {
-            for (String field : new String[]{"item_uuid", "uuid", "UUID"}) {
+            for (String field : ITEM_ID_FIELDS) {
                 String id = stack.getTagCompound().getString(field);
                 if (!id.isEmpty()) return id;
             }
@@ -269,19 +283,75 @@ public final class PitItems {
         return "";
     }
 
-    void toggleProtection() {
+    static String aliasKey(ItemStack stack) {
+        String type = Item.itemRegistry.getNameForObject(stack.getItem()) + ":"
+            + (stack.getHasSubtypes() ? stack.getMetadata() : 0);
+        String id = itemId(stack);
+        if (id.isEmpty() && stack.hasTagCompound()) {
+            NBTTagCompound attributes = stack.getTagCompound().getCompoundTag("ExtraAttributes");
+            for (String field : ITEM_ID_FIELDS) {
+                id = attributes.getString(field);
+                if (!id.isEmpty()) break;
+            }
+        }
+        String identity;
+        if (!id.isEmpty()) {
+            identity = "id:" + type + ":" + id;
+        } else {
+            List<String> headers = enchants(stack);
+            Collections.sort(headers);
+            identity = "gear:" + type + ":" + name(stack).toLowerCase(Locale.ROOT) + ":" + String.join("|", headers);
+        }
+        return "item_name." + UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static String legacyAliasKey(ItemStack stack) {
+        return "name." + name(stack).toLowerCase(Locale.ROOT);
+    }
+
+    static String itemAlias(Properties preferences, ItemStack stack) {
+        if (stack == null || stack.stackSize <= 0) return "";
+        return preferences.getProperty(aliasKey(stack), preferences.getProperty(legacyAliasKey(stack), ""));
+    }
+
+    static String aliasFormatting(String name) {
+        return ALIAS_FORMAT.matcher(name).replaceAll("§$1");
+    }
+
+    static String aliasColor(String color) {
+        String name = color.toLowerCase(Locale.ROOT).replace('-', '_');
+        if (name.length() == 2 && name.charAt(0) == '&') name = name.substring(1);
+        if (name.length() == 1 && "0123456789abcdef".contains(name)) return "§" + name;
+        switch (name) {
+            case "purple": name = "dark_purple"; break;
+            case "pink": name = "light_purple"; break;
+            case "grey": name = "gray"; break;
+            case "dark_grey": name = "dark_gray"; break;
+            case "cyan": name = "dark_aqua"; break;
+            default: break;
+        }
+        EnumChatFormatting formatting = EnumChatFormatting.getValueByName(name);
+        return formatting != null && formatting.isColor() ? formatting.toString() : "";
+    }
+
+    static String aliasTitle(String alias) {
+        return "§r" + alias;
+    }
+
+    void toggleProtection(boolean clearOnly) {
         ItemStack stack = mc.thePlayer.getHeldItem();
         if (!mystic(stack)) {
             mod.chat("Hold a mystic to change its drop protection");
             return;
         }
         String key = protectionKey(stack);
-        boolean selected = controls.pitPreferences.remove(key) == null;
-        if (selected) {
+        if (clearOnly || controls.pitPreferences.containsKey(key)) {
+            mod.pit.requestClear(key, null, "drop protection for " + name(stack));
+        } else {
             controls.pitPreferences.setProperty(key, "true");
+            mod.save();
+            mod.chat("Added to selected protection: " + name(stack));
         }
-        mod.save();
-        mod.chat((selected ? "Added to selected protection: " : "Removed from selected protection: ") + name(stack));
     }
 
     int find(int limit, Predicate<ItemStack> matches) {
@@ -303,6 +373,8 @@ public final class PitItems {
     }
 
     void beginTick() {
+        restoreHighlightedItem();
+        preparedSource = preparedHighlight = null;
         clientTick++;
         if (timingPlayer != mc.thePlayer || timingWorld != mc.theWorld) {
             timingPlayer = mc.thePlayer;
@@ -806,7 +878,62 @@ public final class PitItems {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void beforeItemHighlight(RenderGameOverlayEvent.Pre event) {
+        if (event.type != RenderGameOverlayEvent.ElementType.ALL) return;
+        restoreHighlightedItem();
+        if (highlightUnavailable || !controls.active(Module.ITEM_NAMES) || !mc.gameSettings.heldItemTooltips
+            || mc.gameSettings.hideGUI || !mod.engine.inPitWorld() || mc.thePlayer.isSpectator()) return;
+        try {
+            if (highlightedItem == null) {
+                highlightedItem = ReflectionHelper.findField(GuiIngame.class, "highlightingItemStack", "field_92016_l");
+                highlightTicks = ReflectionHelper.findField(GuiIngame.class, "remainingHighlightTicks", "field_92017_k");
+            }
+            GuiIngame hud = mc.ingameGUI;
+            if (highlightTicks.getInt(hud) <= 0) return;
+            ItemStack original = (ItemStack) highlightedItem.get(hud);
+            if (original == null) return;
+            if (original != preparedSource) {
+                preparedSource = original;
+                String alias = itemAlias(controls.pitPreferences, original);
+                preparedHighlight = alias.isEmpty() ? null : labelStack(original, alias);
+            }
+            if (preparedHighlight == null) return;
+            highlightedItem.set(hud, preparedHighlight);
+            aliasHud = hud;
+            originalHighlight = original;
+            renderedHighlight = preparedHighlight;
+        } catch (IllegalAccessException | RuntimeException error) {
+            highlightUnavailable = true;
+            mod.warn("Held item aliases are unavailable", error);
+        }
+    }
+
+    static ItemStack labelStack(ItemStack original, String alias) {
+        ItemStack copy = original.copy();
+        copy.setStackDisplayName(aliasTitle(alias));
+        return copy;
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void afterItemHighlight(RenderGameOverlayEvent.Post event) {
+        if (event.type == RenderGameOverlayEvent.ElementType.ALL) restoreHighlightedItem();
+    }
+
+    private void restoreHighlightedItem() {
+        if (aliasHud == null) return;
+        try {
+            if (highlightedItem.get(aliasHud) == renderedHighlight) highlightedItem.set(aliasHud, originalHighlight);
+        } catch (IllegalAccessException | RuntimeException error) {
+            highlightUnavailable = true;
+            mod.warn("Couldn't restore the held item label", error);
+        } finally {
+            aliasHud = null;
+            originalHighlight = renderedHighlight = null;
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onTooltip(ItemTooltipEvent event) {
         if (!mod.engine.inPitWorld() || event.toolTip.isEmpty()) {
             return;
@@ -827,9 +954,9 @@ public final class PitItems {
                 event.toolTip.add("§7No owner history supplied");
             }
         }
-        String alias = controls.pitPreferences.getProperty("name." + name(stack).toLowerCase(Locale.ROOT));
-        if (active(Module.ITEM_NAMES) && alias != null) {
-            event.toolTip.set(0, alias);
+        String alias = controls.active(Module.ITEM_NAMES) ? itemAlias(controls.pitPreferences, stack) : "";
+        if (!alias.isEmpty()) {
+            event.toolTip.set(0, aliasTitle(alias));
         } else if (active(Module.ENCHANT_NAMES)) {
             List<String> names = enchants(stack);
             if (!names.isEmpty()) {
@@ -837,7 +964,7 @@ public final class PitItems {
             }
         }
         int remaining = lives(stack);
-        if (active(Module.LOW_LIFE) && remaining >= 0 && remaining <= 2) {
+        if (alias.isEmpty() && active(Module.LOW_LIFE) && remaining >= 0 && remaining <= 2) {
             event.toolTip.set(0, "§c" + StringUtils.stripControlCodes(event.toolTip.get(0)));
         }
         if (mystic(stack) && name(stack).toLowerCase(Locale.ROOT).startsWith("fresh ")) {

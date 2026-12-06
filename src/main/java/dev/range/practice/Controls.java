@@ -175,7 +175,7 @@ final class Controls {
         DROP_FIX(Page.PLAYER, "Drop Fix", "Protect all mystics or select them with /pittools protect."),
         SLOT_LOCK(Page.PLAYER, "Slot Lock", "Protect selected hotbar slots from clicks, drops and swaps."),
         HOTBAR_SWAP(Page.PLAYER, "Hotbar Swap", "Ctrl-click inventory items to swap them into the hotbar below."),
-        ITEM_NAMES(Page.PLAYER, "Custom Item Names", "Use /pittools name to assign a local tooltip alias with color codes."),
+        ITEM_NAMES(Page.PLAYER, "Custom Item Names", "Rename the held item locally with /pittools name. Use --color to pick a color."),
         ENCHANT_NAMES(Page.PLAYER, "Enchant Names", "Use recognized mystic enchants as tooltip names."),
         LOW_LIFE(Page.PLAYER, "Low-life Highlight", "Highlight mystics with two or fewer lives in inventory."),
         NAME_CHANGER(Page.PLAYER, "Name Changer", "Mask your name, rank, level and prestige in chat, tab and scoreboard."),

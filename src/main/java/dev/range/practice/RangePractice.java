@@ -8,7 +8,10 @@ import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.BlockPos;
 import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.IChatComponent;
 import net.minecraft.util.StringUtils;
 import net.minecraft.world.World;
 import net.minecraftforge.client.ClientCommandHandler;
@@ -30,6 +33,9 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 @Mod(modid = "rangepractice", name = "Range Practice", version = RangePractice.VERSION,
@@ -113,7 +119,7 @@ public final class RangePractice {
 
             @Override
             public String getCommandUsage(ICommandSender sender) {
-                return "/pittools <spawn|ring|party|follow|lobby|modchat|modchat-command|alias|rank|level|prestige|name|chat|scammers|protect|streaks> [value]";
+                return "/pittools <spawn|ring|party|follow|lobby|modchat|modchat-command|alias|rank|level|prestige|name|chat|scammers|protect|streaks|clear|confirm|cancel> [value]";
             }
 
             @Override
@@ -128,6 +134,25 @@ public final class RangePractice {
                 } else if (!pit.configure(args)) {
                     throw new WrongUsageException(getCommandUsage(sender));
                 }
+            }
+
+            @Override
+            public List<String> addTabCompletionOptions(ICommandSender sender, String[] args, BlockPos pos) {
+                if (args.length == 1) {
+                    List<String> commands = new ArrayList<>(PitGameplay.CLEARABLE);
+                    Collections.addAll(commands, "modchat", "chat", "streaks", "clear", "confirm", "cancel");
+                    return getListOfStringsMatchingLastWord(args, commands);
+                }
+                if (args.length == 2 && args[0].equalsIgnoreCase("clear")) {
+                    return getListOfStringsMatchingLastWord(args, PitGameplay.CLEARABLE);
+                }
+                if (args.length == 2 && args[0].equalsIgnoreCase("name")) {
+                    return getListOfStringsMatchingLastWord(args, "--color", "clear");
+                }
+                if (args.length == 3 && args[0].equalsIgnoreCase("name") && args[1].equalsIgnoreCase("--color")) {
+                    return getListOfStringsMatchingLastWord(args, EnumChatFormatting.getValidValues(true, false));
+                }
+                return null;
             }
         });
         MinecraftForge.EVENT_BUS.register(this);
@@ -383,6 +408,12 @@ public final class RangePractice {
     void chat(String message) {
         if (mc.thePlayer != null) {
             mc.thePlayer.addChatMessage(new ChatComponentText("§3[Range] §r" + message));
+        }
+    }
+
+    void chat(IChatComponent message) {
+        if (mc.thePlayer != null) {
+            mc.thePlayer.addChatMessage(new ChatComponentText("§3[Range] §r").appendSibling(message));
         }
     }
 

@@ -31,7 +31,9 @@ import java.util.Collections;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 public final class PitItemChecks {
     public static void main(String[] args) throws ReflectiveOperationException {
@@ -48,6 +50,8 @@ public final class PitItemChecks {
         consumables();
         enchantments();
         gearIdentity();
+        itemAliases();
+        confirmedClears();
         defensiveRecovery();
         swapTiming();
         statusNotices();
@@ -121,6 +125,54 @@ public final class PitItemChecks {
         require(PitItems.sameGear(original, used), "spent life and wear preserve gear identity");
         used.getTagCompound().setString("uuid", "another pair");
         require(!PitItems.sameGear(original, used), "different item IDs must not be restored");
+    }
+
+    private static void itemAliases() {
+        ItemStack first = item(Items.leather_leggings, 0, "§cMystic Pants", "Phoenix II", "Lives: 3/10");
+        ItemStack second = first.copy();
+        first.getTagCompound().setString("item_uuid", "first-id");
+        second.getTagCompound().setString("item_uuid", "second-id");
+        require(!PitItems.aliasKey(first).equals(PitItems.aliasKey(second)), "same-name items have independent server IDs");
+        ItemStack worn = first.copy();
+        worn.setItemDamage(9);
+        worn.setStackDisplayName("Server retitled this item");
+        require(PitItems.aliasKey(first).equals(PitItems.aliasKey(worn)), "durability and titles do not change an ID-backed alias");
+        ItemStack fallback = item(Items.leather_leggings, 0, "Mystic Pants", "Phoenix II", "Lives: 2/10");
+        ItemStack restored = item(Items.leather_leggings, 0, "Mystic Pants", "Phoenix II", "Lives: 3/10");
+        ItemStack different = item(Items.leather_leggings, 0, "Mystic Pants", "Phoenix I", "Lives: 3/10");
+        require(PitItems.aliasKey(fallback).equals(PitItems.aliasKey(restored)), "remaining lives do not change inherited item identity");
+        require(!PitItems.aliasKey(fallback).equals(PitItems.aliasKey(different)), "enchant tiers distinguish items without IDs");
+        Properties aliases = new Properties();
+        aliases.setProperty(PitItems.legacyAliasKey(first), "Legacy alias");
+        aliases.setProperty(PitItems.aliasKey(first), "§bMoon Blade");
+        require(PitItems.itemAlias(aliases, first).equals("§bMoon Blade") && PitItems.itemAlias(aliases, second).equals("Legacy alias"),
+            "new alias overrides the display-name fallback only for its item");
+        ItemStack render = PitItems.labelStack(first, PitItems.itemAlias(aliases, first));
+        require(render.getDisplayName().equals("§r§bMoon Blade") && first.getDisplayName().equals("§cMystic Pants"),
+            "reset clears inherited italics on the label copy while the inventory stack keeps its server name");
+        require(PitItems.aliasTitle(PitItems.aliasFormatting("&dMagenta")).equals("§r§dMagenta"), "legacy color codes work");
+        require(PitItems.aliasColor("aqua").equals("§b") && PitItems.aliasColor("dark-purple").equals("§5")
+            && PitItems.aliasColor("&6").equals("§6") && PitItems.aliasColor("italic").isEmpty(), "named colors and common codes");
+    }
+
+    private static void confirmedClears() {
+        Properties prefs = new Properties();
+        prefs.setProperty("alias", "Example");
+        PitGameplay.PendingClear request = new PitGameplay.PendingClear("alias", "Example", null, null, "alias", null, null, 0);
+        require(prefs.getProperty("alias").equals("Example"), "requesting a clear keeps the value");
+        require(!request.apply(prefs, null, null, TimeUnit.SECONDS.toNanos(20)) && prefs.containsKey("alias"),
+            "an expired confirmation keeps the value");
+        prefs.setProperty("alias", "Changed");
+        require(!request.apply(prefs, null, null, 1) && prefs.getProperty("alias").equals("Changed"),
+            "confirmation cannot clear a replacement value");
+        prefs.setProperty("alias", "Example");
+        require(request.apply(prefs, null, null, 1) && !prefs.containsKey("alias"), "confirmation clears the recorded value");
+
+        prefs.setProperty("name.mystic pants", "Legacy alias");
+        PitGameplay.PendingClear item = new PitGameplay.PendingClear("item_name.first", null, "name.mystic pants",
+            "Legacy alias", "an item alias", null, null, 0);
+        require(item.apply(prefs, null, null, 1) && prefs.getProperty("item_name.first").isEmpty()
+            && prefs.getProperty("name.mystic pants").equals("Legacy alias"), "clearing one item suppresses only its inherited name");
     }
 
     private static void defensiveRecovery() {
