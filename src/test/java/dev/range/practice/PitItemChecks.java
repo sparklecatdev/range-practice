@@ -382,6 +382,7 @@ public final class PitItemChecks {
             require(stats.x == 123 && stats.y == 987, "existing HUD positions survive the upgrade");
             require(stats.size == 100 && stats.background == 100 && stats.accent == HudAccent.DEFAULT,
                 "older HUD settings use default appearance");
+            require(stats.showIcon && stats.showTitle, "older HUD settings show the icon and title");
             HudLayout modules = controls.hudLayouts.get(Widget.MODULES);
             require(modules.size == HudLayout.MAX_SIZE && modules.accent == HudAccent.DEFAULT,
                 "invalid appearance falls back or clamps to the supported range");
@@ -389,13 +390,25 @@ public final class PitItemChecks {
             stats.size = 145;
             stats.background = 0;
             stats.accent = HudAccent.MINT;
+            stats.showIcon = false;
+            HudLayout target = controls.hudLayouts.get(Widget.TARGET);
+            target.showTitle = false;
+            store.save(controls);
+            store.load(controls);
+            require(!stats.showIcon && stats.showTitle && target.showIcon && !target.showTitle,
+                "HUD visibility settings save independently for each widget");
             store.saveProfile("Scaled HUD", controls);
             controls.resetHudLayouts();
             require(controls.hudLayouts.get(Widget.STATS).size == 100, "reset restores the widget size");
+            require(controls.hudLayouts.get(Widget.STATS).showIcon && controls.hudLayouts.get(Widget.TARGET).showTitle,
+                "reset restores icons and titles");
             store.loadProfile("Scaled HUD", controls);
             stats = controls.hudLayouts.get(Widget.STATS);
+            target = controls.hudLayouts.get(Widget.TARGET);
             require(stats.x == 123 && stats.y == 987 && stats.size == 145
                 && stats.background == 0 && stats.accent == HudAccent.MINT, "profile restores position and appearance");
+            require(!stats.showIcon && stats.showTitle && target.showIcon && !target.showTitle,
+                "profile restores independent HUD visibility settings");
         } finally {
             Files.deleteIfExists(directory.resolve("profiles").resolve("Scaled HUD.properties"));
             Files.deleteIfExists(directory.resolve("profiles"));

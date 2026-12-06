@@ -70,11 +70,17 @@ final class Controls {
         int y;
         int size = 100;
         int background = 100;
+        boolean showIcon = true;
+        boolean showTitle = true;
         HudAccent accent = HudAccent.DEFAULT;
 
         HudLayout(Widget widget) {
             x = widget.defaultX;
             y = widget.defaultY;
+        }
+
+        boolean hasHeader() {
+            return showIcon || showTitle;
         }
     }
 

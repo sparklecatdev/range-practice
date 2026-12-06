@@ -135,6 +135,8 @@ final class SettingsStore {
             data.setProperty(widget.key + ".y", Integer.toString(layout.y));
             data.setProperty(widget.key + ".size", Integer.toString(layout.size));
             data.setProperty(widget.key + ".background", Integer.toString(layout.background));
+            data.setProperty(widget.key + ".show_icon", Boolean.toString(layout.showIcon));
+            data.setProperty(widget.key + ".show_title", Boolean.toString(layout.showTitle));
             data.setProperty(widget.key + ".accent", layout.accent.name());
         }
         for (Module module : Module.values()) {
@@ -167,6 +169,8 @@ final class SettingsStore {
             layout.y = number(data, widget.key + ".y", widget.defaultY, 0, 1000);
             layout.size = number(data, widget.key + ".size", 100, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE);
             layout.background = number(data, widget.key + ".background", 100, 0, 100);
+            layout.showIcon = bool(data, widget.key + ".show_icon", true);
+            layout.showTitle = bool(data, widget.key + ".show_title", true);
             layout.accent = choice(HudAccent.class, data.getProperty(widget.key + ".accent"), HudAccent.DEFAULT);
         }
         controls.hiddenHudEntries.clear();
