@@ -301,7 +301,7 @@ public final class PitOverlay {
         EntityPlayer player = (EntityPlayer) event.entity;
         if (player == mc.thePlayer) {
             String name = player.getDisplayName().getFormattedText();
-            String masked = mod.pit.maskText(name, true);
+            String masked = mod.pit.maskOwnName(name);
             if (!name.equals(masked)) {
                 event.setCanceled(true);
                 label(event.x, event.y + player.height + .45, event.z, masked, RangeUi.TEXT);

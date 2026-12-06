@@ -50,6 +50,7 @@ final class PitDisplay {
     String megastreak;
     boolean eventKnown;
     String event = "";
+    String nick = "";
     int remaining = -1;
 
     static PitDisplay read(Minecraft mc) {
@@ -57,6 +58,7 @@ final class PitDisplay {
         PitDisplay tab = readTab(mc.ingameGUI.getTabList());
         if (display.streak < 0) display.streak = tab.streak;
         if (display.streakGold < 0) display.streakGold = tab.streakGold;
+        if (display.nick.isEmpty()) display.nick = tab.nick;
         if (display.megastreak == null) display.megastreak = tab.megastreak;
         if (!display.eventKnown && tab.eventKnown) {
             display.eventKnown = true;
@@ -72,14 +74,18 @@ final class PitDisplay {
         return display;
     }
 
-    private static List<String> sidebarRows(Scoreboard scoreboard, EntityPlayer player) {
+    static ScoreObjective sidebarObjective(Scoreboard scoreboard, EntityPlayer player) {
         ScoreObjective objective = null;
         ScorePlayerTeam team = scoreboard.getPlayersTeam(player.getName());
         EnumChatFormatting teamColor = team == null ? null : team.getChatFormat();
         if (teamColor != null && teamColor.getColorIndex() >= 0) {
             objective = scoreboard.getObjectiveInDisplaySlot(3 + teamColor.getColorIndex());
         }
-        if (objective == null) objective = scoreboard.getObjectiveInDisplaySlot(1);
+        return objective == null ? scoreboard.getObjectiveInDisplaySlot(1) : objective;
+    }
+
+    private static List<String> sidebarRows(Scoreboard scoreboard, EntityPlayer player) {
+        ScoreObjective objective = sidebarObjective(scoreboard, player);
         List<String> rows = new ArrayList<>();
         if (objective == null) return rows;
         for (Score score : scoreboard.getSortedScores(objective)) {
@@ -154,6 +160,9 @@ final class PitDisplay {
             case "bounty":
                 bounty = bountyIn(row);
                 bountied = bounty > 0;
+                break;
+            case "nick": case "nickname":
+                nick = PitIdentity.sidebarNick(row);
                 break;
             case "event":
                 if (!value.isEmpty()) {

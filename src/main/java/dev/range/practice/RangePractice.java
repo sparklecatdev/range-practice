@@ -25,6 +25,7 @@ import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -119,7 +120,7 @@ public final class RangePractice {
 
             @Override
             public String getCommandUsage(ICommandSender sender) {
-                return "/pittools <spawn|ring|party|follow|lobby|modchat|modchat-command|alias|rank|level|prestige|name|chat|scammers|protect|streaks|clear|confirm|cancel> [value]";
+                return "/pittools <spawn|ring|party|follow|lobby|modchat|modchat-command|nick|alias|rank|level|prestige|name|chat|scammers|protect|streaks|clear|confirm|cancel> [value]";
             }
 
             @Override
@@ -140,7 +141,7 @@ public final class RangePractice {
             public List<String> addTabCompletionOptions(ICommandSender sender, String[] args, BlockPos pos) {
                 if (args.length == 1) {
                     List<String> commands = new ArrayList<>(PitGameplay.CLEARABLE);
-                    Collections.addAll(commands, "modchat", "chat", "streaks", "clear", "confirm", "cancel");
+                    Collections.addAll(commands, "modchat", "chat", "streaks", "nick", "pres", "clear", "confirm", "cancel");
                     return getListOfStringsMatchingLastWord(args, commands);
                 }
                 if (args.length == 2 && args[0].equalsIgnoreCase("clear")) {
@@ -358,9 +359,13 @@ public final class RangePractice {
             if (event.type != 2) {
                 engine.recordPitMessage(line);
             }
-            pit.message(line, event.type);
-            event.message = pit.maskChat(event.message);
+            pit.message(line, event.type, event.message);
         }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void displayPitChat(ClientChatReceivedEvent event) {
+        if (engine.inPitWorld()) event.message = pit.maskChat(event.message);
     }
 
     @SubscribeEvent

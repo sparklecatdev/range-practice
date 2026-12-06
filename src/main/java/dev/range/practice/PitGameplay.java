@@ -32,7 +32,6 @@ import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.ChatComponentText;
-import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
@@ -86,7 +85,13 @@ public final class PitGameplay {
     private static final String ONECLIENT_DISCONNECTED =
         "org.polyfrost.polyplus.client.gui.screens.connection.DisconnectedShellScreen";
     private static final Pattern PLAYER = Pattern.compile("[A-Za-z0-9_]{1,16}");
-    private static final Pattern INVITE = Pattern.compile("^(?:\\[[^]]+\\] )?([A-Za-z0-9_]{1,16}) has invited you to (?:join )?(?:their|the) party[!.].*$", Pattern.CASE_INSENSITIVE);
+    private static final String CHAT_PLAYER = "(?:\\[[^]\\r\\n]{1,32}\\]\\s*)*([A-Za-z0-9_]{1,16})";
+    private static final Pattern INVITE = Pattern.compile(
+        "^(?:(?:PARTY(?: INVITE)?[!:]\\s*)?" + CHAT_PLAYER
+            + " has invited you to (?:join )?(?:their|the) party\\b|Party invitation from " + CHAT_PLAYER + "\\b)",
+        Pattern.CASE_INSENSITIVE);
+    private static final Pattern PARTY_ACCEPT = Pattern.compile("(?i)^/(?:p|party) accept ([a-z0-9_]{1,16})$");
+    private static final Pattern SERVER_COMMAND = Pattern.compile("(?i)/[a-z][a-z0-9_:-]*(?: [a-z0-9_.:/-]+){0,5}");
     private static final Pattern MATH = Pattern.compile("^(?:QUICK MATHS!?[!: ]+|Solve: )([0-9 .+*/%()xX×÷−-]{3,70})(?:\\s*=\\s*\\?)?\\s*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern GOLD = Pattern.compile("\\+([0-9,]+(?:\\.[0-9]+)?)g\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern LIFESTEAL = Pattern.compile("^lifesteal[!: ]+(?:healed you for |\\+)([0-9]+(?:\\.[0-9]+)?)\\s*(?:hp|health|hearts?)?.*$", Pattern.CASE_INSENSITIVE);
@@ -122,7 +127,10 @@ public final class PitGameplay {
     private static final Pattern OTHER_EFFECT = Pattern.compile("^(VENOM|PIN DOWN)[!:]\\s*(?:you (?:have )?(?:venomed|pinned(?: down)?) |)(?:\\[[^]]+\\] )?(\\w{1,16}) (?:was (?:venomed|pinned(?: down)?) )?for\\b.*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern DENICK = Pattern.compile("^DENICK[!: ]+([\\w]{1,16}) (?:is|->) ([\\w]{1,16})[.!]?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern BAN = Pattern.compile("^(?:BAN[!: ]+|WATCHDOG[!: ]+(?:banned )?)([\\w]{1,16})(?:\\s+was banned)?[.!]?$|^([\\w]{1,16}) was banned[.!]?$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern TRADE = Pattern.compile("^(?:TRADE[!: ]+)?(?:\\[[^]]+\\] )?([\\w]{1,16}) has sent you a trade request[.!]?$|^You sent a trade request to (?:\\[[^]]+\\] )?([\\w]{1,16})[.!]?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TRADE = Pattern.compile(
+        "^(?:(?:TRADE[!:]\\s*)?" + CHAT_PLAYER + " has sent you a trade request\\b"
+            + "|You (?:sent|have sent) a trade request to " + CHAT_PLAYER + "(?![a-z0-9_]))",
+        Pattern.CASE_INSENSITIVE);
     private static final String[] IDENTITY_FIELDS = {"alias", "rank", "level", "prestige"};
     private static final Pattern TAB_STAR = Pattern.compile("(?i)\\h*((?:§[0-9a-fk-or])*)[✪★☆]\\ufe0f?");
     private final Minecraft mc;
@@ -160,12 +168,13 @@ public final class PitGameplay {
     private final Map<NetworkPlayerInfo, IChatComponent> originalTabNames = new IdentityHashMap<>();
     private final Map<IChatComponent, IChatComponent> cleanTabNames = new IdentityHashMap<>();
     private boolean maskedScoreboard;
-    private String partyInvite;
-    private int partyStage;
+    private String partyInvite, partyAccept;
+    private boolean partySent;
     private long partyUntil, nextDenick;
     private Field rightClick, jumpTicks;
     private boolean noUseField, noJumpField;
     private PendingClear pendingClear;
+    private PitIdentity identity;
 
     PitGameplay(Minecraft mc, RangePractice mod) {
         this.mc = mc;
@@ -175,6 +184,11 @@ public final class PitGameplay {
 
     void tick() {
         restoreTabRows();
+        identity = null;
+        if (maskedScoreboard) {
+            GuiIngameForge.renderObjective = true;
+            maskedScoreboard = false;
+        }
         if (!cleanTabNames.isEmpty()) cleanTabNames.clear();
         if (mod.engine.canPlay() && mc.thePlayer.isEntityAlive() && !mc.thePlayer.isSpectator()
             && !mod.overlay.cameraActive() && (!mod.engine.inPitWorld() || !mod.combat.paused())
@@ -386,13 +400,10 @@ public final class PitGameplay {
     private void serverCommands() {
         long time = System.currentTimeMillis();
         if (partyInvite != null) {
-            if (time >= partyUntil || !on(Module.AUTO_PARTY)) {
+            if (time >= partyUntil || !on(Module.AUTO_PARTY) || !listed("party", partyInvite)) {
                 partyInvite = null;
-            } else if ((partyStage == 0 || partyStage == 2) && send("/p accept " + partyInvite)) {
-                partyStage++;
-                return;
-            } else if (partyStage == -1 && send("/p leave")) {
-                partyStage = 2;
+            } else if (!partySent && send(partyAccept)) {
+                partySent = true;
                 return;
             }
         }
@@ -420,8 +431,11 @@ public final class PitGameplay {
     }
 
     private boolean hasPlayer(String player) {
+        if (mc.getNetHandler() == null) return false;
         for (NetworkPlayerInfo info : mc.getNetHandler().getPlayerInfoMap()) {
-            if (player.equalsIgnoreCase(info.getGameProfile().getName())) {
+            IChatComponent displayName = info.getDisplayName();
+            if (player.equalsIgnoreCase(info.getGameProfile().getName())
+                || displayName != null && player.equalsIgnoreCase(PitIdentity.tabName(displayName.getFormattedText()))) {
                 return true;
             }
         }
@@ -474,7 +488,7 @@ public final class PitGameplay {
         nearby.addAll(current);
     }
 
-    void message(String line, byte type) {
+    void message(String line, byte type, IChatComponent component) {
         if (type != 2) {
             if (chat.size() >= 200) {
                 chat.removeFirst();
@@ -510,7 +524,7 @@ public final class PitGameplay {
             mod.chat("Lobby ban: " + (ban.group(1) == null ? ban.group(2) : ban.group(1)));
         }
         Matcher trade = TRADE.matcher(line);
-        if (on(Module.SCAMMER_ALERTS) && trade.matches()) {
+        if (type != 2 && on(Module.SCAMMER_ALERTS) && trade.find()) {
             String name = trade.group(1) == null ? trade.group(2) : trade.group(1);
             if (listed("scammers", name)) {
                 mod.chat("Trade warning: " + name + " is on your scammer list");
@@ -546,15 +560,18 @@ public final class PitGameplay {
             trackEvent(part.trim(), now);
         }
         mod.combat.status(line);
-        Matcher invite = INVITE.matcher(line);
         if (type != 2 && on(Module.AUTO_PARTY)) {
-            if (invite.matches() && listed("party", invite.group(1))) {
-                partyInvite = invite.group(1);
+            String inviter = partyInviter(line);
+            if (!inviter.isEmpty() && listed("party", inviter)
+                && (!inviter.equalsIgnoreCase(partyInvite) || System.currentTimeMillis() >= partyUntil)) {
+                partyInvite = inviter;
+                partyAccept = partyAccept(inviter, component);
                 partyUntil = System.currentTimeMillis() + 12000;
-                partyStage = 0;
-            } else if (partyInvite != null && partyStage == 1 && (lower.startsWith("you are already in a party")
+                partySent = false;
+            } else if (partyInvite != null && partySent && (lower.startsWith("you are already in a party")
                 || lower.startsWith("you must leave your current party"))) {
-                partyStage = -1;
+                partyInvite = null;
+                mod.chat("Auto Party kept your current party");
             }
         }
         if (on(Module.AUTO_MATH) && (type == 1 || line.regionMatches(true, 0, "QUICK MATHS", 0, 11))) {
@@ -566,6 +583,24 @@ public final class PitGameplay {
                 }
             }
         }
+    }
+
+    static String partyInviter(String line) {
+        for (String row : line.split("\\R")) {
+            Matcher invite = INVITE.matcher(row.trim());
+            if (invite.find()) return invite.group(1) == null ? invite.group(2) : invite.group(1);
+        }
+        return "";
+    }
+
+    static String partyAccept(String player, IChatComponent message) {
+        for (IChatComponent part : message) {
+            ClickEvent click = part.getChatStyle().getChatClickEvent();
+            if (click == null || click.getAction() != ClickEvent.Action.RUN_COMMAND) continue;
+            Matcher command = PARTY_ACCEPT.matcher(click.getValue());
+            if (command.matches() && player.equalsIgnoreCase(command.group(1))) return click.getValue();
+        }
+        return "/p accept " + player;
     }
 
     private void syncDisplay(long tick) {
@@ -979,14 +1014,15 @@ public final class PitGameplay {
         if (args.length == 0) {
             return false;
         }
-        String key = args[0].toLowerCase(Locale.ROOT);
+        String subcommand = args[0].toLowerCase(Locale.ROOT);
+        String key = canonicalSetting(subcommand);
         String value = String.join(" ", Arrays.copyOfRange(args, 1, args.length)).trim();
         if (value.length() > 100 || value.contains("\n") || value.contains("\r") || value.indexOf('§') >= 0) {
             return false;
         }
         switch (key) {
             case "clear":
-                return clearPreference(value.toLowerCase(Locale.ROOT));
+                return clearPreference(canonicalSetting(value.toLowerCase(Locale.ROOT)));
             case "confirm":
             case "cancel":
                 return answerClear(value, key.equals("confirm"));
@@ -1006,6 +1042,7 @@ public final class PitGameplay {
                 for (String record : streakHistory) {
                     String[] fields = record.split("\\|", -1);
                     mod.chat(fields[2] + "  |  Streak " + fields[0]
+                        + (fields[1].equals("-") ? "" : "  |  " + fields[1] + "g")
                         + ("-".equals(fields[1]) ? "" : "  |  " + fields[1] + " gold")
                         + (fields[3].isEmpty() ? "" : "  |  " + fields[3]));
                 }
@@ -1020,14 +1057,12 @@ public final class PitGameplay {
                 break;
             case "party":
             case "scammers":
-                if (!value.isEmpty() && !value.matches("[\\w, ]{1,100}")) {
-                    return false;
-                }
-                value = value.toLowerCase(Locale.ROOT).replaceAll("[ ,]+", ",");
-                break;
-            case "modchat-command":
-                if (!value.isEmpty() && !value.matches("/[A-Za-z][\\w-]*(?: [\\w-]+){0,4}")) {
-                    return false;
+                if (!value.isEmpty()) {
+                    value = playerList(value);
+                    if (value.isEmpty()) {
+                        mod.chat("Enter Minecraft usernames separated by commas or spaces");
+                        return true;
+                    }
                 }
                 break;
             case "follow":
@@ -1036,35 +1071,33 @@ public final class PitGameplay {
                 }
                 break;
             case "lobby":
-                if (!value.isEmpty() && !value.matches("/(?:play|server|lobby|hub)(?: [\\w-]+){0,5}")) {
-                    return false;
+            case "modchat-command":
+                if (!value.isEmpty()) {
+                    value = value.replaceAll(" +", " ");
+                    if (!validServerCommand(value)) {
+                        mod.chat("Enter a slash command handled by your Pit server");
+                        return true;
+                    }
                 }
                 break;
             case "modchat":
-                String command = pref("modchat-command");
-                if (value.isEmpty() || command.isEmpty() || !on(Module.MOD_CHAT)
-                    || command.length() + value.length() + 1 > 100) {
-                    return false;
-                }
-                if (!send(command + " " + value)) {
-                    mod.notice("Wait to send again");
-                }
-                return true;
+                return sendModChat(value);
             case "alias":
+                if (!subcommand.equals("alias") && value.equalsIgnoreCase("hide")) value = "Player";
                 if (!value.isEmpty() && !PLAYER.matcher(value).matches()) {
-                    return false;
+                    mod.chat("Enter a display name of up to 16 letters, numbers, or underscores, or use /pittools nick hide");
+                    return true;
                 }
                 break;
             case "rank":
             case "level":
             case "prestige":
                 if (!value.isEmpty()) {
-                    String[] parts = value.split("\\s*->\\s*", -1);
-                    if (parts.length != 2 || parts[0].isEmpty() || parts[1].isEmpty()
-                        || parts[0].length() > 32 || parts[1].length() > 32) {
-                        return false;
+                    value = PitIdentity.setting(key, value);
+                    if (value.isEmpty()) {
+                        mod.chat("Enter /pittools " + key + " DISPLAY or /pittools " + key + " CURRENT -> DISPLAY");
+                        return true;
                     }
-                    value = parts[0] + " -> " + parts[1];
                 }
                 break;
             case "name":
@@ -1078,7 +1111,46 @@ public final class PitGameplay {
             default: return false;
         }
         if (value.isEmpty()) requestClear(key, null, key);
-        else savePreference(key, value, key);
+        else {
+            if (Arrays.asList(IDENTITY_FIELDS).contains(key) && !on(Module.NAME_CHANGER)) {
+                if (controls.toggle(Module.NAME_CHANGER)) mod.chat("Name Changer enabled");
+                else mod.chat("Unlock and enable Name Changer in Player to see your display changes");
+            }
+            savePreference(key, value, key + " " + value);
+        }
+        return true;
+    }
+
+    static String canonicalSetting(String name) {
+        switch (name) {
+            case "nick": case "nickname": return "alias";
+            case "pres": return "prestige";
+            default: return name;
+        }
+    }
+
+    static String playerList(String text) {
+        Set<String> names = new LinkedHashSet<>();
+        for (String name : text.split("[ ,]+")) {
+            if (name.isEmpty()) continue;
+            if (!PLAYER.matcher(name).matches()) return "";
+            names.add(name.toLowerCase(Locale.ROOT));
+        }
+        return String.join(",", names);
+    }
+
+    static boolean validServerCommand(String command) {
+        return SERVER_COMMAND.matcher(command).matches()
+            && !command.matches("(?i)/(?:pittools|autostreak)(?: .*)?");
+    }
+
+    private boolean sendModChat(String message) {
+        String command = pref("modchat-command");
+        if (message.isEmpty()) mod.chat("Use /pittools modchat MESSAGE");
+        else if (!validServerCommand(command)) mod.chat("Set the server command with /pittools modchat-command /COMMAND");
+        else if (!on(Module.MOD_CHAT)) mod.chat("Enable Mod Chat in Player before sending");
+        else if (command.length() + message.length() + 1 > 100) mod.chat("The message and server command must fit in 100 characters");
+        else if (!send(command + " " + message)) mod.chat("Wait a moment and try again");
         return true;
     }
 
@@ -1146,7 +1218,9 @@ public final class PitGameplay {
 
     private void savePreference(String key, String value, String label) {
         if (pendingClear != null && pendingClear.key.equals(key)) pendingClear = null;
+        identity = null;
         controls.pitPreferences.setProperty(key, value);
+        if (key.equals("follow") || key.equals("lobby")) hops = 0;
         mod.save();
         mod.chat("Saved " + label);
     }
@@ -1189,6 +1263,7 @@ public final class PitGameplay {
         } else if (!request.apply(controls.pitPreferences, mc.theWorld, mc.thePlayer, System.nanoTime())) {
             mod.chat("This clear request expired or the setting changed. Request it again.");
         } else {
+            identity = null;
             mod.save();
             mod.chat("Cleared " + request.label);
         }
@@ -1232,7 +1307,7 @@ public final class PitGameplay {
 
     @SubscribeEvent
     public void addChatSearch(GuiScreenEvent.InitGuiEvent.Post event) {
-        if (mod.engine.inPitWorld() && event.gui.getClass() == GuiChat.class) {
+        if (mod.engine.inPitWorld() && event.gui instanceof GuiChat) {
             searchButton = new GuiButton(-1423, event.gui.width - 47, event.gui.height - 25, 45, 13, "Search");
             event.buttonList.add(searchButton);
         }
@@ -1258,58 +1333,23 @@ public final class PitGameplay {
         return false;
     }
 
-    private static Pattern identityToken(String token) {
-        return Pattern.compile("(?i)(?:(?<![a-z0-9_])|(?<=§[0-9a-fk-or]))" + Pattern.quote(token) + "(?![a-z0-9_])");
+    private PitIdentity identity() {
+        if (identity == null) {
+            NetworkPlayerInfo own = mc.getNetHandler() == null ? null : mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID());
+            IChatComponent tab = own == null ? null : own.getDisplayName();
+            String name = tab != null ? tab.getFormattedText()
+                : own == null ? "" : ScorePlayerTeam.formatPlayerName(own.getPlayerTeam(), mc.thePlayer.getName());
+            identity = new PitIdentity(controls.pitPreferences, mc.thePlayer.getName(), name, display.nick);
+        }
+        return identity;
     }
 
-    private boolean ownNameIn(String text) {
-        return identityToken(mc.thePlayer.getName()).matcher(StringUtils.stripControlCodes(text)).find();
-    }
-
-    String maskText(String text, boolean ownContext) {
-        if (!ownContext || !identityActive()) {
-            return text;
-        }
-        String alias = pref("alias");
-        if (!alias.isEmpty()) {
-            text = identityToken(mc.thePlayer.getName()).matcher(text).replaceAll(Matcher.quoteReplacement(alias));
-        }
-        for (int i = 1; i < IDENTITY_FIELDS.length; i++) {
-            String[] replacement = pref(IDENTITY_FIELDS[i]).split(" -> ", 2);
-            if (replacement.length == 2) {
-                text = identityToken(replacement[0]).matcher(text).replaceAll(Matcher.quoteReplacement(replacement[1]));
-            }
-        }
-        return text;
+    String maskOwnName(String text) {
+        return identityActive() ? identity().ownRow(text) : text;
     }
 
     IChatComponent maskChat(IChatComponent source) {
-        return identityActive() && ownNameIn(source.getUnformattedText()) ? maskComponent(source) : source;
-    }
-
-    private IChatComponent maskComponent(IChatComponent source) {
-        IChatComponent copy;
-        if (source instanceof ChatComponentText) {
-            copy = new ChatComponentText(maskText(((ChatComponentText) source).getChatComponentText_TextValue(), true));
-        } else if (source instanceof ChatComponentTranslation) {
-            ChatComponentTranslation translation = (ChatComponentTranslation) source;
-            Object[] args = translation.getFormatArgs().clone();
-            for (int i = 0; i < args.length; i++) {
-                if (args[i] instanceof IChatComponent) {
-                    args[i] = maskComponent((IChatComponent) args[i]);
-                } else if (args[i] instanceof String) {
-                    args[i] = maskText((String) args[i], true);
-                }
-            }
-            copy = new ChatComponentTranslation(translation.getKey(), args);
-        } else {
-            return source.createCopy();
-        }
-        copy.setChatStyle(source.getChatStyle().createShallowCopy());
-        for (IChatComponent sibling : source.getSiblings()) {
-            copy.appendSibling(maskComponent(sibling));
-        }
-        return copy;
+        return identityActive() ? identity().chatComponent(source) : source;
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -1320,7 +1360,8 @@ public final class PitGameplay {
         }
         if (event.type == RenderGameOverlayEvent.ElementType.PLAYER_LIST) {
             maskTabRows();
-        } else if (GuiIngameForge.renderObjective && identityActive()) {
+        } else if (GuiIngameForge.renderObjective && !mc.gameSettings.hideGUI && identityActive()
+            && PitDisplay.sidebarObjective(mc.theWorld.getScoreboard(), mc.thePlayer) != null) {
             GuiIngameForge.renderObjective = false;
             maskedScoreboard = true;
         }
@@ -1330,6 +1371,7 @@ public final class PitGameplay {
         if (mc.getNetHandler() == null) return;
         restoreTabRows();
         boolean disguise = identityActive();
+        PitIdentity activeIdentity = disguise ? identity() : null;
         UUID ownId = mc.thePlayer.getUniqueID();
         for (NetworkPlayerInfo info : mc.getNetHandler().getPlayerInfoMap()) {
             boolean maskOwn = disguise && ownId.equals(info.getGameProfile().getId());
@@ -1339,9 +1381,9 @@ public final class PitGameplay {
                 ScorePlayerTeam team = info.getPlayerTeam();
                 if (!maskOwn && (team == null || !hasTabStar(team.getColorPrefix()) && !hasTabStar(team.getColorSuffix()))) continue;
                 String name = ScorePlayerTeam.formatPlayerName(team, info.getGameProfile().getName());
-                replacement = new ChatComponentText(withoutTabStars(maskText(name, maskOwn)));
+                replacement = new ChatComponentText(withoutTabStars(maskOwn ? activeIdentity.ownRow(name) : name));
             } else if (maskOwn) {
-                replacement = cleanTabName(maskComponent(original));
+                replacement = new ChatComponentText(withoutTabStars(activeIdentity.ownRow(original.getFormattedText())));
             } else {
                 replacement = cleanTabNames.computeIfAbsent(original, PitGameplay::cleanTabName);
             }
@@ -1387,40 +1429,52 @@ public final class PitGameplay {
     }
 
     private void drawScoreboard(int width, int height) {
+        if (mc.thePlayer == null || mc.theWorld == null) return;
         Scoreboard board = mc.theWorld.getScoreboard();
-        ScorePlayerTeam team = board.getPlayersTeam(mc.thePlayer.getName());
-        int color = team == null ? -1 : team.getChatFormat().getColorIndex();
-        ScoreObjective objective = color < 0 ? null : board.getObjectiveInDisplaySlot(3 + color);
-        if (objective == null) {
-            objective = board.getObjectiveInDisplaySlot(1);
-        }
+        ScoreObjective objective = PitDisplay.sidebarObjective(board, mc.thePlayer);
         if (objective == null) {
             return;
         }
         List<Score> rows = new ArrayList<>(board.getSortedScores(objective));
         rows.removeIf(row -> row.getPlayerName() == null || row.getPlayerName().startsWith("#"));
         rows = rows.subList(Math.max(0, rows.size() - 15), rows.size());
-        String title = maskText(objective.getDisplayName(), true);
+        PitIdentity mask = identity();
+        String title = mask.sidebarRow(objective.getDisplayName());
         List<String> names = new ArrayList<>();
+        List<String> points = new ArrayList<>();
+        int levelRow = -1;
+        boolean hasPrestige = false;
         int longest = mc.fontRendererObj.getStringWidth(title);
-        for (Score row : rows) {
-            String name = maskText(ScorePlayerTeam.formatPlayerName(board.getPlayersTeam(row.getPlayerName()), row.getPlayerName()), true);
-            names.add(name);
-            longest = Math.max(longest, mc.fontRendererObj.getStringWidth(name + ": " + row.getScorePoints()));
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            Score row = rows.get(i);
+            String label = ScorePlayerTeam.formatPlayerName(board.getPlayersTeam(row.getPlayerName()), row.getPlayerName());
+            String plain = StringUtils.stripControlCodes(label).trim().toLowerCase(Locale.ROOT);
+            if (plain.startsWith("level:")) levelRow = names.size();
+            if (plain.startsWith("prestige:")) hasPrestige = true;
+            names.add(mask.sidebarRow(label));
+            points.add(Integer.toString(row.getScorePoints()));
+        }
+        if (!hasPrestige && levelRow >= 0 && !mask.insertedPrestige().isEmpty()) {
+            names.add(levelRow, "§fPrestige: §e" + mask.insertedPrestige());
+            points.add(levelRow, "");
+        }
+        int size = Math.min(names.size(), 15);
+        for (int i = 0; i < size; i++) {
+            longest = Math.max(longest, mc.fontRendererObj.getStringWidth(names.get(i) + "  " + points.get(i)));
         }
         int rowHeight = mc.fontRendererObj.FONT_HEIGHT;
         int right = width - 2;
         int left = right - longest - 2;
-        int top = height / 2 - rows.size() * rowHeight * 2 / 3;
+        int top = height / 2 - size * rowHeight * 2 / 3;
         Gui.drawRect(left, top - rowHeight, right, top, 0x60000000);
         mc.fontRendererObj.drawString(title, left + (right - left - mc.fontRendererObj.getStringWidth(title)) / 2,
             top - rowHeight, 0xffffffff);
-        for (int i = 0; i < rows.size(); i++) {
+        for (int i = 0; i < size; i++) {
             int y = top + i * rowHeight;
             Gui.drawRect(left, y, right, y + rowHeight, 0x50000000);
-            mc.fontRendererObj.drawString(names.get(rows.size() - 1 - i), left + 1, y, 0xffffffff);
-            String points = Integer.toString(rows.get(rows.size() - 1 - i).getScorePoints());
-            mc.fontRendererObj.drawString(points, right - mc.fontRendererObj.getStringWidth(points), y, 0xffff5555);
+            mc.fontRendererObj.drawString(names.get(i), left + 1, y, 0xffffffff);
+            String score = points.get(i);
+            mc.fontRendererObj.drawString(score, right - mc.fontRendererObj.getStringWidth(score), y, 0xffff5555);
         }
     }
 
@@ -1429,15 +1483,16 @@ public final class PitGameplay {
         List<String> matches = new ArrayList<>();
         for (Iterator<String> it = chat.descendingIterator(); it.hasNext() && matches.size() < 8;) {
             String line = it.next();
-            if (line.toLowerCase(Locale.ROOT).contains(needle)) {
-                matches.add(0, line);
+            String visible = identityActive() ? identity().chatText(line) : line;
+            if (line.toLowerCase(Locale.ROOT).contains(needle) || visible.toLowerCase(Locale.ROOT).contains(needle)) {
+                matches.add(0, visible);
             }
         }
         if (matches.isEmpty()) {
             mod.chat("No matching Pit chat");
         } else {
             for (String line : matches) {
-                mod.chat(maskText(line, ownNameIn(line)));
+                mod.chat(line);
             }
         }
     }

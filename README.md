@@ -24,9 +24,9 @@ Foxtrot and OpenVape Linux run as separate mods. Use `/fx hud` for Foxtrot and *
 ### Pit setup
 
 - Stand at the center and run `/pittools spawn` or `/pittools ring` to mark the area. Set the radius in the corresponding module.
-- Set `/pittools lobby /play pit` using your server's lobby command. Use `/pittools follow PLAYER` for Lobby Follow or `/pittools party PLAYER1,PLAYER2` for Auto Party.
+- Set `/pittools lobby /play pit` or your server's lobby command, then use `/pittools follow PLAYER` with Lobby Follow. Use `/pittools party PLAYER1,PLAYER2` with Auto Party to accept invites from those players whenever you are free to join.
 - Mod Chat forwards `/pittools modchat MESSAGE` through the server command set with `/pittools modchat-command /COMMAND`.
-- Name Changer uses `/pittools alias NAME` and `/pittools rank`, `/pittools level`, or `/pittools prestige` with `CURRENT -> DISPLAY`.
+- Use `/pittools nick NAME` to show a different name locally or `/pittools nick hide` to show **Player**. Set a local rank, level, or prestige with `/pittools rank MVP++`, `/pittools level 120`, or `/pittools pres 30`. Prestige accepts Roman numerals and shows them in Pit displays. To change a value only when it matches the server display, use `CURRENT -> DISPLAY`. These commands enable **Name Changer** in Player, where you can switch the display changes off together.
 - With **Custom Item Names** enabled, hold an item and run `/pittools name --color aqua Moon Blade`. Run `/pittools name --color` to pick a color in chat, or use an `&` color code in the name. Omit the name after `--color aqua` to recolor your current alias. Aliases show in the inventory tooltip and above the hotbar. Items use their server UUID when available, and otherwise match by item type, original name, and recognized enchants.
 - To clear a setting, use `/pittools clear SETTING`, then click **Confirm** or run `/pittools confirm` within 20 seconds. Hold the item when requesting `/pittools clear name` or `/pittools clear protect`.
 - Scammer Alerts uses `/pittools scammers PLAYER1,PLAYER2`. Item tooltips and timers use data exposed by the server. Middle-click an item to see owner history when its lore includes it.

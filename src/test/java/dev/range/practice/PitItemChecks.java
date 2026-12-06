@@ -6,6 +6,7 @@ import dev.range.practice.Controls.TargetPart;
 import dev.range.practice.PracticeHud.Widget;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
+import net.minecraft.event.ClickEvent;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.launchwrapper.Launch;
@@ -52,6 +53,8 @@ public final class PitItemChecks {
         gearIdentity();
         itemAliases();
         confirmedClears();
+        pitCommands();
+        pitIdentity();
         defensiveRecovery();
         swapTiming();
         statusNotices();
@@ -173,6 +176,65 @@ public final class PitItemChecks {
             "Legacy alias", "an item alias", null, null, 0);
         require(item.apply(prefs, null, null, 1) && prefs.getProperty("item_name.first").isEmpty()
             && prefs.getProperty("name.mystic pants").equals("Legacy alias"), "clearing one item suppresses only its inherited name");
+    }
+
+    private static void pitCommands() {
+        require(PitGameplay.canonicalSetting("pres").equals("prestige")
+            && PitGameplay.canonicalSetting("nick").equals("alias"), "identity command aliases resolve to the same settings");
+        require(PitGameplay.playerList(" , Alex,, BOB alex ").equals("alex,bob"), "lists trim, normalize, and deduplicate usernames");
+        require(PitGameplay.playerList("name_that_is_too_long").isEmpty(), "lists reject invalid Minecraft usernames");
+        require(PitGameplay.validServerCommand("/server pit-1") && PitGameplay.validServerCommand("/chat party")
+            && !PitGameplay.validServerCommand("/pittools confirm")
+            && !PitGameplay.validServerCommand("/server pit\n/test"), "valid server command syntax and no local recursion");
+        require(PitGameplay.partyInviter("--------\n[MVP++] [120] Alex has invited you to join their party! [ACCEPT]").equals("Alex"),
+            "invites recognize several badges and a separate message line");
+        require(PitGameplay.partyInviter("Party invitation from [VIP] Alex").equals("Alex"), "alternate invite wording");
+        ChatComponentText accept = new ChatComponentText("[ACCEPT]");
+        accept.getChatStyle().setChatClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/party accept Alex"));
+        require(PitGameplay.partyAccept("Alex", accept).equals("/party accept Alex")
+            && PitGameplay.partyAccept("Bob", accept).equals("/p accept Bob"), "clickable invite must match its inviter");
+    }
+
+    private static void pitIdentity() {
+        Properties preferences = new Properties();
+        preferences.setProperty("alias", "HiddenName");
+        preferences.setProperty("rank", "VIP+");
+        preferences.setProperty("level", "120");
+        preferences.setProperty("prestige", "XL");
+        PitIdentity identity = new PitIdentity(preferences, "RealName", "§b[V-83] [MVP++] PublicNick ✪", "ListedNick");
+        require(plain(identity.ownRow("§b[§eV§b-83] [MVP++] §aPublicNick §6[750g]")).equals("[XL-120] [VIP+] HiddenName [750g]"),
+            "tab rank, prestige, level, and nickname change while the bounty stays visible");
+        require(plain(identity.ownRow("RealName")).equals("[XL-120] [VIP+] HiddenName"), "direct values add missing own tab badges");
+        require(plain(identity.sidebarRow("§fPrestige: §eV")).equals("Prestige: XL")
+            && plain(identity.sidebarRow("Level: [§b83§r]")).equals("Level: [120]")
+            && identity.insertedPrestige().equals("XL"), "sidebar values and absent prestige rows");
+        require(plain(identity.sidebarRow("Nickname: ListedNick")).equals("Nickname: HiddenName")
+            && identity.sidebarRow("Gold: 83g").equals("Gold: 83g"), "only identity labels change on the sidebar");
+        require(identity.chatText("[V-83] [MVP++] Other: RealName took 83 damage").equals("[V-83] [MVP++] Other: HiddenName took 83 damage"),
+            "other players' metadata and numbers stay intact in chat");
+        require(identity.chatText("Guild > [MVP++] PublicNick: hello").equals("Guild > [VIP+] HiddenName: hello"),
+            "network chat uses the alias without a Pit badge");
+        ChatComponentText message = new ChatComponentText("[V-");
+        message.appendSibling(new ChatComponentText("83] [MVP++] Pub"));
+        ChatComponentText remainingName = new ChatComponentText("licNick: hello");
+        ClickEvent click = new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/msg PublicNick ");
+        remainingName.getChatStyle().setChatClickEvent(click);
+        message.appendSibling(remainingName);
+        IChatComponent masked = identity.chatComponent(message);
+        require(plain(masked.getUnformattedText()).equals("[XL-120] [VIP+] HiddenName: hello"),
+            "chat masks a badge and username split across components");
+        require(masked.getSiblings().stream().anyMatch(part -> click.equals(part.getChatStyle().getChatClickEvent())),
+            "chat click targets remain usable");
+        preferences.setProperty("level", "83 -> 115");
+        preferences.setProperty("prestige", "5 -> 30");
+        PitIdentity legacy = new PitIdentity(preferences, "RealName", "", "");
+        require(plain(legacy.ownRow("[V-83] RealName")).equals("[XXX-115] [VIP+] HiddenName"), "legacy decimal conditions match a Roman badge");
+        require(PitIdentity.setting("prestige", "30").equals("XXX") && PitIdentity.setting("prestige", "V -> xl").equals("V -> XL")
+            && PitIdentity.setting("prestige", "VV").isEmpty(), "prestige accepts decimal and valid Roman numerals");
+    }
+
+    private static String plain(String text) {
+        return StringUtils.stripControlCodes(text);
     }
 
     private static void defensiveRecovery() {
