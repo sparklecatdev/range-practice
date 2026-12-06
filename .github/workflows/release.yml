@@ -30,4 +30,4 @@ jobs:
         run: |
           jar="build/libs/range-practice-${GITHUB_REF_NAME#v}.jar"
           test -s "$jar"
-          gh release create "$GITHUB_REF_NAME" "$jar" --verify-tag --generate-notes
+          gh release create "$GITHUB_REF_NAME" "$jar" --verify-tag --title "Range Practice $GITHUB_REF_NAME" --notes-from-tag

@@ -1,15 +1,18 @@
 package dev.range.practice;
 
 import java.awt.Point;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 
 final class Controls {
     enum Page {
         COMBAT("Combat"), MOVEMENT("Movement"), PLAYER("Player"), WORLD("World"),
-        RENDER("Render"), CLIENT("Client"), ACTIVE("Active"), SCRIPTS("Scripts"), PROFILES("Profiles");
+        RENDER("Render"), CLIENT("Settings"), ACTIVE("Enabled"), SCRIPTS("Scripts"), PROFILES("Profiles"),
+        ALL("All modules"), FAVORITES("Favorites");
 
         final String label;
 
@@ -18,23 +21,49 @@ final class Controls {
         }
     }
 
+    enum MenuSize {
+        COMPACT("Compact", .66f), STANDARD("Standard", .78f), LARGE("Large", .93f);
+
+        final String label;
+        final float fraction;
+
+        MenuSize(String label, float fraction) {
+            this.label = label;
+            this.fraction = fraction;
+        }
+    }
+
+    enum MenuAccent {
+        BLUE("Blue", 0xff98b4ff), MINT("Mint", 0xff8bdfbf), LILAC("Lilac", 0xffd6b4ff);
+
+        final String label;
+        final int color;
+
+        MenuAccent(String label, int color) {
+            this.label = label;
+            this.color = color;
+        }
+    }
+
     enum Module {
-        AUTO_USE(Page.COMBAT, "Auto Use", "AutoAura, AutoEgg and AutoSoup. Toggle each part in the settings."),
+        AUTO_USE(Page.COMBAT, "Auto Use", "AutoAura, AutoEgg and other Pit consumables. Toggle each part in the settings."),
         AUTO_AURA_ITEM(Page.COMBAT, "AutoAura", "Use Aura of Protection at low health.", AUTO_USE),
-        AUTO_HEAL_EGG(Page.COMBAT, "AutoEgg", "Use a ready First-Aid Egg at low health.", AUTO_USE),
+        AUTO_HEAL_EGG(Page.COMBAT, "AutoEgg", "Select a ready First-Aid Egg at low health for manual use.", AUTO_USE),
         AUTO_SOUP(Page.PLAYER, "AutoSoup", "Use Pit soup or practice stew at low health.", AUTO_USE),
-        REFILLER(Page.COMBAT, "Refiller", "Pot Refiller and AutoObi. Toggle each part in the settings."),
+        REFILLER(Page.COMBAT, "Refiller", "Restock obsidian from your inventory."),
         POT_REFILLER(Page.PLAYER, "Pot Refiller", "Restock a jump potion in Pit or a splash potion in practice.", REFILLER),
         AUTO_OBI(Page.PLAYER, "AutoObi", "Restock obsidian when your hotbar supply runs low.", REFILLER),
         AUTO_STREAK(Page.COMBAT, "AutoStreak", "Track mob kills or Pit kill notices. Open settings with /autostreak."),
-        SWAPS(Page.COMBAT, "Swaps", "Inventory Swap, AutoPod, AutoMisery, VenomSwap and Scripts. Toggle each part in the settings."),
-        INVENTORY_SWAP(Page.COMBAT, "Inventory Swap", "Toggle between your selected slot and a configured slot.", SWAPS),
-        AUTO_POD(Page.COMBAT, "AutoPod", "Choose a defensive slot for low health or further damage below the threshold.", SWAPS),
-        AUTO_MISERY(Page.COMBAT, "AutoMisery", "Choose an opening slot when aiming at or attacking a target.", SWAPS),
-        VENOM_SWAP(Page.COMBAT, "VenomSwap", "Equip diamond armor and a weapon during Venom. Use the finishing slot on weakened targets.", SWAPS),
+        SWAPS(Page.COMBAT, "Swaps", "Inventory Swap, AutoMisery and Scripts. Toggle each part in the settings."),
+        INVENTORY_SWAP(Page.COMBAT, "Inventory Swap", "Swap items between the same column in your hotbar and inventory.", SWAPS),
+        AUTO_POD(Page.COMBAT, "AutoPod", "Equip Escape Pod pants at low health in Pit. Choose a defensive slot in practice.", SWAPS),
+        AUTO_MISERY(Page.COMBAT, "AutoMisery", "Equip Misery pants against leather leggings in Pit. Choose an opening slot in practice.", SWAPS),
+        VENOM_SWAP(Page.COMBAT, "VenomSwap", "Equip diamond gear when you are venomed in Pit. Use the finisher slot in practice.", SWAPS),
         SCRIPTS(Page.SCRIPTS, "Scripts", "Run saved rules when a target, kill, or low health triggers them.", SWAPS),
-        KEEP_SPRINT(Page.MOVEMENT, "Keepsprint", "Guard against automated hits during sprint jumps and resume sprinting on landing."),
-        AUTO_CLICKER(Page.PLAYER, "Auto Clicker", "Repeat melee strikes against the aimed target while you hold Attack."),
+        KEEP_SPRINT(Page.MOVEMENT, "Keepsprint", "Retain horizontal movement after a sprint hit."),
+        AUTO_CLICKER(Page.PLAYER, "Auto Clicker", "Repeat Attack input."),
+        RIGHT_CLICKER(Page.PLAYER, "Right Clicker", "Repeat Use Item input."),
+        INVENTORY_FILL(Page.PLAYER, "Inventory Fill", "Move stacks by holding Shift and left-click."),
         NO_HIT_DELAY(Page.PLAYER, "No Hit Delay", "Clear the missed-swing delay while aiming at an eligible target."),
         ANTI_BOT(Page.WORLD, "Anti Bot", "Require PvP targets to appear in tab. Filter practice mobs by ground contact and name."),
         HUD_STATS(Page.RENDER, "Practice Stats", "Display FPS, health, your streak, and recent Pit announcements."),
@@ -42,8 +71,8 @@ final class Controls {
         HUD_PLAYERS(Page.RENDER, "Player List", "Display players from the current world's tab list."),
         HUD_PICKED(Page.RENDER, "Picked Players", "Display players marked with the Pick Player key."),
         HUD_TARGET(Page.RENDER, "Target HUD", "Show health, distance, and equipped mystic enchants."),
-        AIM_ASSIST(Page.COMBAT, "Aim Assist", "Ease your aim toward a nearby visible player."),
-        KILLAURA(Page.COMBAT, "Killaura", "Face and attack eligible players in melee range."),
+        AIM_ASSIST(Page.COMBAT, "Aim Assist", "Ease your aim toward a nearby visible target."),
+        KILLAURA(Page.COMBAT, "Killaura", "Rank eligible targets and swing or attack within the configured range."),
         AUTO_BOW(Page.COMBAT, "Auto Bow Streak", "Draw, aim, and release your selected bow at visible targets."),
         ARMA_SWAP(Page.COMBAT, "Arma Swap", "Toggle Armageddon and diamond boots. Bind a key or mouse button."),
         PANT_SWAP(Page.COMBAT, "Pant Swap", "Toggle the equipped pants and configured inventory slot."),
@@ -53,7 +82,7 @@ final class Controls {
         AUTO_PHOENIX(Page.COMBAT, "Auto Phoenix", "Equip Phoenix pants at low health and restore your pants on proc."),
         BULLET_TIME(Page.COMBAT, "Auto Bullet Time", "Select your Bullet Time sword while Use is held."),
         GAMBLE_CHECK(Page.COMBAT, "Gamble Check", "Block Gamble swings against Mirror pants."),
-        W_TAP(Page.MOVEMENT, "W-Tap", "Briefly release forward after a nearby hit when grounded."),
+        W_TAP(Page.MOVEMENT, "W-Tap", "Release and re-press forward after an eligible hit."),
         AUTO_SPRINT(Page.MOVEMENT, "Sprint", "Sprint automatically when moving forward."),
         NO_JUMP_DELAY(Page.MOVEMENT, "No Jump Delay", "Remove the client delay between held jumps."),
         FREE_CAM(Page.MOVEMENT, "Free Cam", "Move the local camera with movement, jump, and sneak controls."),
@@ -61,10 +90,10 @@ final class Controls {
         TELEBOW_ROTATION(Page.MOVEMENT, "Telebow No Rotate", "Restore facing on a recent Telebow landing."),
         FAST_PLACE(Page.WORLD, "Fast Place", "Shorten the use delay while placing blocks."),
         CAKE_CLICKER(Page.WORLD, "Cake Clicker", "Use a cake under the crosshair every tick while Use is held."),
-        AUTO_FISH(Page.WORLD, "Auto Fish", "Reel on the bite splash and recast."),
+        AUTO_FISH(Page.WORLD, "Auto Fish", "Detect bites from the bobber's movement and recast."),
         RING_HELPER(Page.WORLD, "Ring Helper", "Outline a configured ring and optionally guard placements."),
-        CARE_PACKAGE(Page.WORLD, "Care Package Stealer", "Quick-move prioritized loot from named Care Package chests."),
-        SPAWN_GUARD(Page.WORLD, "Anti Spawn Killaura", "Pause combat automation inside the radius set with /pittools spawn."),
+        CARE_PACKAGE(Page.WORLD, "Chest Stealer", "Quick-move loot from chests and Care Packages."),
+        SPAWN_GUARD(Page.WORLD, "Spawn Guard", "Pause Range Practice combat automation inside the radius set with /pittools spawn."),
         PARTY_WARPER(Page.WORLD, "Party Warper", "Send /p warp periodically while the configured lobby has room."),
         AUTO_PARTY(Page.WORLD, "Auto Party", "Accept recognized invites from names added with /pittools party."),
         LOBBY_FOLLOW(Page.WORLD, "Lobby Follow", "Use a configured lobby command until a chosen player is in tab."),
@@ -88,9 +117,9 @@ final class Controls {
         LOW_LIFE(Page.PLAYER, "Low-life Highlight", "Highlight mystics with two or fewer lives in inventory."),
         NAME_CHANGER(Page.PLAYER, "Name Changer", "Mask your name, rank, level and prestige in chat, tab and scoreboard."),
         AUTO_GHEAD(Page.PLAYER, "Auto Ghead", "Use Golden Heads at low health when you are not holding a bow.", AUTO_USE),
-        AUTO_STEAK(Page.PLAYER, "Auto Steak", "Use named feast steak at low health.", AUTO_USE),
+        AUTO_STEAK(Page.PLAYER, "Auto Steak", "Use AAA Steak or Tasty Steak at low health.", AUTO_USE),
         AUTO_POTATO(Page.PLAYER, "Auto Rage Potato", "Use a Rage Potato at low health.", AUTO_USE),
-        COOLDOWNS(Page.RENDER, "Consumable Cooldowns", "Show estimated cooldowns after using Pit consumables."),
+        COOLDOWNS(Page.RENDER, "Consumable Cooldowns", "Track First-Aid Egg and Marvelous Chicken cooldowns and Aura protection time."),
         PIN_TIMER(Page.RENDER, "Pin Timer", "Show time remaining from recognized Pin Down notices."),
         VENOM_TIMER(Page.RENDER, "Venom Timer", "Show time remaining from recognized venom notices."),
         PROXIMITY(Page.RENDER, "Proximity Alert", "Alert when visible enemies or venom users enter range."),
@@ -121,7 +150,90 @@ final class Controls {
         STREAK_HELPER(Page.RENDER, "Streak Helper", "Outline the lowest-health enemy in the marked ring."),
         STAT_TRACKER(Page.RENDER, "Stat Tracker", "Track kills, deaths, and kill rewards this session."),
         EVENT_LIST(Page.RENDER, "Event List", "Show announced events with estimated time until start."),
-        PAPARAZZI(Page.RENDER, "Paparazzi Helper", "Remind before an announced event ends and optionally equip Paparazzi pants.");
+        PAPARAZZI(Page.RENDER, "Paparazzi Helper", "Remind before an announced event ends and optionally equip Paparazzi pants."),
+        AUTO_ARMOR(Page.PLAYER, "Auto Armor", "Equip armor from your inventory."),
+        ARMOR_SWITCH(Page.PLAYER, "Armor Switch", "Swap armor using OpenVape's armor slots."),
+        AUTO_HOTBAR(Page.PLAYER, "Auto Hotbar", "Arrange items into assigned hotbar slots."),
+        AUTO_TOOL(Page.PLAYER, "Auto Tool", "Select a tool for the block you are mining."),
+        INVENTORY_MANAGER(Page.PLAYER, "Inventory Manager", "Manage equipment and inventory slots."),
+        INVENTORY_CLEANER(Page.PLAYER, "Inventory Cleaner", "Clear inventory items that match your rules."),
+        INVENTORY_WALK(Page.MOVEMENT, "Inventory Walk", "Move using the keyboard while a container is open."),
+        SAFE_WALK(Page.MOVEMENT, "Safe Walk", "Stop at block edges."),
+        PARKOUR(Page.MOVEMENT, "Parkour", "Jump at the edge of a block."),
+        JUMP_RESET(Page.MOVEMENT, "Jump Reset", "Time a jump after a hit."),
+        SCAFFOLD(Page.MOVEMENT, "Scaffold", "Assist with block placement while bridging."),
+        AUTO_LADDER(Page.MOVEMENT, "Auto Ladder", "Place a ladder while moving over an edge."),
+        CLUTCH(Page.MOVEMENT, "Clutch", "Try to place a block within reach during a fall."),
+        LANDING_ASSIST(Page.MOVEMENT, "Landing Assist", "Use an item to soften a fall."),
+        AUTO_PEARL(Page.PLAYER, "Auto Pearl", "Select and use an ender pearl."),
+        THROW_POTION(Page.PLAYER, "Throw Potions", "Use a selected splash potion."),
+        THROW_DEBUFF(Page.PLAYER, "Throw Debuff", "Use a selected debuff potion."),
+        BOW_AIM(Page.COMBAT, "Bow Aim", "Estimate an aim point for a bow shot."),
+        BLOCK_HIT(Page.COMBAT, "Block Hit", "Coordinate blocking and attack input."),
+        HIT_SELECT(Page.COMBAT, "Hit Select", "Time attacks using the target's recovery state."),
+        HIT_FLICK(Page.COMBAT, "Hit Flick", "Adjust view direction before a hit."),
+        TRACERS(Page.RENDER, "Tracers", "Draw lines to selected entities."),
+        STORAGE_ESP(Page.RENDER, "Storage ESP", "Highlight storage blocks."),
+        PROJECTILE_ESP(Page.RENDER, "Projectiles", "Visualize nearby projectiles."),
+        TRAJECTORIES(Page.RENDER, "Trajectories", "Display projected paths."),
+        ARROWS(Page.RENDER, "Arrows", "Indicate the direction of nearby targets."),
+        INDICATORS(Page.RENDER, "Indicators", "Show entity indicators."),
+        FULLBRIGHT(Page.RENDER, "Fullbright", "Make dark areas easier to see."),
+        SEARCH_BLOCKS(Page.RENDER, "Search Blocks", "Highlight matching blocks already loaded by the client."),
+        XRAY(Page.RENDER, "X-Ray", "Highlight selected blocks in the loaded world."),
+        SPAWNER_FINDER(Page.RENDER, "Spawner Finder", "Highlight detected spawner blocks."),
+        BED_PLATES(Page.RENDER, "Bed Plates", "Display information about beds."),
+        PROP_HUNT(Page.RENDER, "Prop Hunt", "Highlight candidate props."),
+        MURDER_FINDER(Page.RENDER, "Murderer Finder", "Display equipment-based guesses in Murder Mystery."),
+        HUD_KEYS(Page.RENDER, "Keystrokes", "Display keyboard and mouse input."),
+        HUD_CLOCK(Page.RENDER, "Clock", "Display the local time."),
+        HUD_COMPASS(Page.RENDER, "Compass", "Display heading."),
+        HUD_ARMOR(Page.RENDER, "Armor Status", "Display armor and durability."),
+        HUD_COORDS(Page.RENDER, "Coordinates", "Display position."),
+        HUD_FPS(Page.RENDER, "FPS", "Display the frame rate."),
+        HUD_REACH(Page.RENDER, "Reach Display", "Display observed hit distance."),
+        BLOCK_OVERLAY(Page.RENDER, "Block Overlay", "Style the selected block's outline."),
+        WEATHER_DISPLAY(Page.RENDER, "Weather", "Change the weather shown by your client."),
+        TIME_DISPLAY(Page.RENDER, "Time Changer", "Change the time shown by your client."),
+        CLEAR_WATER(Page.RENDER, "Clear Water", "Reduce underwater fog."),
+        NO_HURT_CAMERA(Page.RENDER, "No Hurt Camera", "Reduce screen motion when hit."),
+        BLOCK_HIT_ANIMATION(Page.RENDER, "Blockhit Animation", "Change the first-person blockhit animation."),
+        MOUSE_DELAY_FIX(Page.PLAYER, "Mouse Delay Fix", "Use OpenVape's 1.8.9 mouse handling."),
+        FREE_LOOK(Page.RENDER, "Free Look", "Look around without changing your movement direction.");
+
+        // Modules supplied by the companion mods. Keep their identifiers for older settings,
+        // but exclude them from the menu, hotkeys, and local gameplay.
+        private static final EnumSet<Module> COMPANION_MODULES = EnumSet.of(
+            AFK_SCRIPT, AIM_ASSIST, ANTI_BOT, ARMOR_SWITCH, ARROWS,
+            AUTO_ARMOR, AUTO_CLICKER, AUTO_DENICK, AUTO_FISH, AUTO_GHEAD,
+            AUTO_HOTBAR, AUTO_LADDER, AUTO_MATH, AUTO_PEARL, AUTO_POD,
+            AUTO_SOUP, AUTO_SPRINT, AUTO_TOOL, BAN_DETECTOR, BED_PLATES,
+            BLOCK_ESP, BLOCK_HIT, BLOCK_HIT_ANIMATION, BLOCK_OVERLAY, BOW_AIM,
+            BULLET_TIME, CARE_PACKAGE, CHAMS, CHAT_MACRO, CHAT_MACRO_THREE,
+            CHAT_MACRO_TWO, CLEAR_WATER, CLUTCH, DEAD_LOBBY, ENCHANT_NAMES,
+            EVENT_LIST, FAST_PLACE, FOCUS, FREE_CAM, FREE_LOOK, FULLBRIGHT,
+            HEALTH_COUNTER, HIT_FLICK, HIT_SELECT, HUD_ARMOR, HUD_CLOCK,
+            HUD_COMPASS, HUD_COORDS, HUD_FPS, HUD_KEYS, HUD_REACH,
+            INDICATORS, INVENTORY_CLEANER, INVENTORY_FILL, INVENTORY_MANAGER, INVENTORY_WALK,
+            ITEM_ESP, JUMP_RESET, KEEP_SPRINT, KILLAURA, LANDING_ASSIST,
+            LOBBY_COUNT, LOW_LIFE, MOUSE_DELAY_FIX, MURDER_FINDER, NAMETAGS,
+            NEAR_FOCUS, NO_HURT_CAMERA, NO_JUMP_DELAY, PARKOUR, PLAYER_ESP,
+            PLAYER_GROUPS, POTION_HUD, POT_REFILLER, PROJECTILE_ESP, PROP_HUNT,
+            RIGHT_CLICKER, RING_HELPER, SAFE_WALK, SCAFFOLD, SEARCH_BLOCKS,
+            SPAWNER_FINDER, STAT_TRACKER, STORAGE_ESP, TELEBOW_TIMER, THROW_DEBUFF,
+            THROW_POTION, TIME_DISPLAY, TRACERS, TRAJECTORIES, VENOM_SWAP,
+            VENOM_TIMER, WEATHER_DISPLAY, W_TAP, XRAY
+        );
+
+        static {
+            for (Module group : values()) {
+                group.parts.removeIf(part -> !part.included());
+            }
+        }
+
+        boolean included() {
+            return !COMPANION_MODULES.contains(this);
+        }
 
         final Page page;
         final String label;
@@ -153,35 +265,60 @@ final class Controls {
         STREAK_INTERVAL(Module.AUTO_STREAK, "Notice every (kills)", 1, 25, 1),
         STREAK_TIMEOUT(Module.AUTO_STREAK, "Timeout (s, 0 = off)", 0, 120, 0),
         STREAK_HUD(Module.AUTO_STREAK, "Show streak in HUD", 0, 1, 1, "Off", "On"),
-        INVENTORY_SLOT(Module.INVENTORY_SWAP, "Swap slot", 1, 9, 9),
-        POD_SLOT(Module.AUTO_POD, "Defensive slot", 1, 9, 8),
+        INVENTORY_SWAP_ROW(Module.INVENTORY_SWAP, "Inventory row", 0, 2, 2, "Top", "Middle", "Bottom"),
+        POD_SLOT(Module.AUTO_POD, "Practice defensive slot", 1, 9, 8),
         POD_HEALTH(Module.AUTO_POD, "Switch at (hearts)", 1, 9, 4),
         POD_TRIGGER(Module.AUTO_POD, "Trigger", 0, 1, 0, "Low health", "Damage"),
-        MISERY_SLOT(Module.AUTO_MISERY, "Opener slot", 1, 9, 2),
+        MISERY_SLOT(Module.AUTO_MISERY, "Practice opener slot", 1, 9, 2),
         MISERY_TRIGGER(Module.AUTO_MISERY, "Trigger", 0, 1, 0, "New target", "Attacking"),
-        VENOM_SLOT(Module.VENOM_SWAP, "Finisher slot", 1, 9, 3),
-        VENOM_HEALTH(Module.VENOM_SWAP, "Target hearts", 1, 10, 3),
-        VENOM_TRIGGER(Module.VENOM_SWAP, "Trigger", 0, 1, 0, "Low health", "Attacking"),
+        VENOM_SLOT(Module.VENOM_SWAP, "Weapon slot", 1, 9, 3),
+        VENOM_HEALTH(Module.VENOM_SWAP, "Practice target hearts", 1, 10, 3),
+        VENOM_TRIGGER(Module.VENOM_SWAP, "Practice trigger", 0, 1, 0, "Low health", "Attacking"),
         SCRIPT_MODE(Module.SCRIPTS, "Mode", 0, 1, 0, "Simple", "Advanced"),
         MIDDLE_SLOT(Module.SCRIPTS, "Middle Hotbar", 1, 9, 5),
         DEBUG_LOG(Module.SCRIPTS, "Debug Log", 0, 1, 0, "Off", "On"),
-        LANDING(Module.KEEP_SPRINT, "Resume after landing", 0, 1, 1, "Off", "On"),
-        SPRINT_JUMP_GUARD(Module.KEEP_SPRINT, "Block sprint-jump hits", 0, 1, 1, "Off", "On"),
-        CLICK_RATE(Module.AUTO_CLICKER, "Clicks per second", 1, 12, 6),
-        CLICK_MODE(Module.AUTO_CLICKER, "Cadence", 0, 1, 0, "Steady", "Jitter"),
+        SPRINT_RETAIN(Module.KEEP_SPRINT, "Retain movement (%)", 60, 100, 95),
+        SPRINT_RESET(Module.KEEP_SPRINT, "Reset sprint", 0, 1, 0, "Off", "On"),
+        SPRINT_JUMP_GUARD(Module.KEEP_SPRINT, "Block sprint-jump hits", 0, 1, 0, "Off", "On"),
+        SPRINT_CANCEL_INVIS(Module.AUTO_SPRINT, "Cancel while invisible", 0, 1, 0, "Off", "On"),
+        CLICK_MODE(Module.AUTO_CLICKER, "Cadence", 0, 4, 3, "Steady", "Jitter", "Normal", "Extra", "Extra+"),
+        CLICK_RATE(Module.AUTO_CLICKER, "Steady / Jitter CPS", 1, 12, 6),
+        CLICK_MIN_CPS(Module.AUTO_CLICKER, "Minimum CPS", 1, 20, 9, 3),
+        CLICK_MAX_CPS(Module.AUTO_CLICKER, "Maximum CPS", 1, 20, 13, 3),
+        CLICK_LEFT(Module.AUTO_CLICKER, "Left click", 0, 1, 1, "Off", "On"),
+        CLICK_HOLD(Module.AUTO_CLICKER, "Activation", 0, 1, 1, "Always", "Hold button"),
+        CLICK_BREAK_BLOCKS(Module.AUTO_CLICKER, "Allow sustained mining", 0, 1, 1, "Off", "On"),
+        CLICK_BREAK_DELAY(Module.AUTO_CLICKER, "Mining delay (ms)", 0, 2000, 0),
+        CLICK_TRIGGER(Module.AUTO_CLICKER, "Trigger mode", 0, 1, 0, "Off", "On"),
         CLICK_WEAPON(Module.AUTO_CLICKER, "Melee weapon only", 0, 1, 0, "Off", "On"),
+        CLICK_LIMIT_ITEMS(Module.AUTO_CLICKER, "Use item whitelist", 0, 1, 0, "Off", "On"),
+        RIGHT_MODE(Module.RIGHT_CLICKER, "Cadence", 0, 2, 2, "Normal", "Extra", "Extra+"),
+        RIGHT_MIN_CPS(Module.RIGHT_CLICKER, "Minimum CPS", 1, 20, 7, 3),
+        RIGHT_MAX_CPS(Module.RIGHT_CLICKER, "Maximum CPS", 1, 20, 13, 3),
+        RIGHT_HOLD(Module.RIGHT_CLICKER, "Activation", 0, 1, 1, "Always", "Hold button"),
+        RIGHT_BLOCKS(Module.RIGHT_CLICKER, "Blocks only", 0, 1, 1, "Off", "On"),
+        CLICK_INV_CPS(Module.INVENTORY_FILL, "Inventory fill CPS", 5, 20, 15, 3),
         TARGET_NAMES(Module.ANTI_BOT, "Target names", 0, 2, 0, "Any", "Unnamed", "Named"),
         TARGET_GROUNDED(Module.ANTI_BOT, "Grounded only", 0, 1, 1, "Off", "On"),
         ASSIST_FOV(Module.AIM_ASSIST, "Aim cone", 5, 75, 25),
         ASSIST_STEP(Module.AIM_ASSIST, "Max turn per tick", 1, 20, 5),
+        ASSIST_DISTANCE(Module.AIM_ASSIST, "Distance", 1, 8, 5),
+        ASSIST_PRIORITY(Module.AIM_ASSIST, "Target priority", 0, 4, 1, "Distance", "Yaw", "Threat", "Armor", "Health"),
+        ASSIST_AREA(Module.AIM_ASSIST, "Target area", 0, 1, 0, "Center", "Closest"),
+        ASSIST_STRAFE(Module.AIM_ASSIST, "Strafe increase", 0, 1, 0, "Off", "On"),
         ASSIST_INPUT(Module.AIM_ASSIST, "Activation", 0, 1, 0, "Hold attack", "Always"),
         ASSIST_VERTICAL(Module.AIM_ASSIST, "Vertical aim", 0, 1, 1, "Off", "On"),
         ASSIST_BLOCK(Module.AIM_ASSIST, "Pause over blocks", 0, 1, 1, "Off", "On"),
         ASSIST_WEAPON(Module.AIM_ASSIST, "Melee weapon only", 0, 1, 0, "Off", "On"),
         KILLAURA_RATE(Module.KILLAURA, "Strikes per second", 1, 12, 5),
         AIM_RANGE(Module.KILLAURA, "Melee range", 1, 3, 3),
-        SKIP_TEAMS(Module.KILLAURA, "Skip teammates (PvP)", 0, 1, 1, "Off", "On"),
-        SKIP_PICKED(Module.KILLAURA, "Skip picked players (PvP)", 0, 1, 1, "Off", "On"),
+        AURA_SWING(Module.KILLAURA, "Swing range", 1, 6, 4),
+        AURA_ANGLE(Module.KILLAURA, "Max angle", 1, 360, 90),
+        AURA_TARGETS(Module.KILLAURA, "Max targets", 1, 6, 1),
+        AURA_PRIORITY(Module.KILLAURA, "Target priority", 0, 4, 0, "Distance", "Yaw", "Threat", "Armor", "Health"),
+        AURA_HOLD(Module.KILLAURA, "Require mouse down", 0, 1, 0, "Off", "On"),
+        SKIP_TEAMS(Module.AUTO_BOW, "Skip teammates (PvP)", 0, 1, 1, "Off", "On"),
+        SKIP_PICKED(Module.AUTO_BOW, "Skip picked players (PvP)", 0, 1, 1, "Off", "On"),
         BOW_RANGE(Module.AUTO_BOW, "Range", 6, 48, 24),
         BOW_DRAW(Module.AUTO_BOW, "Draw ticks", 6, 20, 20),
         BOW_VARIATION(Module.AUTO_BOW, "Extra draw ticks", 0, 10, 2),
@@ -192,6 +329,17 @@ final class Controls {
         PHOENIX_HEALTH(Module.AUTO_PHOENIX, "Switch at (hearts)", 1, 9, 4),
         VENOM_RESTORE(Module.VENOM_SWAP, "Restore when clear", 0, 1, 1, "Off", "On"),
         WTAP_DISTANCE(Module.W_TAP, "Max hit distance", 1, 3, 2),
+        WTAP_CHANCE(Module.W_TAP, "Chance (%)", 0, 100, 90),
+        WTAP_RELEASE(Module.W_TAP, "Release delay (ms)", 0, 500, 0),
+        WTAP_REPRESS(Module.W_TAP, "Re-press delay (ms)", 0, 500, 50),
+        WTAP_SELECT(Module.W_TAP, "Select vulnerable hits", 0, 1, 1, "Off", "On"),
+        FAST_PLACE_DELAY(Module.FAST_PLACE, "Delay (ticks)", 0, 4, 1),
+        FAST_PLACE_ITEMS(Module.FAST_PLACE, "Held item", 0, 2, 1, "All", "Blocks", "Projectiles"),
+        FISH_RECAST_CAUGHT(Module.AUTO_FISH, "Recast caught entities", 0, 1, 0, "Off", "On"),
+        FISH_RECAST_GROUND(Module.AUTO_FISH, "Recast on ground", 0, 1, 0, "Off", "On"),
+        FISH_REFILL(Module.AUTO_FISH, "Refill rods", 0, 1, 1, "Off", "On"),
+        LOOT_DELAY(Module.CARE_PACKAGE, "Click delay (ms)", 50, 500, 125),
+        LOOT_KEEP_OPEN(Module.CARE_PACKAGE, "Keep chest open", 0, 1, 1, "Off", "On"),
         CAM_SPEED(Module.FREE_CAM, "Camera speed", 1, 15, 5),
         RING_RADIUS(Module.RING_HELPER, "Ring radius", 2, 28, 8),
         RING_GUARD(Module.RING_HELPER, "Guard placements", 0, 1, 0, "Off", "On"),
@@ -214,7 +362,7 @@ final class Controls {
         LOCK_SLOT_9(Module.SLOT_LOCK, "Lock slot 9", 0, 1, 0, "Off", "On"),
         CONSUMABLE_HEALTH(Module.AUTO_GHEAD, "Use at (hearts)", 1, 9, 5),
         STEAK_HEALTH(Module.AUTO_STEAK, "Use at (hearts)", 1, 9, 5),
-        HEAL_EGG_HEALTH(Module.AUTO_HEAL_EGG, "Use at (hearts)", 1, 9, 5),
+        HEAL_EGG_HEALTH(Module.AUTO_HEAL_EGG, "Select at (hearts)", 1, 9, 5),
         POTATO_HEALTH(Module.AUTO_POTATO, "Use at (hearts)", 1, 9, 5),
         PROXIMITY_RANGE(Module.PROXIMITY, "Alert range", 4, 40, 12),
         PROC_HITS(Module.PROC_TICKS, "Perun fallback hits", 2, 8, 4),
@@ -222,7 +370,7 @@ final class Controls {
         FOCUS_GROUP(Module.FOCUS, "Show", 0, 2, 0, "Enemies", "Friends", "Diamond"),
         FOCUS_DISTANCE(Module.NEAR_FOCUS, "Range", 8, 64, 32),
         TRACKER_SOUND(Module.SOUND_REMOVER, "Sound", 0, 2, 0, "Thunder", "Note", "Both"),
-        TELEBOW_SECONDS(Module.TELEBOW_TIMER, "Cooldown (s)", 1, 90, 20),
+        TELEBOW_SECONDS(Module.TELEBOW_TIMER, "Unknown tier cooldown (s)", 1, 90, 20),
         STREAK_GOAL(Module.STREAK_INFO, "Kill goal", 5, 200, 50),
         MEGASTREAK_GOAL(Module.STREAK_INFO, "Megastreak milestone (0 = off)", 0, 200, 50),
         STREAK_GOLD(Module.STREAK_INFO, "Gold target", 0, 100000, 10000),
@@ -232,15 +380,27 @@ final class Controls {
         final int min;
         final int max;
         final int initial;
+        final int decimals;
+        final int scale;
         final String[] choices;
 
         Option(Module module, String label, int min, int max, int initial, String... choices) {
+            this(module, label, min, max, initial, 0, choices);
+        }
+
+        Option(Module module, String label, int min, int max, int initial, int decimals, String... choices) {
             this.label = label;
-            this.min = min;
-            this.max = max;
-            this.initial = initial;
+            this.decimals = decimals;
+            this.scale = (int) Math.pow(10, decimals);
+            this.min = min * scale;
+            this.max = max * scale;
+            this.initial = initial * scale;
             this.choices = choices;
             module.options.add(this);
+        }
+
+        String displayValue(int value) {
+            return decimals == 0 ? Integer.toString(value) : BigDecimal.valueOf(value, decimals).stripTrailingZeros().toPlainString();
         }
     }
 
@@ -250,6 +410,10 @@ final class Controls {
     final EnumMap<Option, Integer> values = new EnumMap<>(Option.class);
     final EnumMap<PracticeHud.Widget, Point> hudPositions = new EnumMap<>(PracticeHud.Widget.class);
     final List<ScriptRule> scripts = new ArrayList<>();
+    final EnumSet<Module> favorites = EnumSet.noneOf(Module.class);
+    MenuSize menuSize = MenuSize.STANDARD;
+    MenuAccent menuAccent = MenuAccent.BLUE;
+    boolean menuDescriptions;
     boolean chat = true;
     String pitServer = "";
     final java.util.Properties pitPreferences = new java.util.Properties();
@@ -276,22 +440,20 @@ final class Controls {
         return values.get(option);
     }
 
-    boolean active(Module module) {
-        return enabled.get(module) && (module.parent == null || enabled.get(module.parent));
+    float decimalValue(Option option) {
+        return value(option) / (float) option.scale;
     }
 
-    int enabledParts(Module group) {
-        int enabledCount = 0;
-        for (Module part : group.parts) {
-            if (enabled.get(part)) {
-                enabledCount++;
-            }
-        }
-        return enabledCount;
+    boolean configuredOn(Module module) {
+        return module.included() && enabled.get(module) && (module.parent == null || enabled.get(module.parent));
+    }
+
+    boolean active(Module module) {
+        return configuredOn(module);
     }
 
     boolean toggle(Module module) {
-        if (locked.get(module)) {
+        if (!module.included() || locked.get(module)) {
             return false;
         }
         enabled.put(module, !enabled.get(module));

@@ -14,8 +14,6 @@ import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemPotion;
 import net.minecraft.item.ItemStack;
-import net.minecraft.potion.Potion;
-import net.minecraft.potion.PotionEffect;
 import net.minecraft.server.integrated.IntegratedServer;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
@@ -23,7 +21,6 @@ import net.minecraftforge.fml.relauncher.ReflectionHelper;
 
 import java.lang.reflect.Field;
 import java.util.Locale;
-import java.util.Random;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -33,22 +30,14 @@ final class PracticeEngine {
     private final Minecraft mc;
     private final RangePractice mod;
     private final Controls controls;
-    private final Random random = new Random();
     private EntityPlayerSP player;
     private World world;
     private boolean activeSession;
     private boolean pit;
     private UUID lastTarget, lockedTarget;
     private boolean openerUsed;
-    private boolean finisherUsed;
-    private boolean lowHealth;
     private float lastHealth;
-    private boolean wasSprinting;
-    private volatile UUID sprintJumpPlayer;
-    private int previousSlot = -1;
     private int tick;
-    private double nextAttack;
-    private double firstRepeatAt;
     private int nextEgg;
     private int nextSoup;
     private int nextRefill;
@@ -93,9 +82,6 @@ final class PracticeEngine {
         if (player != mc.thePlayer || world != mc.theWorld || activeSession != available || pit != pitWorld) {
             resetSession(available, pitWorld);
         }
-        if (player != null && (player.onGround || !player.isEntityAlive() || !guardsSprintJumps())) {
-            sprintJumpPlayer = null;
-        }
         if (lockedTarget != null) {
             lockedPlayer();
         }
@@ -104,8 +90,6 @@ final class PracticeEngine {
             mod.combat.updateDamage();
         }
         if (!ready()) {
-            wasSprinting = false;
-            firstRepeatAt = 0;
             return;
         }
         tick++;
@@ -114,74 +98,43 @@ final class PracticeEngine {
                 lastHealth = player.getHealth();
                 killsPending = 0;
                 lastTarget = null;
-                lowHealth = wasSprinting = false;
-                firstRepeatAt = 0;
                 return;
             }
-            mod.combat.aimAssist();
-        }
-        if (!controls.active(Module.AUTO_CLICKER) || !mc.gameSettings.keyBindAttack.isKeyDown()) {
-            firstRepeatAt = 0;
-        } else if (firstRepeatAt == 0) {
-            // Minecraft handles the initial press. Start repeating after one click interval.
-            firstRepeatAt = tick + clickInterval();
         }
         EntityLivingBase aimed = aimedTarget();
-        EntityLivingBase auraTarget = null;
-        if (pit && controls.active(Module.KILLAURA) && !mod.combat.holdingBow() && !mod.pit.inSpawn()) {
-            int auraReach = controls.value(Option.AIM_RANGE);
-            auraTarget = aimed != null && player.getDistanceSqToEntity(aimed) <= auraReach * auraReach
-                ? aimed : nearestTarget(auraReach);
-        }
-        EntityLivingBase target = aimed != null ? aimed : auraTarget;
-        UUID targetId = target == null ? null : target.getUniqueID();
+        UUID targetId = aimed == null ? null : aimed.getUniqueID();
         boolean newTarget = targetId != null && !targetId.equals(lastTarget);
         if (newTarget || targetId == null) {
-            openerUsed = finisherUsed = false;
+            openerUsed = false;
         }
         lastTarget = targetId;
         float health = player.getHealth();
         boolean damaged = health < lastHealth;
         lastHealth = health;
-        if (pit && mod.combat.tick(target, damaged)) {
+        if (pit && mod.combat.tick(aimed, damaged)) {
             return;
         }
         boolean wounded = health <= controls.value(Option.SOUP_HEALTH) * 2;
-        boolean defensive = controls.active(Module.AUTO_POD)
-            && health <= controls.value(Option.POD_HEALTH) * 2;
-        if (controls.active(Module.KEEP_SPRINT)) {
-            keepSprint();
-        } else {
-            wasSprinting = false;
-        }
         if (aimed != null && controls.active(Module.NO_HIT_DELAY)) {
             clearMissedSwing();
         }
-        boolean usingVenomGear = pit && mod.combat.venomActive();
-        boolean scriptActed = !usingVenomGear && runScripts(aimed, newTarget, wounded, killsPending > 0);
+        boolean scriptActed = runScripts(aimed, newTarget, wounded, killsPending > 0);
         killsPending = 0;
-        if (!scriptActed) {
-            boolean attacking = target != null && !player.isUsingItem() && sprintJumpPlayer == null
-                && (target == auraTarget || (target == aimed && mc.gameSettings.keyBindAttack.isKeyDown()));
-            if (!usingVenomGear) {
-                applySwaps(target, newTarget, defensive, damaged, attacking);
-            }
-            lowHealth = defensive;
-        }
-        if (!scriptActed && !pit && wounded && controls.active(Module.AUTO_SOUP) && healWithSoup()) {
+        if (scriptActed) {
             return;
         }
-        if (!scriptActed && tick >= nextRefill) {
-            nextRefill = tick + 12;
-            if (controls.active(Module.POT_REFILLER) && refillPotion()) {
-                return;
-            }
-            if (controls.active(Module.AUTO_OBI) && refillObsidian()) {
-                return;
+        if (!pit && aimed != null && controls.active(Module.AUTO_MISERY) && !openerUsed) {
+            boolean attacking = !player.isUsingItem() && mc.gameSettings.keyBindAttack.isKeyDown();
+            if (controls.value(Option.MISERY_TRIGGER) == 0 ? newTarget : attacking) {
+                openerUsed = true;
+                select(controls.value(Option.MISERY_SLOT) - 1);
             }
         }
-        if (!scriptActed) {
-            attack(aimed, auraTarget);
+        if (tick >= nextRefill) {
+            nextRefill = tick + 12;
+            if (controls.active(Module.AUTO_OBI)) {
+                refillObsidian();
+            }
         }
     }
 
@@ -238,37 +191,17 @@ final class PracticeEngine {
         }
     }
 
-    void recordJump() {
-        if (canPlay() && guardsSprintJumps() && mc.thePlayer.isSprinting()) {
-            sprintJumpPlayer = mc.thePlayer.getUniqueID();
-        }
-    }
-
-    boolean blocksSprintAttack(EntityPlayer attacker) {
-        UUID jumping = sprintJumpPlayer;
-        if (jumping == null || !jumping.equals(attacker.getUniqueID()) || !inPrivateWorld()) {
-            return false;
-        }
-        return attacker == mc.thePlayer
-            || (attacker instanceof EntityPlayerMP && ((EntityPlayerMP) attacker).mcServer == mc.getIntegratedServer());
-    }
-
-    private boolean guardsSprintJumps() {
-        return controls.active(Module.KEEP_SPRINT) && controls.value(Option.SPRINT_JUMP_GUARD) == 1;
-    }
-
     void inventorySwap() {
-        if (!ready() || !controls.active(Module.INVENTORY_SWAP) || controls.locked.get(Module.INVENTORY_SWAP)) {
+        if (!ready() || !inventorySwapEnabled()) {
             return;
         }
-        int slot = controls.value(Option.INVENTORY_SLOT) - 1;
-        if (player.inventory.currentItem == slot && previousSlot >= 0 && previousSlot != slot) {
-            select(previousSlot);
-            previousSlot = -1;
-        } else if (player.inventory.currentItem != slot) {
-            previousSlot = player.inventory.currentItem;
-            select(slot);
-        }
+        int hotbar = player.inventory.currentItem;
+        int source = 9 * (controls.value(Option.INVENTORY_SWAP_ROW) + 1) + hotbar;
+        mod.items.swapInventorySlotToHotbar(source, hotbar);
+    }
+
+    boolean inventorySwapEnabled() {
+        return controls.active(Module.INVENTORY_SWAP) && !controls.locked.get(Module.INVENTORY_SWAP);
     }
 
     private void resetSession(boolean available, boolean pitWorld) {
@@ -282,18 +215,16 @@ final class PracticeEngine {
         player = mc.thePlayer;
         world = mc.theWorld;
         tick = 0;
-        nextAttack = firstRepeatAt = 0;
         nextEgg = nextSoup = nextRefill = killsPending = streak = 0;
-        previousSlot = -1;
-        lastTarget = lockedTarget = sprintJumpPlayer = null;
+        lastTarget = lockedTarget = null;
         lastHealth = player == null ? 0 : player.getHealth();
-        lowHealth = wasSprinting = openerUsed = finisherUsed = false;
+        openerUsed = false;
         for (ScriptRule rule : controls.scripts) {
             rule.nextTick = 0;
         }
     }
 
-    private boolean ready() {
+    boolean ready() {
         return activeSession && canPlay() && world == mc.theWorld && player == mc.thePlayer
             && player != null && !player.isDead && !player.isSpectator()
             && mc.currentScreen == null && mc.inGameHasFocus && !mod.overlay.cameraActive();
@@ -337,10 +268,6 @@ final class PracticeEngine {
         }
     }
 
-    private EntityLivingBase nearestTarget(double range) {
-        return nearestTarget(range, entity -> true);
-    }
-
     EntityLivingBase nearestTarget(double range, Predicate<EntityLivingBase> filter) {
         double closest = range * range;
         EntityLivingBase target = null;
@@ -364,33 +291,12 @@ final class PracticeEngine {
         if (pit) {
             EntityPlayer target = (EntityPlayer) entity;
             return !target.isSpectator()
+                && mc.getNetHandler() != null && mc.getNetHandler().getPlayerInfo(target.getUniqueID()) != null
                 && (lockedTarget == null || lockedTarget.equals(target.getUniqueID()))
                 && (controls.value(Option.SKIP_TEAMS) == 0 || !player.isOnSameTeam(target))
-                && (controls.value(Option.SKIP_PICKED) == 0 || !mod.hud.isPicked(target.getUniqueID()))
-                && (!controls.active(Module.ANTI_BOT) || (mc.getNetHandler() != null
-                    && mc.getNetHandler().getPlayerInfo(target.getUniqueID()) != null));
+                && (controls.value(Option.SKIP_PICKED) == 0 || !mod.hud.isPicked(target.getUniqueID()));
         }
-        if (!controls.active(Module.ANTI_BOT)) {
-            return true;
-        }
-        int names = controls.value(Option.TARGET_NAMES);
-        return (controls.value(Option.TARGET_GROUNDED) == 0 || entity.onGround)
-            && (names == 0 || entity.hasCustomName() == (names == 2));
-    }
-
-    private void keepSprint() {
-        if (player.isSprinting()) {
-            wasSprinting = true;
-        }
-        if (!mc.gameSettings.keyBindForward.isKeyDown() || player.isSneaking()
-            || player.isCollidedHorizontally || player.isUsingItem()
-            || (player.getFoodStats().getFoodLevel() <= 6 && !player.capabilities.allowFlying)) {
-            wasSprinting = false;
-            return;
-        }
-        if (wasSprinting && (player.onGround || controls.value(Option.LANDING) == 0)) {
-            player.setSprinting(true);
-        }
+        return true;
     }
 
     private void clearMissedSwing() {
@@ -405,33 +311,6 @@ final class PracticeEngine {
         } catch (IllegalAccessException | RuntimeException error) {
             swingFieldUnavailable = true;
             mod.warn("Missed-swing control is unavailable", error);
-        }
-    }
-
-    private void applySwaps(EntityLivingBase target, boolean newTarget, boolean defensive, boolean damaged,
-        boolean attacking) {
-        if (defensive && (!pit || !PitItems.wearing(player, "escape pod"))) {
-            boolean thresholdOnly = controls.value(Option.POD_TRIGGER) == 0;
-            boolean switchSlots = thresholdOnly ? !lowHealth : damaged;
-            if (switchSlots) {
-                select(controls.value(Option.POD_SLOT) - 1);
-            }
-            if (switchSlots || thresholdOnly) {
-                return;
-            }
-        }
-        if (target == null || finisherUsed) {
-            return;
-        }
-        if (controls.active(Module.VENOM_SWAP) && (!pit || mod.pit.venomUntil <= world.getTotalWorldTime())
-            && (controls.value(Option.VENOM_TRIGGER) == 0 || attacking)
-            && target.getHealth() <= controls.value(Option.VENOM_HEALTH) * 2) {
-            finisherUsed = true;
-            select(controls.value(Option.VENOM_SLOT) - 1);
-        } else if (controls.active(Module.AUTO_MISERY) && !openerUsed
-            && (controls.value(Option.MISERY_TRIGGER) == 0 ? newTarget : attacking)) {
-            openerUsed = true;
-            select(controls.value(Option.MISERY_SLOT) - 1);
         }
     }
 
@@ -468,38 +347,6 @@ final class PracticeEngine {
             case REFILL: return refillPotion();
             default: throw new IllegalArgumentException("Unsupported script action");
         }
-    }
-
-    private void attack(EntityLivingBase aimed, EntityLivingBase auraTarget) {
-        if (tick < nextAttack || player.isUsingItem() || sprintJumpPlayer != null) {
-            return;
-        }
-        boolean clicking = aimed != null && firstRepeatAt > 0 && tick >= firstRepeatAt
-            && (controls.value(Option.CLICK_WEAPON) == 0 || mod.combat.holdingMeleeWeapon());
-        if (pit && mod.combat.holdingBow()) {
-            return;
-        }
-        if (clicking) {
-            strike(aimed, clickInterval());
-        } else if (auraTarget != null) {
-            mod.combat.face(auraTarget, false, 180);
-            strike(auraTarget, (double) TICKS_PER_SECOND / controls.value(Option.KILLAURA_RATE));
-        }
-    }
-
-    private double clickInterval() {
-        double gap = (double) TICKS_PER_SECOND / controls.value(Option.CLICK_RATE);
-        return controls.value(Option.CLICK_MODE) == 1 ? gap * (0.85 + 0.30 * random.nextDouble()) : gap;
-    }
-
-    private void strike(EntityLivingBase target, double gap) {
-        double scheduled = nextAttack > tick - 1 ? nextAttack : tick;
-        nextAttack = scheduled + gap;
-        if (pit && mod.combat.blocks(target)) {
-            return;
-        }
-        player.swingItem();
-        mc.playerController.attackEntity(player, target);
     }
 
     private boolean select(int slot) {
@@ -561,17 +408,7 @@ final class PracticeEngine {
 
     private boolean refillPotion() {
         if (pit) {
-            Predicate<ItemStack> jump = stack -> {
-                if (PitItems.has(stack, "jump potion") || PitItems.has(stack, "jump boost")) {
-                    return true;
-                }
-                if (stack.getItem() != Items.potionitem) {
-                    return false;
-                }
-                java.util.List<PotionEffect> effects = Items.potionitem.getEffects(stack);
-                return effects != null && effects.stream().anyMatch(effect -> effect.getPotionID() == Potion.jump.id);
-            };
-            return find(0, 9, jump) < 0 && refill(jump, -1);
+            return find(0, 9, PitItems::jumpPotion) < 0 && refill(PitItems::jumpPotion, -1);
         }
         return refill(stack -> stack.getItem() == Items.potionitem && ItemPotion.isSplash(stack.getItemDamage()), -1);
     }
@@ -585,7 +422,7 @@ final class PracticeEngine {
                 if (stack.stackSize >= controls.value(Option.OBSIDIAN_MIN)) {
                     return false;
                 }
-                low = slot;
+                if (!pit || !mod.items.locked(slot)) low = slot;
             }
         }
         int threshold = controls.value(Option.OBSIDIAN_MIN);

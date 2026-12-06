@@ -1,6 +1,8 @@
 package dev.range.practice;
 
 import dev.range.practice.Controls.Module;
+import dev.range.practice.Controls.MenuAccent;
+import dev.range.practice.Controls.MenuSize;
 import dev.range.practice.Controls.Option;
 import dev.range.practice.PracticeHud.Widget;
 
@@ -8,6 +10,8 @@ import java.awt.Point;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +21,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 final class SettingsStore {
@@ -30,6 +35,14 @@ final class SettingsStore {
     void load(Controls controls) throws IOException {
         Properties data = read(root.resolve("settings.properties"));
         controls.pitServer = data.getProperty(PIT_SERVER, "");
+        controls.menuSize = choice(MenuSize.class, data.getProperty("menu.size"), MenuSize.STANDARD);
+        controls.menuAccent = choice(MenuAccent.class, data.getProperty("menu.accent"), MenuAccent.BLUE);
+        controls.menuDescriptions = bool(data, "menu.descriptions", false);
+        controls.favorites.clear();
+        for (String name : data.getProperty("menu.favorites", "").split(",")) {
+            Module module = choice(Module.class, name, null);
+            if (module != null && module.included()) controls.favorites.add(module);
+        }
         apply(data, controls);
     }
 
@@ -99,6 +112,10 @@ final class SettingsStore {
 
     private void writeSettings(Properties data, Controls controls) throws IOException {
         data.setProperty(PIT_SERVER, controls.pitServer);
+        data.setProperty("menu.size", controls.menuSize.name());
+        data.setProperty("menu.accent", controls.menuAccent.name());
+        data.setProperty("menu.descriptions", Boolean.toString(controls.menuDescriptions));
+        data.setProperty("menu.favorites", controls.favorites.stream().map(Module::name).collect(Collectors.joining(",")));
         write(root.resolve("settings.properties"), data);
     }
 
@@ -120,7 +137,7 @@ final class SettingsStore {
             data.setProperty(name + ".key", controls.keys.get(module).toString());
         }
         for (Option option : Option.values()) {
-            data.setProperty(option.name().toLowerCase(Locale.ROOT), controls.values.get(option).toString());
+            data.setProperty(option.name().toLowerCase(Locale.ROOT), option.displayValue(controls.value(option)));
         }
         recordScripts(controls, data);
         return data;
@@ -146,8 +163,10 @@ final class SettingsStore {
             controls.keys.put(module, number(data, name + ".key", 0, -100, 255));
         }
         for (Option option : Option.values()) {
-            controls.values.put(option, number(data, option.name().toLowerCase(Locale.ROOT),
-                option.initial, option.min, option.max));
+            String key = option.name().toLowerCase(Locale.ROOT);
+            int value = option.decimals == 0 ? number(data, key, option.initial, option.min, option.max)
+                : decimal(data.getProperty(key), option);
+            controls.values.put(option, value);
         }
         applyScripts(data, controls);
     }
@@ -200,6 +219,19 @@ final class SettingsStore {
             return Math.max(min, Math.min(max, value));
         } catch (NumberFormatException ignored) {
             return fallback;
+        }
+    }
+
+    private static int decimal(String raw, Option option) {
+        if (raw == null) {
+            return option.initial;
+        }
+        try {
+            BigDecimal value = new BigDecimal(raw).movePointRight(option.decimals);
+            return value.max(BigDecimal.valueOf(option.min)).min(BigDecimal.valueOf(option.max))
+                .setScale(0, RoundingMode.HALF_UP).intValueExact();
+        } catch (NumberFormatException | ArithmeticException invalid) {
+            return option.initial;
         }
     }
 

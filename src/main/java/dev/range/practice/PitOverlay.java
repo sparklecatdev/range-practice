@@ -5,6 +5,7 @@ import dev.range.practice.Controls.Option;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
+import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.model.ModelPlayer;
 import net.minecraft.client.renderer.GlStateManager;
@@ -40,7 +41,7 @@ public final class PitOverlay {
     private World world;
     private long nextScan;
     private EntityOtherPlayerMP camera;
-    private EntityPlayer cameraOwner;
+    private EntityPlayerSP cameraOwner;
     private MovementInput savedInput, suspendedInput;
     private MouseHelper savedMouse, cameraMouse;
     private boolean savedSmoothCamera;
@@ -63,8 +64,8 @@ public final class PitOverlay {
             nextScan = 0;
         }
         graphics(available && on(Module.FPS_BOOSTER));
-        if (!available || !on(Module.FREE_CAM) || !mc.thePlayer.isEntityAlive()
-            || camera != null && cameraOwner != mc.thePlayer) {
+        if (!mod.engine.canPlay() || !on(Module.FREE_CAM) || !mc.thePlayer.isEntityAlive()
+            || camera != null && (cameraOwner != mc.thePlayer || camera.worldObj != world)) {
             releaseCamera();
         } else if (camera == null && mc.currentScreen == null) {
             takeCamera();
@@ -123,10 +124,10 @@ public final class PitOverlay {
         if (camera == null) {
             return;
         }
-        if (cameraOwner == mc.thePlayer && mc.thePlayer.movementInput == suspendedInput) {
-            mc.thePlayer.movementInput = savedInput;
+        if (cameraOwner.movementInput == suspendedInput) {
+            cameraOwner.movementInput = savedInput;
         }
-        if (mc.getRenderViewEntity() == camera && mc.thePlayer != null) {
+        if (mc.getRenderViewEntity() == camera) {
             mc.setRenderViewEntity(mc.thePlayer);
         }
         if (mc.mouseHelper == cameraMouse) {
@@ -146,6 +147,7 @@ public final class PitOverlay {
         int side = (keys.keyBindRight.isKeyDown() ? 1 : 0) - (keys.keyBindLeft.isKeyDown() ? 1 : 0);
         int height = (keys.keyBindJump.isKeyDown() ? 1 : 0) - (keys.keyBindSneak.isKeyDown() ? 1 : 0);
         double speed = controls.value(Option.CAM_SPEED) * .1;
+        double horizontalSpeed = speed / Math.max(1, Math.hypot(ahead, side));
         double yaw = Math.toRadians(camera.rotationYaw);
         double pitch = Math.toRadians(camera.rotationPitch);
         camera.prevPosX = camera.lastTickPosX = camera.posX;
@@ -153,9 +155,9 @@ public final class PitOverlay {
         camera.prevPosZ = camera.lastTickPosZ = camera.posZ;
         camera.prevRotationYaw = camera.rotationYaw;
         camera.prevRotationPitch = camera.rotationPitch;
-        camera.setPosition(camera.posX + speed * (-ahead * Math.sin(yaw) * Math.cos(pitch) - side * Math.cos(yaw)),
-            camera.posY + speed * (height - ahead * Math.sin(pitch)),
-            camera.posZ + speed * (ahead * Math.cos(yaw) * Math.cos(pitch) - side * Math.sin(yaw)));
+        camera.setPosition(camera.posX + horizontalSpeed * (-ahead * Math.sin(yaw) * Math.cos(pitch) - side * Math.cos(yaw)),
+            camera.posY + speed * height - horizontalSpeed * ahead * Math.sin(pitch),
+            camera.posZ + horizontalSpeed * (ahead * Math.cos(yaw) * Math.cos(pitch) - side * Math.sin(yaw)));
     }
 
     boolean cameraActive() {
@@ -245,10 +247,10 @@ public final class PitOverlay {
                 for (Entity entity : world.loadedEntityList) {
                     if (entity instanceof EntityItem && entity.getDistanceSq(x, y, z) <= 900) {
                         ItemStack stack = ((EntityItem) entity).getEntityItem();
-                        if (on(Module.CHERRY_ESP) && PitItems.has(stack, "cherry")) {
+                        if (on(Module.CHERRY_ESP) && PitItems.named(stack, "Cherry")) {
                             outline(position(entity, event.partialTicks, x, y, z), 0xff5577);
-                        } else if (on(Module.ITEM_ESP) && (PitItems.lives(stack) >= 0 || PitItems.has(stack, "mystic")
-                            || PitItems.has(stack, "raffle ticket") || stack.getItem() == Items.gold_ingot)) {
+                        } else if (on(Module.ITEM_ESP) && (PitItems.mystic(stack)
+                            || PitItems.named(stack, "Raffle Ticket") || stack.getItem() == Items.gold_ingot)) {
                             outline(position(entity, event.partialTicks, x, y, z), 0xffcf6e);
                         }
                     }
@@ -295,7 +297,7 @@ public final class PitOverlay {
             String masked = mod.pit.maskText(name, true);
             if (!name.equals(masked)) {
                 event.setCanceled(true);
-                label(event.x, event.y + player.height + .45, event.z, masked, 0xffffff);
+                label(event.x, event.y + player.height + .45, event.z, masked, RangeUi.TEXT);
             }
         } else if (player != mc.thePlayer && show(player) && mc.getRenderViewEntity() != null
             && mc.getRenderViewEntity().getDistanceSqToEntity(player) <= 4096) {
@@ -311,14 +313,15 @@ public final class PitOverlay {
                 color(player));
             String equipment = on(Module.NAMETAGS) ? PitItems.equipment(player) : "";
             if (!equipment.isEmpty()) {
-                label(event.x, event.y + player.height + .68, event.z, mc.fontRendererObj.trimStringToWidth(equipment, 200), 0xff9fc7);
+                label(event.x, event.y + player.height + .72, event.z,
+                    RangeUi.font(mc).trimStringToWidth(equipment, 200), RangeUi.MUTED);
             }
         }
     }
 
     private void label(double x, double y, double z, String text, int color) {
         RenderManager view = mc.getRenderManager();
-        FontRenderer font = mc.fontRendererObj;
+        FontRenderer font = RangeUi.font(mc);
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_COLOR_BUFFER_BIT);
         GL11.glPushMatrix();
         try {
@@ -328,7 +331,10 @@ public final class PitOverlay {
             GL11.glScalef(-.024f, -.024f, .024f);
             GL11.glDisable(GL11.GL_LIGHTING);
             GL11.glDepthMask(false);
-            font.drawStringWithShadow(text, -font.getStringWidth(text) / 2f, 0, color | 0xff000000);
+            int textWidth = font.getStringWidth(text);
+            RangeUi.rounded(-textWidth / 2f - 5, -2, textWidth + 10, 15, 6, RangeUi.alpha(RangeUi.LOW, 215));
+            RangeUi.outline(-textWidth / 2f - 5, -2, textWidth + 10, 15, 6, 1, RangeUi.alpha(RangeUi.OUTLINE_VARIANT, 160));
+            PracticeHud.text(font, text, -textWidth / 2, 0, color | 0xff000000);
         } finally {
             GL11.glPopMatrix();
             GL11.glPopAttrib();
@@ -401,18 +407,18 @@ public final class PitOverlay {
 
     private int color(EntityPlayer player) {
         if (!mod.pit.enemy(player)) {
-            return 0x72dfae;
+            return RangeUi.TERTIARY;
         }
-        if (PitItems.wearing(player, "venom")) {
-            return 0xc495fa;
+        if (PitItems.pantsEnchant(player, "Combo: Venom")) {
+            return RangeUi.ON_PRIMARY_CONTAINER;
         }
-        if (PitItems.wearing(player, "dark pants")) {
-            return 0x8887b6;
+        if (PitItems.darkPants(player.getCurrentArmor(1))) {
+            return RangeUi.OUTLINE;
         }
-        if (PitItems.has(player.getHeldItem(), "regularity")) {
-            return 0xffba77;
+        if (PitItems.pantsEnchant(player, "Regularity")) {
+            return RangeUi.ON_SECONDARY_CONTAINER;
         }
-        return 0xe96aa0;
+        return RangeUi.ERROR;
     }
 
     private AxisAlignedBB position(Entity entity, float partial, double x, double y, double z) {

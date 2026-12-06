@@ -1,9 +1,10 @@
 package dev.range.practice;
 
+import dev.range.practice.Controls.MenuAccent;
+import dev.range.practice.Controls.MenuSize;
 import dev.range.practice.Controls.Module;
 import dev.range.practice.Controls.Option;
 import dev.range.practice.Controls.Page;
-import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.renderer.GlStateManager;
@@ -14,56 +15,71 @@ import org.lwjgl.opengl.GL11;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 
 final class ConsoleScreen extends GuiScreen {
-    static final int PANEL = 0xF5151515;
-    static final int BORDER = 0xFF343434;
-    static final int TEXT = 0xFFF1F1F1;
-    static final int ACCENT = 0xFFE769A1;
-    private static final int MUTED = 0xFFB9B9B9;
-    private static final int FAINT = 0xFF9D9D9D;
-    private static final int AMBER = 0xFFF2BD70;
-    private static final int INK = 0xFF121212;
-    private static final int CARD = 0xED1A1A1A;
-    private static final int HOVER = 0xF0292929;
-    private static final int SELECTED = 0xF8252525;
-    private static final int W = 796;
-    private static final int H = 467;
-    private static final int MAIN_TOP = 47;
-    private static final int BODY = 84;
-    private static final int BOTTOM = 443;
-    private static final int LEFT = 0;
-    private static final int RIGHT = 477;
-    private static final int INSPECTOR = W - RIGHT;
-    private static final int CARD_WIDTH = 230;
-    private static final int CARD_STEP = 237;
-    private static final int ROW = 65;
-    private static final int CARD_ROWS = 3;
-    private static final int DETAILS_TOP = 155;
-    private static final int DETAILS_BOTTOM = BOTTOM - 6;
-    private static final int PART_STEP = 32;
-
-    private static FontRenderer menuFont;
+    private static final int BORDER = 0xff343843;
+    private static final int TEXT = 0xfff2f3f6;
+    private static final int MUTED = 0xffb8bdc9;
+    private static final int FAINT = 0xff9097a6;
+    private static final int AMBER = RangeUi.WARNING;
+    private static final int INK = 0xff1b1e25;
+    private static final int SIDEBAR = 0xff16181e;
+    private static final int CARD = 0xff22252e;
+    private static final int HOVER = 0xff2b2f3a;
+    private static final int PRESSED = 0xff393f4d;
+    private static final int W = 700;
+    private static final int H = 408;
+    private static final int SIDEBAR_WIDTH = 148;
+    private static final int LEFT = SIDEBAR_WIDTH + 15;
+    private static final int RIGHT = W - 16;
+    private static final int HEADER_BOTTOM = 46;
+    private static final int BODY = 96;
+    private static final int BOTTOM = H - 33;
+    private static final int SETTING_ROW = 55;
+    private static final int SEARCH_X = 171;
+    private static final int SEARCH_WIDTH = 232;
+    private static final int SEARCH_Y = 11;
+    private static final int POWER_COLUMN = RIGHT - 104;
+    private static final int BIND_X = (W - 324) / 2;
+    private static final int BIND_Y = (H - 132) / 2;
+    private static final Page[] NAVIGATION = {
+        Page.ACTIVE, Page.FAVORITES, Page.ALL, Page.COMBAT, Page.MOVEMENT, Page.PLAYER,
+        Page.WORLD, Page.RENDER, Page.SCRIPTS, Page.PROFILES, Page.CLIENT
+    };
 
     private final RangePractice mod;
     private final Controls controls;
     private final List<Hit> hits = new ArrayList<>();
+    private final UiMotion visibility = new UiMotion(0);
+    private final EnumMap<Module, UiMotion> switches = new EnumMap<>(Module.class);
+    private final EnumMap<Option, UiMotion> sliders = new EnumMap<>(Option.class);
     private Page page;
     private Module selected;
-    private Module expanded;
+    private Module selectedBeforeSearch;
+    private Module detail;
+    private Module detailGroup;
     private Module binding;
+    private String bindError;
     private GuiTextField search;
     private GuiTextField profileName;
     private List<String> profiles = Collections.emptyList();
     private String pendingDelete;
     private String pendingOverwrite;
-    private int cardScroll;
-    private int inspectorScroll;
-    private int inspectorMax;
+    private int listScroll;
+    private int scrollBeforeSearch;
+    private int auxiliaryScroll;
+    private int detailScroll;
+    private int scrollMax;
+    private int scrollStep;
+    private boolean draggingScroll;
+    private int scrollTop;
+    private int scrollTravel;
+    private int thumbOffset;
     private int mouseX;
     private int mouseY;
     private String hint;
@@ -75,37 +91,50 @@ final class ConsoleScreen extends GuiScreen {
     private float scale;
     private float originX;
     private float originY;
+    private float drawOriginY;
+    private long frameTime;
+    private float menuAmount;
+    private boolean entered;
+    private boolean closing;
 
     ConsoleScreen(RangePractice mod) {
-        this(mod, Module.SWAPS);
+        this(mod, null);
     }
 
-    ConsoleScreen(RangePractice mod, Module selected) {
+    ConsoleScreen(RangePractice mod, Module initialModule) {
         this.mod = mod;
-        this.controls = mod.controls;
-        this.selected = selected;
-        this.page = selected.page;
-        this.expanded = selected == Module.SWAPS ? Module.SCRIPTS : null;
+        controls = mod.controls;
+        selected = detail = initialModule;
+        page = initialModule == null ? Page.ACTIVE : initialModule.page;
     }
 
     @Override
     public void initGui() {
-        if (menuFont == null) {
-            menuFont = new MenuFont(mc);
+        fontRendererObj = RangeUi.menuFont(mc);
+        positionMenu();
+        drawOriginY = originY;
+        if (!entered) {
+            long now = System.nanoTime();
+            visibility.jump(0);
+            visibility.retarget(1, now, 175);
+            closing = false;
+            entered = true;
         }
-        fontRendererObj = menuFont;
-        float minimumWidth = Math.min(width - 12f, width * 620f / mc.displayWidth);
-        scale = Math.min(Math.max(width * 0.67f, minimumWidth) / W, height * 0.86f / H);
-        originX = (width - W * scale) / 2;
-        originY = (height - H * scale) * 0.48f;
         String query = search == null ? "" : search.getText();
         String name = profileName == null ? "" : profileName.getText();
-        search = field(0, 609, 13, 80, 12, query, 60);
-        profileName = field(1, LEFT + 9, BODY + 23, 232, 12, name, 24);
+        search = field(0, SEARCH_X + 28, SEARCH_Y + 5, SEARCH_WIDTH - 58, 17, query, 60);
+        profileName = field(1, LEFT + 10, BODY + 30, 251, 17, name, 24);
         Keyboard.enableRepeatEvents(true);
         if (page == Page.PROFILES) {
             refreshProfiles();
         }
+    }
+
+    private void positionMenu() {
+        float fraction = controls.menuSize.fraction;
+        scale = Math.min(width * fraction / W, height * (fraction + .03f) / H);
+        originX = (width - W * scale) / 2;
+        originY = (height - H * scale) / 2;
     }
 
     private GuiTextField field(int id, int x, int y, int w, int h, String value, int length) {
@@ -117,6 +146,14 @@ final class ConsoleScreen extends GuiScreen {
         return field;
     }
 
+    private int accent() {
+        return controls.menuAccent.color;
+    }
+
+    private int rowHeight() {
+        return controls.menuDescriptions ? 40 : 31;
+    }
+
     @Override
     public void updateScreen() {
         search.updateCursorCounter();
@@ -126,6 +163,8 @@ final class ConsoleScreen extends GuiScreen {
     @Override
     public void onGuiClosed() {
         Keyboard.enableRepeatEvents(false);
+        entered = false;
+        draggingScroll = false;
         if (dragging != null) {
             dragging = null;
             mod.save();
@@ -139,274 +178,350 @@ final class ConsoleScreen extends GuiScreen {
 
     @Override
     public void drawScreen(int x, int y, float partialTicks) {
+        frameTime = System.nanoTime();
+        menuAmount = visibility.value(frameTime);
+        if (closing && menuAmount <= 0) {
+            mc.displayGuiScreen(null);
+            return;
+        }
+        drawOriginY = originY + 8 * scale * (1 - menuAmount);
         mouseX = localX(x);
         mouseY = localY(y);
         hint = null;
+        scrollMax = 0;
         hits.clear();
-        drawRect(0, 0, width, height, 0xA4000000);
+        drawRect(0, 0, width, height, RangeUi.alpha(0x101116, Math.round(139 * menuAmount)));
+        float previousOpacity = RangeUi.opacity(menuAmount);
         GlStateManager.alphaFunc(GL11.GL_GREATER, 0.01f);
         GlStateManager.pushMatrix();
-        GlStateManager.translate(originX, originY, 0);
+        GlStateManager.translate(originX, drawOriginY, 0);
         GlStateManager.scale(scale, scale, 1);
-        header();
-        body();
-        footer();
-        if (binding != null) {
-            bindDialog();
+        try {
+            rounded(-2, 2, W + 4, H + 2, 11, 0x37000000);
+            rounded(0, 0, W, H, 10, INK);
+            rounded(1, 1, SIDEBAR_WIDTH + 8, H - 2, 9, SIDEBAR);
+            box(SIDEBAR_WIDTH, 1, 9, H - 2, INK);
+            box(SIDEBAR_WIDTH, 1, 1, H - 2, BORDER);
+            box(SIDEBAR_WIDTH, HEADER_BOTTOM, W - SIDEBAR_WIDTH - 1, 1, BORDER);
+            RangeUi.outline(0, 0, W, H, 10, 1, BORDER);
+            navigation();
+            header();
+            body();
+            footer();
+            if (binding != null) bindDialog();
+        } finally {
+            if (clipTop != Integer.MIN_VALUE) endClip();
+            GlStateManager.popMatrix();
+            GlStateManager.alphaFunc(GL11.GL_GREATER, .1f);
+            RangeUi.opacity(previousOpacity);
         }
-        GlStateManager.popMatrix();
-        GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1f);
+    }
+
+    private void navigation() {
+        text("§lRange Practice", 18, 16, TEXT);
+        int y = 54;
+        for (int i = 0; i < NAVIGATION.length; i++) {
+            if (i == 3 || i == 8) {
+                box(18, y + 3, SIDEBAR_WIDTH - 36, 1, BORDER);
+                y += 11;
+            }
+            Page item = NAVIGATION[i];
+            boolean current = item == page && !searching();
+            if (current || over(9, y, SIDEBAR_WIDTH - 18, 25)) {
+                rounded(9, y, SIDEBAR_WIDTH - 18, 25, 5,
+                    current ? RangeUi.mix(HOVER, accent(), .15f) : HOVER);
+            }
+            if (current) rounded(10, y + 6, 2, 13, 1, accent());
+            text(current ? "§l" + item.label : item.label, 19, y + 5, current ? TEXT : MUTED);
+            hit(9, y, SIDEBAR_WIDTH - 18, 25, () -> changePage(item));
+            y += 27;
+        }
     }
 
     private void header() {
-        rounded(0, 0, W, 37, 12, PANEL);
-        title("otuka", 16, 10, 1.35f, TEXT);
-        int x = 66;
-        for (Page item : Page.values()) {
-            boolean current = item == page && !searching();
-            String count = item == Page.ACTIVE ? Integer.toString(controls.activeModules().size()) : "";
-            int labelWidth = fontRendererObj.getStringWidth(item.label);
-            int tabWidth = labelWidth + 13 + (count.isEmpty() ? 0 : fontRendererObj.getStringWidth(count) + 4);
-            if (current || over(x, 7, tabWidth, 23)) {
-                rounded(x, 7, tabWidth, 23, 11, current ? BORDER : HOVER);
-            }
-            text(item.label, x + 6, 13, current ? TEXT : MUTED);
-            if (!count.isEmpty()) {
-                text(count, x + 10 + labelWidth, 13, ACCENT);
-            }
-            hit(x, 7, tabWidth, 23, () -> changePage(item));
-            x += tabWidth + 3;
-        }
-        rounded(592, 7, 105, 23, 11, search.isFocused() ? MUTED : BORDER);
-        rounded(593, 8, 103, 21, 10, INK);
-        rounded(599, 13, 8, 8, 4, FAINT);
-        rounded(600, 14, 6, 6, 3, INK);
-        box(605, 19, 3, 1, FAINT);
-        hit(592, 7, 105, 23, () -> search.setFocused(true));
+        rounded(SEARCH_X, SEARCH_Y, SEARCH_WIDTH, 25, 5, SIDEBAR);
+        RangeUi.outline(SEARCH_X, SEARCH_Y, SEARCH_WIDTH, 25, 5, 1, search.isFocused() ? accent() : BORDER);
+        RangeUi.icon('\uE8B6', SEARCH_X + 14, SEARCH_Y + 13, MUTED);
+        hit(SEARCH_X, SEARCH_Y, SEARCH_WIDTH, 25, this::focusSearch);
         textField(search);
-        if (!search.isFocused() && search.getText().isEmpty()) {
-            text("Search", 609, 13, FAINT);
+        if (search.getText().isEmpty()) {
+            if (!search.isFocused()) {
+                text("Search modules", SEARCH_X + 28, SEARCH_Y + 5, MUTED);
+                right("Ctrl+F", SEARCH_X + SEARCH_WIDTH - 8, SEARCH_Y + 5, FAINT);
+            }
+        } else {
+            closeControl(SEARCH_X + SEARCH_WIDTH - 25, SEARCH_Y + 1, this::clearSearch);
         }
-        button(703, 7, 57, 23, "Edit HUD", () -> mc.displayGuiScreen(new HudScreen(mod, this)));
-        if (over(765, 7, 22, 23)) {
-            rounded(765, 7, 22, 23, 11, HOVER);
-        }
-        center("×", 776, 13, MUTED);
-        hit(765, 7, 22, 23, () -> mc.displayGuiScreen(null));
+        button(RIGHT - 116, SEARCH_Y, 80, 25, "Edit HUD", () -> mc.displayGuiScreen(new HudScreen(mod, this)));
+        closeControl(RIGHT - 23, SEARCH_Y + 1, this::closeMenu);
+    }
+
+    private void closeControl(int x, int y, Runnable action) {
+        boolean hover = over(x, y, 24, 24);
+        if (hover) rounded(x, y, 24, 24, 5, HOVER);
+        center("×", x + 12, y + 5, hover ? TEXT : MUTED);
+        hit(x, y, 24, 24, action);
     }
 
     private void body() {
-        if (!searching() && page == Page.PROFILES) {
+        if (detail != null) {
+            moduleDetail(detail);
+        } else if (searching()) {
+            moduleList();
+        } else if (page == Page.PROFILES) {
             profilePage();
-            return;
-        }
-        if (!searching() && page == Page.CLIENT) {
+        } else if (page == Page.CLIENT) {
             clientPage();
-            return;
-        }
-        if (!searching() && page == Page.SCRIPTS) {
+        } else if (page == Page.SCRIPTS) {
             scriptsPage();
-            inspect(Module.SCRIPTS, page);
-            return;
+        } else {
+            moduleList();
         }
+    }
+
+    private void heading(String name, String subtitle) {
+        pageTitle(name, LEFT);
+        if (!subtitle.isEmpty()) text(fit(subtitle, RIGHT - LEFT), LEFT, 82, MUTED);
+    }
+
+    private void pageTitle(String name, int x) {
+        title(name, x, 51, .60f);
+    }
+
+    private void moduleList() {
         List<Module> modules = modules();
+        heading(searching() ? "Search results" : page.label, "");
         if (modules.isEmpty()) {
-            text(searching() ? "No modules match your search." : "No modules enabled.", LEFT + 12, MAIN_TOP + 12, MUTED);
+            String message = searching() ? "No matching modules."
+                : page == Page.FAVORITES ? "Add a favorite from any module's settings."
+                : page == Page.ACTIVE ? "No modules enabled." : "No modules available in this category.";
+            text(message, LEFT, BODY + 9, MUTED);
+            if (searching()) button(LEFT, BODY + 36, 103, 24, "Clear search", this::clearSearch);
+            else if (page != Page.ALL) button(LEFT, BODY + 36, 121, 24, "Browse all modules", () -> changePage(Page.ALL));
             return;
         }
-        if (!modules.contains(selected)) {
-            selected = modules.get(0);
-            expanded = null;
-            inspectorScroll = 0;
+        if (!modules.contains(selected)) selected = modules.get(0);
+        int rowHeight = rowHeight();
+        int content = modules.size() * rowHeight;
+        listScroll = MathHelper.clamp_int(listScroll, 0, Math.max(0, content - (BOTTOM - BODY)));
+        beginClip(BODY, BOTTOM);
+        for (int index = listScroll / rowHeight; index < modules.size(); index++) {
+            int y = BODY + index * rowHeight - listScroll;
+            if (y >= BOTTOM) break;
+            Module module = modules.get(index);
+            moduleRow(module, y, true, () -> openDetail(module, null));
         }
-        int max = Math.max(0, (modules.size() + 1) / 2 - CARD_ROWS);
-        cardScroll = MathHelper.clamp_int(cardScroll, 0, max);
-        for (int index = cardScroll * 2; index < Math.min(modules.size(), (cardScroll + CARD_ROWS) * 2); index++) {
-            int position = index - cardScroll * 2;
-            card(modules.get(index), LEFT + (position % 2) * CARD_STEP, MAIN_TOP + position / 2 * ROW);
-        }
-        if (max > 0) {
-            scrollIndicator(RIGHT - 5, MAIN_TOP, MAIN_TOP + CARD_ROWS * ROW - 7, cardScroll, max);
-        }
-        inspect(selected, page);
+        endClip();
+        scrollbar(BODY, BOTTOM, content, listScroll, rowHeight);
     }
 
     private List<Module> modules() {
         String query = search.getText().trim().toLowerCase(Locale.ROOT);
         List<Module> modules = new ArrayList<>();
-        if (query.isEmpty() && page == Page.COMBAT) {
-            Collections.addAll(modules, Module.AUTO_USE, Module.SWAPS, Module.REFILLER, Module.KEEP_SPRINT,
-                Module.AUTO_STREAK, Module.AIM_ASSIST);
+        Comparator<Module> byName = Comparator.comparing(module -> module.label, String.CASE_INSENSITIVE_ORDER);
+        if (!query.isEmpty()) {
+            String[] words = query.split("\\s+");
+            for (Module module : Module.values()) {
+                if (!module.included()) continue;
+                String group = module.parent == null ? "" : module.parent.label;
+                String haystack = (module.label + " " + group + " " + module.description + " " + module.page.label)
+                    .toLowerCase(Locale.ROOT);
+                boolean matches = true;
+                for (String word : words) matches &= haystack.contains(word);
+                if (matches) modules.add(module);
+            }
+            modules.sort(Comparator.<Module>comparingInt(module -> searchRank(module, query)).thenComparing(byName));
+            return modules;
         }
         for (Module module : Module.values()) {
-            if (!query.isEmpty()) {
-                String match = module.label + " " + module.description + " " + module.page.label;
-                if (match.toLowerCase(Locale.ROOT).contains(query)) {
-                    modules.add(module);
-                }
-            } else if (page == Page.ACTIVE ? controls.active(module)
-                : module.page == page && (module.parent == null || page == Page.PLAYER) && !modules.contains(module)) {
-                modules.add(module);
-            }
+            if (!module.included()) continue;
+            if (visibleOnPage(module)) modules.add(module);
         }
+        modules.sort(byName);
         return modules;
+    }
+
+    private boolean visibleOnPage(Module module) {
+        switch (page) {
+            case ACTIVE: return controls.active(module);
+            case FAVORITES: return controls.favorites.contains(module);
+            case ALL: return module.parent == null;
+            default: return module.page == page && (module.parent == null || page == Page.PLAYER);
+        }
+    }
+
+    private static int searchRank(Module module, String query) {
+        String label = module.label.toLowerCase(Locale.ROOT);
+        if (label.equals(query)) return 0;
+        if (label.startsWith(query)) return 1;
+        if (label.contains(query)) return 2;
+        return 3;
     }
 
     private boolean searching() {
         return !search.getText().trim().isEmpty();
     }
 
-    private void card(Module module, int x, int y) {
-        boolean hover = over(x, y, CARD_WIDTH, 58);
-        if (selected == module) {
-            rounded(x, y, CARD_WIDTH, 58, 10, 0xFF565656);
-            rounded(x + 1, y + 1, CARD_WIDTH - 2, 56, 9, SELECTED);
-        } else {
-            rounded(x, y, CARD_WIDTH, 58, 10, hover ? HOVER : CARD);
+    private void moduleRow(Module module, int y, boolean browsing, Runnable open) {
+        int height = rowHeight();
+        int width = RIGHT - LEFT - 11;
+        boolean focused = browsing && module == selected;
+        boolean hover = over(LEFT, y, width, height);
+        if (focused || hover) {
+            rounded(LEFT, y + 1, width, height - 2, 5, hover ? HOVER : CARD);
+            if (focused) rounded(LEFT, y + 7, 2, height - 14, 1, accent());
         }
-        int labelX = x + 13;
-        text("§l" + module.label, labelX, y + 10, TEXT);
-        if (!module.parts.isEmpty()) {
-            String count = controls.enabledParts(module) + "/" + module.parts.size();
-            int badgeX = labelX + fontRendererObj.getStringWidth("§l" + module.label) + 7;
-            int badgeWidth = fontRendererObj.getStringWidth(count) + 9;
-            rounded(badgeX, y + 8, badgeWidth, 15, 4, BORDER);
-            center(count, badgeX + badgeWidth / 2, y + 10, MUTED);
+        box(LEFT + 8, y + height - 1, width - 16, 1, BORDER);
+        int x = LEFT + 10;
+        int textWidth = POWER_COLUMN - x - 15;
+        int labelY = y + (controls.menuDescriptions ? 4 : (height - fontRendererObj.FONT_HEIGHT) / 2);
+        text(fit(module.label, textWidth), x, labelY, TEXT);
+        if (controls.menuDescriptions) {
+            String description = module.parent == null ? module.description : module.parent.label + "  ·  " + module.description;
+            text(fit(description, textWidth), x, y + 20, MUTED);
         }
-        List<String> lines = fontRendererObj.listFormattedStringToWidth(module.description, CARD_WIDTH - 26);
-        for (int line = 0; line < Math.min(lines.size(), 2); line++) {
-            String copy = lines.get(line);
-            if (line == 1 && lines.size() > 2) {
-                copy = fontRendererObj.trimStringToWidth(copy, CARD_WIDTH - 37) + "...";
-            }
-            text(copy, labelX, y + 29 + line * 11, MUTED);
-        }
-        hit(x, y, CARD_WIDTH, 58, () -> choose(module));
-        toggle(x + CARD_WIDTH - 37, y + 11, module);
+        hit(LEFT, y, width, height, open);
+        power(module, POWER_COLUMN, y + (height - 21) / 2, 72);
+        RangeUi.icon('\uE5CC', RIGHT - 24, y + height / 2, hover ? TEXT : FAINT);
     }
 
-    private void inspect(Module module, Page origin) {
-        int x = RIGHT + 16;
-        int right = W - 16;
-        rounded(RIGHT, MAIN_TOP, INSPECTOR, BOTTOM - MAIN_TOP, 12, PANEL);
-        title("§l" + module.label, x, 62, 1.5f, TEXT);
-        lock(right - 61, 60, module);
-        toggle(right - 34, 62, 34, 18, module);
-        paragraph(module.description, x, 86, right - x, MUTED);
-        if (module.parts.isEmpty()) {
-            button(x, 117, 85, 19, keyLabel(module), () -> beginBind(module));
-            if (module.parent != null && !controls.active(module.parent)) {
-                button(right - 90, 117, 90, 19, "Enable group", () -> mod.toggle(module.parent, false));
-            }
-        } else {
-            button(right - 111, 62, 48, 18, keyLabel(module), () -> beginBind(module));
-            text("Each part has a key and lock", x, 123, FAINT);
-            noticeChoice(right - 103, 117, 44, "Chat", controls.chat, () -> setChat(true));
-            noticeChoice(right - 54, 117, 54, "Hidden", !controls.chat, () -> setChat(false));
-        }
-        box(x, 145, right - x, 1, BORDER);
-        int top = DETAILS_TOP;
-        int bottom = DETAILS_BOTTOM;
-        int content = detailsHeight(module, origin);
-        inspectorMax = Math.max(0, content - (bottom - top));
-        inspectorScroll = MathHelper.clamp_int(inspectorScroll, 0, inspectorMax);
-        beginClip(top, bottom);
-        int y = top - inspectorScroll;
-        if (module.parts.isEmpty()) {
-            options(module, x, y, origin);
-        } else {
-            for (Module part : module.parts) {
-                child(part, RIGHT + 9, y, W - 9);
-                y += PART_STEP;
-                if (expanded == part) {
-                    int optionHeight = optionHeight(part, origin);
-                    if (optionHeight > 4) {
-                        box(x + 3, y, 1, optionHeight - 4, BORDER);
-                    }
-                    y = options(part, x + 11, y, origin);
-                }
-            }
-        }
-        endClip();
-        if (inspectorMax > 0) {
-            scrollIndicator(W - 5, top, bottom, inspectorScroll, inspectorMax);
-        }
+    private void openDetail(Module module, Module group) {
+        if (group == null && browsingModules()) selected = module;
+        detail = module;
+        detailGroup = group;
+        detailScroll = 0;
+        draggingScroll = false;
+        search.setFocused(false);
     }
 
-    private int detailsHeight(Module module, Page origin) {
-        if (module.parts.isEmpty()) {
-            return optionHeight(module, origin);
+    private void backFromDetail() {
+        detail = detailGroup;
+        detailGroup = null;
+        detailScroll = 0;
+        draggingScroll = false;
+    }
+
+    private void moduleDetail(Module module) {
+        int navY = 55;
+        boolean backHover = over(LEFT, navY, 25, 24);
+        if (backHover) rounded(LEFT, navY, 25, 24, 5, HOVER);
+        RangeUi.icon('\uE5C4', LEFT + 12, navY + 12, backHover ? TEXT : MUTED);
+        hit(LEFT, navY, 25, 24, this::backFromDetail);
+        pageTitle(module.label, LEFT + 33);
+        int descriptionY = 82;
+        for (String line : fontRendererObj.listFormattedStringToWidth(module.description, RIGHT - LEFT)) {
+            text(line, LEFT, descriptionY, MUTED);
+            descriptionY += fontRendererObj.FONT_HEIGHT;
         }
-        return module.parts.size() * PART_STEP + (expanded == null ? 0 : optionHeight(expanded, origin));
-    }
 
-    private int optionHeight(Module module, Page origin) {
-        return module.options.size() * 25 + (module == Module.SCRIPTS ? (origin == Page.SCRIPTS && !searching() ? 20 : 46) : 0);
-    }
-
-    private void child(Module part, int x, int y, int right) {
-        rounded(x, y, right - x, 27, 5, over(x, y, right - x, 27) ? HOVER : CARD);
-        chevron(x + 11, y + 13, expanded == part);
-        text(part.label, x + 21, y + 9, TEXT);
-        hit(x, y, right - x, 27, () -> {
-            expanded = expanded == part ? null : part;
-            if (expanded != null) {
-                inspectorScroll = Math.max(inspectorScroll, y + PART_STEP + optionHeight(part, page) - DETAILS_BOTTOM + inspectorScroll);
-            }
+        int y = descriptionY + 11;
+        boolean favorite = controls.favorites.contains(module);
+        button(LEFT, y, 126, 24, favorite ? "Remove favorite" : "Add to favorites", () -> {
+            if (favorite) controls.favorites.remove(module);
+            else controls.favorites.add(module);
+            mod.save();
         });
-        button(right - 108, y + 5, 41, 17, keyLabel(part), () -> beginBind(part));
-        lock(right - 66, y + 3, part);
-        toggle(right - 33, y + 7, part);
+
+        boolean locked = controls.locked.get(module);
+        button(LEFT + 134, y, 113, 24, "Key: " + keyLabel(module), locked ? null : () -> beginBind(module));
+        button(LEFT + 255, y, 112, 24, locked ? "Unlock settings" : "Lock settings", () -> {
+            controls.locked.put(module, !locked);
+            mod.notice(module.label + (locked ? " unlocked" : " locked"));
+            mod.save();
+        });
+        power(module, RIGHT - 79, y + 1, 79);
+
+        int top = y + 43;
+        if (!module.parts.isEmpty()) {
+            text("§lParts", LEFT, top, TEXT);
+            if (!controls.active(module)) right("Group is off", RIGHT - 10, top, AMBER);
+            top += 21;
+            int rowHeight = rowHeight();
+            int content = module.parts.size() * rowHeight;
+            detailScroll = MathHelper.clamp_int(detailScroll, 0, Math.max(0, content - (BOTTOM - top)));
+            beginClip(top, BOTTOM);
+            int rowY = top - detailScroll;
+            for (Module part : module.parts) {
+                if (rowY + rowHeight > top && rowY < BOTTOM) {
+                    moduleRow(part, rowY, false, () -> openDetail(part, module));
+                }
+                rowY += rowHeight;
+            }
+            endClip();
+            scrollbar(top, BOTTOM, content, detailScroll, rowHeight);
+            return;
+        }
+
+        if (module.parent != null && !controls.active(module.parent)) {
+            rounded(LEFT, top, RIGHT - LEFT, 32, 5, CARD);
+            text(module.parent.label + " is off.", LEFT + 10, top + 9, AMBER);
+            button(RIGHT - 112, top + 4, 104, 24, "Enable group", controls.locked.get(module.parent)
+                ? null : () -> mod.toggle(module.parent, false));
+            top += 42;
+        }
+        if (module.options.isEmpty()) {
+            box(LEFT, top - 5, RIGHT - LEFT, 1, BORDER);
+            text("No additional settings for this module.", LEFT, top + 6, MUTED);
+            return;
+        }
+        boolean scriptActions = module == Module.SCRIPTS;
+        boolean manageScripts = scriptActions && (page != Page.SCRIPTS || searching());
+        int content = module.options.size() * SETTING_ROW + (scriptActions ? (manageScripts ? 58 : 30) : 0);
+        detailScroll = MathHelper.clamp_int(detailScroll, 0, Math.max(0, content - (BOTTOM - top)));
+        beginClip(top, BOTTOM);
+        options(module, top - detailScroll);
+        endClip();
+        scrollbar(top, BOTTOM, content, detailScroll, SETTING_ROW);
     }
 
-    private int options(Module module, int x, int y, Page origin) {
-        int right = W - 16;
+    private void options(Module module, int y) {
+        int x = LEFT + 12;
+        int right = RIGHT - 12;
         boolean locked = controls.locked.get(module);
         for (Option option : module.options) {
-            if (option == Option.SCRIPT_MODE) {
-                rounded(x + 1, y + 8, 4, 4, 2, ACCENT);
-            }
-            text(option.label, x + 10, y + 6, locked ? FAINT : MUTED);
+            rounded(LEFT, y + 1, RIGHT - LEFT - 9, SETTING_ROW - 6, 5, CARD);
+            text(option.label, x, y + 7, locked ? FAINT : TEXT);
             if (option.choices.length == 0) {
-                slider(option, right - 149, y + 1, 98, locked);
-            } else if (option == Option.DEBUG_LOG) {
-                boolean enabled = controls.value(option) == 1;
-                switchTrack(right - 26, y + 4, 26, 14, enabled, locked, ACCENT);
-                hit(right - 28, y + 2, 30, 18, locked ? null : () -> changeOption(option, enabled ? 0 : 1));
+                slider(option, x + 3, y + 25, right - x - 95, locked);
             } else {
-                int lastX = right;
+                int nextX = x;
                 int value = controls.value(option);
-                for (int i = option.choices.length - 1; i >= 0; i--) {
+                for (int i = 0; i < option.choices.length; i++) {
                     int choice = i;
                     String caption = option.choices[i];
-                    int w = fontRendererObj.getStringWidth(caption) + 14;
-                    choice(lastX - w, y, w, caption, value == i,
+                    int w = fontRendererObj.getStringWidth(caption) + 22;
+                    choice(nextX, y + 25, w, caption, value == i,
                         locked ? null : () -> changeOption(option, choice));
-                    lastX -= w + 1;
+                    nextX += w + 5;
                 }
             }
-            y += 25;
+            y += SETTING_ROW;
         }
         if (module == Module.SCRIPTS) {
-            if (origin != Page.SCRIPTS || searching()) {
-                button(x, y, right - x, 21, "Manage Scripts", () -> changePage(Page.SCRIPTS));
-                y += 26;
+            if (page != Page.SCRIPTS || searching()) {
+                button(LEFT + 10, y + 4, 114, 23, "Manage scripts", () -> changePage(Page.SCRIPTS));
+                y += 28;
             }
-            button(x, y, right - x, 20, "Reload Scripts", this::reloadScripts);
-            y += 20;
+            button(LEFT + 10, y + 4, 114, 23, "Reload scripts", this::reloadScripts);
         }
-        return y;
     }
 
     private void slider(Option option, int x, int y, int w, boolean locked) {
         int value = controls.value(option);
-        int delta = Math.round(w * (value - option.min) / (float) (option.max - option.min));
-        rounded(x, y + 8, w, 3, 1, BORDER);
-        rounded(x, y + 8, delta, 3, 1, locked ? FAINT : ACCENT);
-        rounded(x + delta - 5, y + 5, 10, 10, 5, TEXT);
-        rounded(x + delta - 3, y + 7, 6, 6, 3, locked ? FAINT : ACCENT);
-        rounded(x + w + 9, y + 1, 42, 17, 5, CARD);
-        right(Integer.toString(value), x + w + 45, y + 5, TEXT);
+        float target = (value - option.min) / (float) (option.max - option.min);
+        float delta = w * animate(sliders, option, target, dragging == option ? 0 : 125);
+        int tint = locked ? FAINT : accent();
+        rounded(x, y + 7, w, 4, 2, BORDER);
+        rounded(x, y + 7, delta, 4, 2, tint);
+        rounded(x + delta - 5, y + 4, 10, 10, 5, locked ? FAINT : TEXT);
+        int stepper = x + w + 8;
+        int step = Math.max(1, option.scale / 10);
+        button(stepper, y + 1, 17, 18, "–", locked || value == option.min
+            ? null : () -> changeOption(option, Math.max(option.min, value - step)));
+        rounded(stepper + 19, y + 1, 39, 18, 5, CARD);
+        center(option.displayValue(value), stepper + 38, y + 5, locked ? FAINT : TEXT);
+        button(stepper + 60, y + 1, 17, 18, "+", locked || value == option.max
+            ? null : () -> changeOption(option, Math.min(option.max, value + step)));
         if (!locked) {
             hit(x - 4, y, w + 8, 21, () -> {
                 dragging = option;
@@ -428,26 +543,63 @@ final class ConsoleScreen extends GuiScreen {
     }
 
     private void clientPage() {
-        title("Client", LEFT, MAIN_TOP + 8, 1.55f, TEXT);
-        rounded(LEFT, BODY, RIGHT - 10, 110, 10, CARD);
-        text("Notifications", LEFT + 12, BODY + 16, TEXT);
-        noticeChoice(LEFT + 12, BODY + 34, 56, "Chat", controls.chat, () -> setChat(true));
-        noticeChoice(LEFT + 71, BODY + 34, 56, "Hidden", !controls.chat, () -> setChat(false));
-        text("Open menu key: " + keyName(mod.menuKey()), LEFT + 12, BODY + 72, MUTED);
-        text("Change this key in Minecraft Controls under Range Practice.", LEFT + 12, BODY + 91, MUTED);
+        heading("Settings", "");
+        text("§lAppearance", LEFT, 88, TEXT);
+        preferenceLabel("Window size", 108);
+        int next = LEFT + 252;
+        for (MenuSize size : MenuSize.values()) {
+            choice(next, 111, 79, size.label, controls.menuSize == size, () -> {
+                controls.menuSize = size;
+                positionMenu();
+                mod.save();
+            });
+            next += 85;
+        }
 
-        int y = BODY + 118;
+        preferenceLabel("Accent color", 140);
+        next = LEFT + 252;
+        for (MenuAccent color : MenuAccent.values()) {
+            int x = next;
+            choice(x, 143, 79, "   " + color.label, controls.menuAccent == color, () -> {
+                controls.menuAccent = color;
+                mod.save();
+            });
+            rounded(x + 10, 150, 6, 6, 3, color.color);
+            next += 85;
+        }
+
+        preferenceLabel("Module descriptions", 172);
+        choice(LEFT + 252, 175, 79, "Hide", !controls.menuDescriptions, () -> setDescriptions(false));
+        choice(LEFT + 337, 175, 79, "Show", controls.menuDescriptions, () -> setDescriptions(true));
+
+        text("§lClient", LEFT, 213, TEXT);
+        preferenceLabel("Hotkey notifications", 231);
+        choice(LEFT + 252, 234, 79, "Chat", controls.chat, () -> setChat(true));
+        choice(LEFT + 337, 234, 79, "Hidden", !controls.chat, () -> setChat(false));
+        preferenceLabel("Menu key", 263);
+        right(keyName(mod.menuKey()) + "  ·  Change in Minecraft Controls", RIGHT - 10, 270, MUTED);
+
         String server = mod.engine.currentPitServer();
         boolean enabled = mod.engine.inPitWorld();
-        rounded(LEFT, y, RIGHT - 10, 56, 10, CARD);
-        text("Pit Multiplayer", LEFT + 12, y + 13, TEXT);
+        rounded(LEFT, 295, RIGHT - LEFT, 42, 5, CARD);
+        text("Pit Multiplayer", LEFT + 10, 298, TEXT);
         String state = server.isEmpty() ? "Join a multiplayer server to enable Pit modules."
             : (enabled ? "On for " : "Off for ") + server;
-        text(fontRendererObj.trimStringToWidth(state, RIGHT - 34), LEFT + 12, y + 32, MUTED);
-        switchTrack(RIGHT - 49, y + 11, 26, 14, enabled, false, ACCENT);
+        text(fit(state, RIGHT - LEFT - 108), LEFT + 10, 317, MUTED);
         if (!server.isEmpty()) {
-            hit(LEFT, y, RIGHT - 10, 56, mod::togglePitServer);
+            button(RIGHT - 89, 304, 79, 24, enabled ? "Disable" : "Enable", mod::togglePitServer);
         }
+    }
+
+    private void preferenceLabel(String label, int y) {
+        rounded(LEFT, y, RIGHT - LEFT, 26, 5, CARD);
+        text(label, LEFT + 10, y + 6, TEXT);
+    }
+
+    private void setDescriptions(boolean show) {
+        if (controls.menuDescriptions == show) return;
+        controls.menuDescriptions = show;
+        mod.save();
     }
 
     private void setChat(boolean enabled) {
@@ -456,89 +608,94 @@ final class ConsoleScreen extends GuiScreen {
     }
 
     private void scriptsPage() {
-        title("Scripts", LEFT, MAIN_TOP + 8, 1.55f, TEXT);
         boolean advanced = controls.value(Option.SCRIPT_MODE) == 1;
+        heading("Scripts", advanced ? "Advanced mode runs the rules below."
+            : "Simple mode selects the Middle Hotbar slot when you acquire a target.");
+        int toolbar = BODY + 10;
+        int top = BODY + 61;
+        int rowHeight = 34;
         boolean locked = controls.locked.get(Module.SCRIPTS);
-        if (!advanced) {
-            paragraph("Simple mode selects the Middle Hotbar slot when you acquire a new target. Advanced mode runs the rules below.",
-                LEFT, BODY + 3, 389, MUTED);
-        } else {
-            text("Choose a trigger and action for each practice rule.", LEFT, BODY + 3, MUTED);
-        }
-        button(LEFT, BODY + 26, 78, 20, "+ Add rule", locked || controls.scripts.size() >= ScriptRule.LIMIT ? null : () -> {
+        button(LEFT, toolbar, 91, 24, "+ Add rule", locked || controls.scripts.size() >= ScriptRule.LIMIT ? null : () -> {
             controls.scripts.add(new ScriptRule());
-            cardScroll = Math.max(0, controls.scripts.size() - 6);
+            auxiliaryScroll = Math.max(0, controls.scripts.size() * rowHeight - (BOTTOM - top));
             saveScripts();
         });
-        if (locked) {
-            text("Scripts are locked", LEFT + 89, BODY + 33, AMBER);
+        button(RIGHT - 204, toolbar, 109, 24, "Script settings", () -> openDetail(Module.SCRIPTS, null));
+        power(Module.SCRIPTS, RIGHT - 79, toolbar + 1, 79);
+        if (locked) text("Scripts are locked", LEFT + 101, toolbar + 5, AMBER);
+        text("State", LEFT + 10, top - 19, MUTED);
+        text("Trigger", LEFT + 59, top - 19, MUTED);
+        text("Action", LEFT + 181, top - 19, MUTED);
+        text("Cooldown", LEFT + 342, top - 19, MUTED);
+
+        int content = controls.scripts.size() * rowHeight;
+        auxiliaryScroll = MathHelper.clamp_int(auxiliaryScroll, 0, Math.max(0, content - (BOTTOM - top)));
+        if (controls.scripts.isEmpty()) text("No saved rules.", LEFT + 10, top + 9, MUTED);
+        beginClip(top, BOTTOM);
+        for (int index = auxiliaryScroll / rowHeight; index < controls.scripts.size(); index++) {
+            int y = top + index * rowHeight - auxiliaryScroll;
+            if (y >= BOTTOM) break;
+            scriptRow(controls.scripts.get(index), y, locked);
         }
-        if (controls.scripts.isEmpty()) {
-            text("No saved rules.", LEFT, BODY + 62, FAINT);
-        }
-        int max = Math.max(0, controls.scripts.size() - 6);
-        cardScroll = MathHelper.clamp_int(cardScroll, 0, max);
-        for (int i = cardScroll; i < Math.min(controls.scripts.size(), cardScroll + 6); i++) {
-            scriptRow(controls.scripts.get(i), BODY + 53 + (i - cardScroll) * 37, locked);
-        }
-        if (max > 0) {
-            scrollIndicator(LEFT + 391, BODY + 53, BOTTOM - 16, cardScroll, max);
-        }
+        endClip();
+        scrollbar(top, BOTTOM, content, auxiliaryScroll, rowHeight);
     }
 
     private void scriptRow(ScriptRule rule, int y, boolean locked) {
-        rounded(LEFT, y, 389, 32, 6, CARD);
-        button(LEFT + 5, y + 6, 36, 20, rule.enabled ? "On" : "Off", locked ? null : () -> {
+        rounded(LEFT, y, RIGHT - LEFT - 11, 29, 5, CARD);
+        button(LEFT + 6, y + 4, 41, 21, rule.enabled ? "On" : "Off", locked ? null : () -> {
             rule.enabled = !rule.enabled;
             saveScripts();
         });
-        button(LEFT + 45, y + 6, 87, 20, rule.trigger.label, locked ? null : () -> {
+        button(LEFT + 55, y + 4, 114, 21, rule.trigger.label, locked ? null : () -> {
             ScriptRule.Trigger[] triggers = ScriptRule.Trigger.values();
             rule.trigger = triggers[(rule.trigger.ordinal() + 1) % triggers.length];
             saveScripts();
         });
-        button(LEFT + 136, y + 6, 122, 20, rule.action.label, locked ? null : () -> {
+        button(LEFT + 177, y + 4, 153, 21, rule.action.label, locked ? null : () -> {
             ScriptRule.Action[] actions = ScriptRule.Action.values();
             rule.action = actions[(rule.action.ordinal() + 1) % actions.length];
             saveScripts();
         });
-        button(LEFT + 262, y + 6, 76, 20, rule.cooldown + " ticks", locked ? null : () -> {
+        button(LEFT + 338, y + 4, 74, 21, rule.cooldown + " ticks", locked ? null : () -> {
             rule.cooldown = rule.cooldown > 115 ? 5 : rule.cooldown + 5;
             saveScripts();
         });
-        button(LEFT + 342, y + 6, 41, 20, "Remove", locked ? null : () -> {
+        button(LEFT + 420, y + 4, 83, 21, "Remove", locked ? null : () -> {
             controls.scripts.remove(rule);
             saveScripts();
         });
     }
 
     private void profilePage() {
-        title("Profiles", LEFT, MAIN_TOP + 8, 1.55f, TEXT);
-        text("Save or restore your modules, key bindings, HUD and scripts.", LEFT, BODY + 1, MUTED);
-        rounded(LEFT, BODY + 16, 246, 25, 6, profileName.isFocused() ? BORDER : CARD);
+        heading("Profiles", "Save and restore modules, keybinds, HUD positions and scripts.");
+        rounded(LEFT, BODY + 24, 273, 27, 5, SIDEBAR);
+        RangeUi.outline(LEFT, BODY + 24, 273, 27, 5, 1, profileName.isFocused() ? accent() : BORDER);
         textField(profileName);
         if (!profileName.isFocused() && profileName.getText().isEmpty()) {
-            text("Profile name", LEFT + 9, BODY + 23, FAINT);
+            text("Profile name", LEFT + 10, BODY + 30, FAINT);
         }
-        hit(LEFT, BODY + 16, 246, 25, () -> profileName.setFocused(true));
-        button(LEFT + 256, BODY + 16, 94, 25,
+        hit(LEFT, BODY + 24, 273, 27, () -> profileName.setFocused(true));
+        button(LEFT + 282, BODY + 24, 104, 27,
             profileName.getText().equals(pendingOverwrite) ? "Overwrite" : "Save profile", this::saveProfile);
-        if (profiles.isEmpty()) {
-            text("No saved profiles.", LEFT, BODY + 60, FAINT);
+
+        int top = BODY + 63;
+        int rowHeight = 34;
+        int content = profiles.size() * rowHeight;
+        auxiliaryScroll = MathHelper.clamp_int(auxiliaryScroll, 0, Math.max(0, content - (BOTTOM - top)));
+        if (profiles.isEmpty()) text("No saved profiles.", LEFT + 10, top + 9, MUTED);
+        beginClip(top, BOTTOM);
+        for (int index = auxiliaryScroll / rowHeight; index < profiles.size(); index++) {
+            int y = top + index * rowHeight - auxiliaryScroll;
+            if (y >= BOTTOM) break;
+            String name = profiles.get(index);
+            rounded(LEFT, y, RIGHT - LEFT - 11, 29, 5, CARD);
+            text(name, LEFT + 10, y + 7, TEXT);
+            button(RIGHT - 156, y + 4, 60, 21, "Load", () -> loadProfile(name));
+            button(RIGHT - 88, y + 4, 73, 21, name.equals(pendingDelete) ? "Confirm" : "Delete", () -> deleteProfile(name));
         }
-        int max = Math.max(0, profiles.size() - 8);
-        cardScroll = MathHelper.clamp_int(cardScroll, 0, max);
-        for (int i = cardScroll; i < Math.min(profiles.size(), cardScroll + 8); i++) {
-            String name = profiles.get(i);
-            int y = BODY + 51 + (i - cardScroll) * 30;
-            rounded(LEFT, y, W, 26, 5, CARD);
-            text(name, LEFT + 10, y + 9, TEXT);
-            button(W - 127, y + 3, 43, 20, "Load", () -> loadProfile(name));
-            button(W - 79, y + 3, 68, 20, name.equals(pendingDelete) ? "Confirm" : "Delete", () -> deleteProfile(name));
-        }
-        if (max > 0) {
-            scrollIndicator(W - 5, BODY + 51, BOTTOM - 12, cardScroll, max);
-        }
+        endClip();
+        scrollbar(top, BOTTOM, content, auxiliaryScroll, rowHeight);
     }
 
     private void refreshProfiles() {
@@ -615,66 +772,100 @@ final class ConsoleScreen extends GuiScreen {
     }
 
     private void footer() {
-        String shortcuts = "Ctrl+F search   Tab category   Arrows select   Enter toggle   Esc close";
-        float factor = 0.83f;
-        int shortcutX = W - 5 - Math.round(fontRendererObj.getStringWidth(shortcuts) * factor);
-        int x = 5;
-        int y = BOTTOM + 9;
-        boolean inactive = !mod.engine.currentPitServer().isEmpty() && !mod.engine.inPitWorld();
-        if (inactive) {
-            String action = "Pit Multiplayer off  /  Enable in Client";
-            int width = fontRendererObj.getStringWidth(action);
+        box(LEFT, BOTTOM + 5, RIGHT - LEFT, 1, BORDER);
+        int y = BOTTOM + 11;
+        String keys = detail != null ? "Esc Back"
+            : search.isFocused() ? "Up/Down Move   Enter Open"
+            : browsingModules() ? "Up/Down Move   Enter Open   Space Toggle" : "Esc Close";
+        int keysX = RIGHT - fontRendererObj.getStringWidth(keys);
+        right(keys, RIGHT, y, MUTED);
+        int x = LEFT;
+        if (!mod.engine.currentPitServer().isEmpty() && !mod.engine.inPitWorld()) {
+            String action = "Pit Multiplayer off";
+            int w = fontRendererObj.getStringWidth(action) + 12;
             text(action, x, y, AMBER);
-            hit(0, y - 4, width + 10, 17, () -> changePage(Page.CLIENT));
-            x += width + 12;
+            hit(x, y - 3, w, 18, () -> changePage(Page.CLIENT));
+            x += w + 8;
         }
         String status = System.currentTimeMillis() < mod.statusUntil ? mod.status : hint;
-        if (status != null) {
-            text(fontRendererObj.trimStringToWidth(status, Math.min(330, shortcutX - x - 10)), x, y, ACCENT);
-        } else if (!inactive) {
-            text("v" + RangePractice.VERSION, x, y, MUTED);
-        }
-        title(shortcuts, shortcutX, y, factor, MUTED);
+        if (status != null) text(fit(status, keysX - x - 12), x, y, accent());
     }
 
-    private void choose(Module module) {
-        if (selected != module) {
-            selected = module;
-            expanded = null;
-            inspectorScroll = 0;
-        }
+    private boolean browsingModules() {
+        return searching() || page != Page.PROFILES && page != Page.CLIENT && page != Page.SCRIPTS;
     }
 
     private void changePage(Page target) {
         page = target;
-        cardScroll = inspectorScroll = 0;
-        expanded = target == Page.COMBAT && selected == Module.SWAPS ? Module.SCRIPTS : null;
+        selected = selectedBeforeSearch = detail = detailGroup = null;
+        listScroll = detailScroll = auxiliaryScroll = 0;
+        draggingScroll = false;
         search.setText("");
         search.setFocused(false);
         profileName.setFocused(false);
         pendingDelete = pendingOverwrite = null;
-        if (page == Page.PROFILES) {
-            refreshProfiles();
+        if (page == Page.PROFILES) refreshProfiles();
+    }
+
+    private void focusSearch() {
+        detail = detailGroup = null;
+        draggingScroll = false;
+        profileName.setFocused(false);
+        search.setFocused(true);
+    }
+
+    private void clearSearch() {
+        boolean hadQuery = searching();
+        search.setText("");
+        search.setFocused(false);
+        detail = detailGroup = null;
+        if (hadQuery) restoreSearchSelection();
+    }
+
+    private void restoreSearchSelection() {
+        selected = selectedBeforeSearch;
+        selectedBeforeSearch = null;
+        listScroll = scrollBeforeSearch;
+        draggingScroll = false;
+    }
+
+    private void closeMenu() {
+        if (closing) return;
+        closing = true;
+        visibility.retarget(0, System.nanoTime(), 140);
+    }
+
+    private <T extends Enum<T>> float animate(EnumMap<T, UiMotion> animations, T key, float target, int duration) {
+        UiMotion motion = animations.get(key);
+        if (motion == null) {
+            motion = new UiMotion(target);
+            animations.put(key, motion);
+        } else if (duration == 0) {
+            motion.jump(target);
+        } else {
+            motion.retarget(target, frameTime, duration);
         }
+        return motion.value(frameTime);
     }
 
     private void beginBind(Module module) {
         if (!controls.locked.get(module)) {
             binding = module;
+            bindError = null;
             search.setFocused(false);
         }
     }
 
     private void bindDialog() {
-        int x = (W - 324) / 2;
         box(0, 0, W, H, 0xA5000000);
-        rounded(x, 154, 324, 132, 10, BORDER);
-        rounded(x + 1, 155, 322, 130, 9, INK);
-        title("Bind " + binding.label, x + 17, 172, 1.5f, TEXT);
-        text("Press a key or mouse button.", x + 17, 207, MUTED);
-        text("Delete clears  |  Esc cancels", x + 17, 229, MUTED);
+        rounded(BIND_X, BIND_Y, 324, 132, 9, INK);
+        RangeUi.outline(BIND_X, BIND_Y, 324, 132, 9, 1, BORDER);
+        title("Keybind", BIND_X + 17, BIND_Y + 9, .63f);
+        text("Press a key or mouse button for " + binding.label + ".", BIND_X + 17, BIND_Y + 49, MUTED);
+        text(bindError == null ? "Delete clears   ·   Esc cancels" : fit(bindError, 290), BIND_X + 17, BIND_Y + 70,
+            bindError == null ? MUTED : AMBER);
         hits.clear();
-        button(x + 232, 246, 74, 24, "Cancel", () -> binding = null);
+        button(BIND_X + 232, BIND_Y + 94, 74, 24, "Cancel", () -> binding = null);
     }
 
     private String keyLabel(Module module) {
@@ -683,7 +874,7 @@ final class ConsoleScreen extends GuiScreen {
 
     private static String keyName(int key) {
         String name = key == 0 ? null : key < 0 ? "Mouse " + (key + 101) : Keyboard.getKeyName(key);
-        return name == null ? "none" : name;
+        return name == null ? "Unbound" : name;
     }
 
     private void bind(int key) {
@@ -692,15 +883,15 @@ final class ConsoleScreen extends GuiScreen {
             return;
         }
         if (key == 0 || mod.isMenuKey(key)) {
-            mod.notice("Choose a key other than the menu key");
+            bindError = "Choose a key other than the menu key.";
             return;
         }
         if (key == Keyboard.KEY_DELETE || key == Keyboard.KEY_BACK) {
             key = 0;
         }
         for (Module module : Module.values()) {
-            if (key != 0 && module != binding && controls.keys.get(module) == key) {
-                mod.notice(keyName(key) + " is assigned to " + module.label);
+            if (key != 0 && module.included() && module != binding && controls.keys.get(module) == key) {
+                bindError = keyName(key) + " is assigned to " + module.label;
                 return;
             }
         }
@@ -710,98 +901,86 @@ final class ConsoleScreen extends GuiScreen {
         mod.save();
     }
 
-    private void lock(int x, int y, Module module) {
+    private void power(Module module, int x, int y, int w) {
+        boolean enabled = controls.enabled.get(module);
         boolean locked = controls.locked.get(module);
-        boolean hover = over(x, y, 25, 20);
-        int tint = locked ? AMBER : FAINT;
-        if (hover) {
-            rounded(x, y, 25, 20, 6, HOVER);
+        boolean active = controls.active(module);
+        int tint = locked || enabled && !active ? AMBER : active ? accent() : MUTED;
+        boolean overControl = over(x, y, w, 21);
+        if (overControl) rounded(x, y, w, 21, 5, PRESSED);
+        String label = active ? "On" : enabled ? "Paused" : "Off";
+        text(label, x + 5, y + 4, tint);
+        float progress = animate(switches, module, enabled ? 1 : 0, 145);
+        int track = x + w - 31;
+        int fill = RangeUi.mix(overControl ? PRESSED : BORDER, tint, progress);
+        rounded(track, y + 4, 27, 13, 6, fill);
+        rounded(track + 3 + progress * 14, y + 7, 7, 7, 3.5f,
+            RangeUi.mix(MUTED, INK, progress));
+        hit(x, y, w, 21, () -> mod.toggle(module, false));
+        if (overControl) {
+            hint = locked ? module.label + " is locked"
+                : enabled && !active && module.parent != null ? "Enable " + module.parent.label + " to run " + module.label
+                : (enabled ? "Turn off " : "Turn on ") + module.label;
         }
-        rounded(x + 9, y + 8, 7, 7, 1, tint);
-        box(x + 12, y + 11, 1, 2, INK);
-        int shackle = x + 10;
-        box(shackle + 1, y + 5, 3, 1, tint);
-        box(shackle, y + 6, 1, 3, tint);
-        box(shackle + 4, y + 6, 1, locked ? 3 : 2, tint);
-        hit(x, y, 25, 20, () -> {
-            boolean wasLocked = controls.locked.get(module);
-            controls.locked.put(module, !wasLocked);
-            mod.notice(module.label + (wasLocked ? " unlocked" : " locked"));
-            mod.save();
-        });
-        if (hover) {
-            hint = locked ? "Unlock " + module.label : "Lock " + module.label;
-        }
-    }
-
-    private void toggle(int x, int y, Module module) {
-        toggle(x, y, 26, 14, module);
-    }
-
-    private void toggle(int x, int y, int w, int h, Module module) {
-        switchTrack(x, y, w, h, controls.enabled.get(module), controls.locked.get(module),
-            controls.active(module) ? ACCENT : AMBER);
-        hit(x - 2, y - 2, w + 4, h + 4, () -> mod.toggle(module, false));
-    }
-
-    private void switchTrack(int x, int y, int w, int h, boolean enabled, boolean locked, int on) {
-        int knob = h - 4;
-        rounded(x, y, w, h, h / 2, enabled ? on : BORDER);
-        rounded(x + (enabled ? w - knob - 2 : 2), y + 2, knob, knob, knob / 2, locked ? AMBER : enabled ? INK : FAINT);
     }
 
     private void button(int x, int y, int w, int h, String caption, Runnable action) {
-        int color = action != null && over(x, y, w, h) ? BORDER : HOVER;
-        rounded(x, y, w, h, h == 23 ? 11 : 5, color);
-        center(fontRendererObj.trimStringToWidth(caption, w - 4), x + w / 2, y + (h - 10) / 2, action == null ? FAINT : TEXT);
+        int color = action != null && over(x, y, w, h) ? PRESSED : HOVER;
+        rounded(x, y, w, h, 5, color);
+        RangeUi.outline(x, y, w, h, 5, 1, RangeUi.alpha(BORDER, 146));
+        center(fit(caption, w - 8), x + w / 2, y + (h - fontRendererObj.FONT_HEIGHT) / 2, action == null ? FAINT : TEXT);
         hit(x, y, w, h, action);
     }
 
     private void choice(int x, int y, int w, String caption, boolean active, Runnable action) {
         if (active) {
-            rounded(x, y, w, 20, 4, ACCENT);
-            center(caption, x + w / 2, y + 5, INK);
+            rounded(x, y, w, 20, 5, RangeUi.mix(HOVER, accent(), .16f));
+            RangeUi.outline(x, y, w, 20, 5, 1, RangeUi.mix(BORDER, accent(), .58f));
+            center(caption, x + w / 2, y + (20 - fontRendererObj.FONT_HEIGHT) / 2, TEXT);
             hit(x, y, w, 20, action);
         } else {
             button(x, y, w, 20, caption, action);
         }
     }
 
-    private void noticeChoice(int x, int y, int w, String caption, boolean active, Runnable action) {
-        rounded(x, y, w, 19, 9, active || over(x, y, w, 19) ? BORDER : CARD);
-        rounded(x + 7, y + 7, 5, 5, 2, active ? 0xFF8BDFAD : FAINT);
-        if (!active) {
-            rounded(x + 8, y + 8, 3, 3, 1, CARD);
-        }
-        text(caption, x + 17, y + 4, active ? TEXT : MUTED);
-        hit(x, y, w, 19, action);
+    private void scrollbar(int top, int bottom, int content, int offset, int step) {
+        scrollStep = step;
+        int height = bottom - top;
+        scrollMax = Math.max(0, content - height);
+        if (scrollMax == 0) return;
+        int thumb = Math.max(20, height * height / content);
+        int travel = height - thumb;
+        int thumbY = top + Math.round(travel * offset / (float) scrollMax);
+        int x = RIGHT - 7;
+        rounded(x, top, 5, height, 2, CARD);
+        rounded(x, thumbY, 5, thumb, 2, over(x - 2, top, 9, height) || draggingScroll ? accent() : FAINT);
+        hit(x - 2, top, 9, height, () -> {
+            scrollTop = top;
+            scrollTravel = travel;
+            thumbOffset = mouseY >= thumbY && mouseY < thumbY + thumb ? mouseY - thumbY : thumb / 2;
+            draggingScroll = true;
+            dragScrollbar(mouseY);
+        });
     }
 
-    private void scrollIndicator(int x, int top, int bottom, int value, int max) {
-        int range = bottom - top;
-        box(x, top, 2, range, BORDER);
-        int size = Math.max(12, range / 4);
-        box(x, top + (range - size) * value / max, 2, size, FAINT);
+    private void dragScrollbar(int y) {
+        if (scrollTravel <= 0) return;
+        setScroll(Math.round((y - scrollTop - thumbOffset) * (float) scrollMax / scrollTravel));
     }
 
-    private void chevron(int x, int y, boolean expanded) {
-        GlStateManager.disableTexture2D();
-        GlStateManager.color(.6f, .6f, .6f, 1f);
-        GL11.glBegin(GL11.GL_LINE_STRIP);
-        GL11.glVertex2f(x - 3, y - 2);
-        GL11.glVertex2f(x, y + 1);
-        GL11.glVertex2f(expanded ? x + 3 : x - 3, expanded ? y - 2 : y + 4);
-        GL11.glEnd();
-        GlStateManager.color(1f, 1f, 1f, 1f);
-        GlStateManager.enableTexture2D();
+    private void setScroll(int offset) {
+        int clamped = MathHelper.clamp_int(offset, 0, scrollMax);
+        if (detail != null) detailScroll = clamped;
+        else if (browsingModules()) listScroll = clamped;
+        else auxiliaryScroll = clamped;
     }
 
     private void beginClip(int top, int bottom) {
         clipTop = top;
         clipBottom = bottom;
         float pixelScale = mc.displayHeight / (float) height;
-        int low = Math.round(mc.displayHeight - (originY + bottom * scale) * pixelScale);
-        int high = Math.round(mc.displayHeight - (originY + top * scale) * pixelScale);
+        int low = Math.round(mc.displayHeight - (drawOriginY + bottom * scale) * pixelScale);
+        int high = Math.round(mc.displayHeight - (drawOriginY + top * scale) * pixelScale);
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
         GL11.glScissor(0, low, mc.displayWidth, high - low);
     }
@@ -813,68 +992,42 @@ final class ConsoleScreen extends GuiScreen {
     }
 
     private void box(int x, int y, int w, int h, int color) {
-        drawRect(x, y, x + w, y + h, color);
+        drawRect(x, y, x + w, y + h, RangeUi.withOpacity(color));
     }
 
-    private void rounded(int x, int y, int w, int h, int radius, int color) {
-        if (w <= 0 || h <= 0) {
-            return;
-        }
-        int r = Math.min(radius, Math.min(w, h) / 2);
-        if (r == 0) {
-            box(x, y, w, h, color);
-            return;
-        }
-        blend();
-        GlStateManager.disableTexture2D();
-        GlStateManager.color((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f,
-            (color & 255) / 255f, (color >>> 24) / 255f);
-        GL11.glBegin(GL11.GL_TRIANGLE_FAN);
-        GL11.glVertex2f(x + w / 2f, y + h / 2f);
-        for (int corner = 0; corner < 4; corner++) {
-            int cx = corner < 2 ? x + r : x + w - r;
-            int cy = corner == 1 || corner == 2 ? y + h - r : y + r;
-            for (int step = 0; step <= 6; step++) {
-                double angle = (18 - corner * 6 - step) * (Math.PI / 12);
-                GL11.glVertex2d(cx + r * Math.cos(angle), cy + r * Math.sin(angle));
-            }
-        }
-        GL11.glVertex2f(x + r, y);
-        GL11.glEnd();
-        GlStateManager.color(1f, 1f, 1f, 1f);
-        GlStateManager.enableTexture2D();
-        GlStateManager.disableBlend();
-    }
-
-    private void blend() {
-        GlStateManager.enableBlend();
-        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
+    private void rounded(float x, float y, float w, float h, float radius, int color) {
+        RangeUi.rounded(x, y, w, h, radius, color);
     }
 
     private void text(String value, int x, int y, int color) {
-        blend();
+        RangeUi.blend();
         fontRendererObj.drawString(value, x, y, color);
         GlStateManager.disableBlend();
     }
 
-    private void paragraph(String value, int x, int y, int w, int color) {
-        blend();
-        fontRendererObj.drawSplitString(value, x, y, w, color);
-        GlStateManager.disableBlend();
-    }
-
     private void textField(GuiTextField field) {
-        blend();
+        RangeUi.blend();
         field.drawTextBox();
         GlStateManager.disableBlend();
     }
 
-    private void title(String value, int x, int y, float factor, int color) {
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(x, y, 0);
-        GlStateManager.scale(factor, factor, 1);
-        text(value, 0, 0, color);
-        GlStateManager.popMatrix();
+    private String fit(String value, int w) {
+        if (fontRendererObj.getStringWidth(value) <= w) return value;
+        return fontRendererObj.trimStringToWidth(value, Math.max(0, w - fontRendererObj.getStringWidth("…"))) + "…";
+    }
+
+    private void title(String value, int x, int y, float size) {
+        if (fontRendererObj instanceof MenuFont) {
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(x, y, 0);
+            GlStateManager.scale(size, size, 1);
+            RangeUi.blend();
+            ((MenuFont) fontRendererObj).heading(value, 0, 0, TEXT);
+            GlStateManager.disableBlend();
+            GlStateManager.popMatrix();
+        } else {
+            text("§l" + value, x, y + 6, TEXT);
+        }
     }
 
     private void right(String value, int x, int y, int color) {
@@ -902,15 +1055,16 @@ final class ConsoleScreen extends GuiScreen {
     }
 
     private int localY(int y) {
-        return (int) Math.floor((y - originY) / scale);
+        return (int) Math.floor((y - drawOriginY) / scale);
     }
 
     @Override
     protected void mouseClicked(int screenX, int screenY, int button) throws IOException {
+        if (closing) return;
         mouseX = localX(screenX);
         mouseY = localY(screenY);
         if (binding != null && button >= 0 && button < 16) {
-            if (button == 0 && over((W - 324) / 2 + 232, 246, 74, 24)) {
+            if (button == 0 && over(BIND_X + 232, BIND_Y + 94, 74, 24)) {
                 binding = null;
                 return;
             }
@@ -922,7 +1076,7 @@ final class ConsoleScreen extends GuiScreen {
         }
         if (binding == null) {
             search.mouseClicked(mouseX, mouseY, button);
-            if (page == Page.PROFILES && !searching()) {
+            if (page == Page.PROFILES && detail == null && !searching()) {
                 profileName.mouseClicked(mouseX, mouseY, button);
             }
         }
@@ -939,11 +1093,14 @@ final class ConsoleScreen extends GuiScreen {
     protected void mouseClickMove(int x, int y, int button, long elapsed) {
         if (dragging != null) {
             dragSlider(localX(x));
+        } else if (draggingScroll) {
+            dragScrollbar(localY(y));
         }
     }
 
     @Override
     protected void mouseReleased(int x, int y, int state) {
+        draggingScroll = false;
         if (dragging != null) {
             dragging = null;
             mod.save();
@@ -954,82 +1111,106 @@ final class ConsoleScreen extends GuiScreen {
     public void handleMouseInput() throws IOException {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
-        if (wheel == 0 || binding != null || mouseY < MAIN_TOP || mouseY >= BOTTOM) {
-            return;
-        }
+        if (wheel == 0 || binding != null || closing) return;
+        int x = localX(Mouse.getEventX() * width / mc.displayWidth);
+        int y = localY(height - Mouse.getEventY() * height / mc.displayHeight - 1);
+        if (x < LEFT || x > RIGHT || y < HEADER_BOTTOM || y >= BOTTOM || scrollMax == 0) return;
         int direction = wheel < 0 ? 1 : -1;
-        if ((searching() || page != Page.PROFILES) && mouseX >= RIGHT && mouseX < RIGHT + INSPECTOR) {
-            inspectorScroll = MathHelper.clamp_int(inspectorScroll + direction * 25, 0, inspectorMax);
-        } else if (mouseX >= LEFT && mouseX < W) {
-            cardScroll = Math.max(0, cardScroll + direction);
-        }
+        int offset = detail != null ? detailScroll : browsingModules() ? listScroll : auxiliaryScroll;
+        setScroll(offset + direction * scrollStep);
     }
 
     @Override
     protected void keyTyped(char character, int key) throws IOException {
+        if (closing) return;
         if (binding != null) {
             bind(key);
             return;
         }
         if (key == Keyboard.KEY_ESCAPE) {
-            mc.displayGuiScreen(null);
+            if (Keyboard.isRepeatEvent()) return;
+            if (detail != null) backFromDetail();
+            else if (!search.getText().isEmpty() || search.isFocused()) clearSearch();
+            else closeMenu();
             return;
         }
         if (key == Keyboard.KEY_F && isCtrlKeyDown()) {
-            profileName.setFocused(false);
-            search.setFocused(true);
+            focusSearch();
             return;
         }
         if (key == Keyboard.KEY_TAB) {
-            Page[] pages = Page.values();
+            int current = 0;
+            while (NAVIGATION[current] != page) current++;
             int direction = isShiftKeyDown() ? -1 : 1;
-            changePage(pages[(page.ordinal() + direction + pages.length) % pages.length]);
+            changePage(NAVIGATION[(current + direction + NAVIGATION.length) % NAVIGATION.length]);
             return;
         }
-        if (search.isFocused()) {
-            if (key == Keyboard.KEY_RETURN) {
+        boolean movingThroughResults = searching() && (key == Keyboard.KEY_UP || key == Keyboard.KEY_DOWN);
+        if (search.isFocused() && !movingThroughResults) {
+            boolean hadQuery = searching();
+            String before = search.getText();
+            if (key == Keyboard.KEY_RETURN && !Keyboard.isRepeatEvent()) {
                 search.setFocused(false);
-            } else if (search.textboxKeyTyped(character, key)) {
-                cardScroll = inspectorScroll = 0;
+                List<Module> matches = hadQuery ? modules() : Collections.emptyList();
+                if (!matches.isEmpty()) openDetail(matches.contains(selected) ? selected : matches.get(0), null);
+            } else if (search.textboxKeyTyped(character, key) && !before.equals(search.getText())) {
+                if (!hadQuery && searching()) {
+                    selectedBeforeSearch = selected;
+                    scrollBeforeSearch = listScroll;
+                }
+                if (hadQuery && !searching()) restoreSearchSelection();
+                else if (searching()) {
+                    selected = null;
+                    listScroll = 0;
+                }
             }
             return;
         }
-        if (profileName.isFocused() && page == Page.PROFILES && !searching()) {
-            if (key == Keyboard.KEY_RETURN) {
+        if (profileName.isFocused() && page == Page.PROFILES && detail == null && !searching()) {
+            if (key == Keyboard.KEY_RETURN && !Keyboard.isRepeatEvent()) {
                 saveProfile();
             } else if (profileName.textboxKeyTyped(character, key)) {
                 pendingOverwrite = null;
             }
             return;
         }
-        if (mod.isMenuKey(key)) {
-            mc.displayGuiScreen(null);
+        if (mod.isMenuKey(key) && (key != Keyboard.KEY_RETURN || detail != null || !browsingModules())) {
+            if (!Keyboard.isRepeatEvent()) closeMenu();
             return;
         }
-        if (page == Page.SCRIPTS && !searching()) {
-            if (key == Keyboard.KEY_RETURN) {
-                mod.toggle(Module.SCRIPTS, false);
-            }
+        if (detail != null) {
+            if (key == Keyboard.KEY_UP) setScroll(detailScroll - scrollStep);
+            else if (key == Keyboard.KEY_DOWN) setScroll(detailScroll + scrollStep);
+            else if (key == Keyboard.KEY_SPACE && !Keyboard.isRepeatEvent()) mod.toggle(detail, false);
             return;
         }
+        if (!browsingModules()) return;
         List<Module> modules = modules();
-        if (modules.isEmpty()) {
-            return;
-        }
-        int index = Math.max(0, modules.indexOf(selected));
+        if (modules.isEmpty()) return;
+        int index = modules.indexOf(selected);
+        int rowHeight = rowHeight();
+        int firstVisible = Math.min(modules.size() - 1, listScroll / rowHeight);
+        int lastVisible = (listScroll + BOTTOM - BODY - 1) / rowHeight;
+        if (index < firstVisible || index > lastVisible) index = firstVisible;
         switch (key) {
-            case Keyboard.KEY_UP: index -= 2; break;
-            case Keyboard.KEY_DOWN: index += 2; break;
-            case Keyboard.KEY_LEFT: index--; break;
-            case Keyboard.KEY_RIGHT: index++; break;
+            case Keyboard.KEY_UP:
+                index = Math.max(0, index - 1);
+                break;
+            case Keyboard.KEY_DOWN:
+                index = Math.min(modules.size() - 1, index + 1);
+                break;
             case Keyboard.KEY_RETURN:
-                mod.toggle(modules.get(index), false);
+                if (!Keyboard.isRepeatEvent()) openDetail(modules.get(index), null);
                 return;
-            default: return;
+            case Keyboard.KEY_SPACE:
+                if (!Keyboard.isRepeatEvent()) mod.toggle(modules.get(index), false);
+                return;
+            default:
+                return;
         }
-        index = MathHelper.clamp_int(index, 0, modules.size() - 1);
-        choose(modules.get(index));
-        cardScroll = Math.min(index / 2, Math.max(cardScroll, index / 2 - CARD_ROWS + 1));
+        selected = modules.get(index);
+        int row = index * rowHeight;
+        setScroll(Math.min(row, Math.max(listScroll, row + rowHeight - (BOTTOM - BODY))));
     }
 
     private static final class Hit {

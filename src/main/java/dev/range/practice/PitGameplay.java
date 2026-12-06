@@ -14,16 +14,19 @@ import net.minecraft.client.gui.inventory.GuiChest;
 import net.minecraft.client.multiplayer.GuiConnecting;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.network.NetworkPlayerInfo;
+import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.ContainerChest;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemBlock;
-import net.minecraft.item.ItemFishingRod;
+import net.minecraft.item.ItemBow;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemSword;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.scoreboard.Score;
@@ -86,7 +89,9 @@ public final class PitGameplay {
     private static final Pattern HOURS = Pattern.compile("(\\d{1,3})\\s*(?:hours?\\b|h\\b)", Pattern.CASE_INSENSITIVE);
     private static final Pattern MEGASTREAK = Pattern.compile("^MEGASTREAK[!: ]+(?:You (?:activated|reached|triggered) )?(?:your )?([A-Za-z0-9][A-Za-z0-9 _'-]{0,31})[!.]?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern BOUNTY_HUNTER = Pattern.compile("\\bbounty[ _-]+hunters?\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern EFFECT = Pattern.compile("^(VENOM|PIN DOWN)[!: ]+(?:You (?:venomed|pinned) )?(?:\\[[^]]+\\] )?([\\w]{1,16}) (?:has been |was )?(?:venomed|pinned|for)\\b.*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SELF_VENOM = Pattern.compile("^(?:(?:venom[!:]\\s*you (?:have been |were |are |got )(?:venomed|poisoned))|you (?:have been |were |are |got )venomed)\\b.*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SELF_PIN = Pattern.compile("^(?:pin down[!:]\\s*)?you (?:have been |were |are |got )pinned(?: down)?\\b.*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern OTHER_EFFECT = Pattern.compile("^(VENOM|PIN DOWN)[!:]\\s*(?:you (?:have )?(?:venomed|pinned(?: down)?) |)(?:\\[[^]]+\\] )?(\\w{1,16}) (?:was (?:venomed|pinned(?: down)?) )?for\\b.*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern DENICK = Pattern.compile("^DENICK[!: ]+([\\w]{1,16}) (?:is|->) ([\\w]{1,16})[.!]?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern BAN = Pattern.compile("^(?:BAN[!: ]+|WATCHDOG[!: ]+(?:banned )?)([\\w]{1,16})(?:\\s+was banned)?[.!]?$|^([\\w]{1,16}) was banned[.!]?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern TRADE = Pattern.compile("^(?:TRADE[!: ]+)?(?:\\[[^]]+\\] )?([\\w]{1,16}) has sent you a trade request[.!]?$|^You sent a trade request to (?:\\[[^]]+\\] )?([\\w]{1,16})[.!]?$", Pattern.CASE_INSENSITIVE);
@@ -108,7 +113,9 @@ public final class PitGameplay {
     private String streakServer = "", megastreak = "";
     private boolean reachedMilestone;
     private boolean wasDead, paparazziNotified, reconnectTried, manualSneak;
-    private long pinUntil, nextCommand, nextWarp, nextFish, fishRecast, nextIdle, activeUntil, nextLoot;
+    private long pinUntil, nextCommand, nextWarp, nextIdle, activeUntil, nextLoot;
+    private Container lootContainer;
+    private int previousLootSlot = -1;
     long venomUntil;
     private float idleYaw, idlePitch;
     private long disconnectedAt;
@@ -132,11 +139,25 @@ public final class PitGameplay {
     }
 
     void tick() {
+        if (mod.engine.canPlay() && mc.thePlayer.isEntityAlive() && !mc.thePlayer.isSpectator()
+            && !mod.overlay.cameraActive() && (!mod.engine.inPitWorld() || !mod.combat.paused())) {
+            if (mc.currentScreen instanceof GuiChest && on(Module.CARE_PACKAGE)) {
+                loot((GuiChest) mc.currentScreen, System.currentTimeMillis());
+            } else {
+                lootContainer = null;
+            }
+            if (mc.currentScreen == null && mc.inGameHasFocus) {
+                fastPlace();
+            }
+        } else {
+            lootContainer = null;
+        }
         if (!mod.engine.inPitWorld()) {
             if (world != null) {
                 finishStreak();
                 world = null;
             }
+            if (mc.thePlayer != null && mc.theWorld != null) lastServer = null;
             reconnect();
             return;
         }
@@ -147,7 +168,7 @@ public final class PitGameplay {
             finishStreak();
             loadStreaks(mod.engine.currentPitServer());
             world = mc.theWorld;
-            venomUntil = pinUntil = fishRecast = nextFish = activeUntil = nextIdle = nextLoot = 0;
+            venomUntil = pinUntil = activeUntil = nextIdle = nextLoot = 0;
             nextWarp = 0;
             nextDenick = 0;
             partyInvite = null;
@@ -165,6 +186,7 @@ public final class PitGameplay {
         if (dead && !wasDead) {
             deaths++;
             finishStreak();
+            venomUntil = pinUntil = 0;
         }
         wasDead = dead;
         events.values().removeIf(until -> until <= now);
@@ -182,15 +204,11 @@ public final class PitGameplay {
         } else {
             paparazziNotified = false;
         }
-        if (mc.currentScreen instanceof GuiChest && on(Module.CARE_PACKAGE)) {
-            loot((GuiChest) mc.currentScreen, now);
-        }
         if (dead || mc.currentScreen != null || mod.overlay.cameraActive() || !mc.inGameHasFocus) {
             clearSneak();
             return;
         }
         movement();
-        fish(now);
         serverCommands();
         idle(now);
         if (now % 10 == 0) {
@@ -203,7 +221,7 @@ public final class PitGameplay {
         if (event.world == world) {
             finishStreak();
             world = null;
-            venomUntil = 0;
+            venomUntil = pinUntil = 0;
         }
     }
 
@@ -225,11 +243,6 @@ public final class PitGameplay {
     }
 
     private void movement() {
-        if (on(Module.AUTO_SPRINT) && mc.gameSettings.keyBindForward.isKeyDown()
-            && !mc.thePlayer.isCollidedHorizontally && !mc.thePlayer.isSneaking()
-            && !mc.thePlayer.isUsingItem() && mc.thePlayer.getFoodStats().getFoodLevel() > 6) {
-            mc.thePlayer.setSprinting(true);
-        }
         if (on(Module.NO_JUMP_DELAY) && !noJumpField) {
             try {
                 if (jumpTicks == null) {
@@ -242,17 +255,6 @@ public final class PitGameplay {
             }
         }
         ItemStack held = mc.thePlayer.getHeldItem();
-        if (on(Module.FAST_PLACE) && held != null && held.getItem() instanceof ItemBlock && !noUseField) {
-            try {
-                if (rightClick == null) {
-                    rightClick = ReflectionHelper.findField(Minecraft.class, "rightClickDelayTimer", "field_71467_ac");
-                }
-                rightClick.setInt(mc, Math.min(1, rightClick.getInt(mc)));
-            } catch (IllegalAccessException | RuntimeException error) {
-                noUseField = true;
-                mod.warn("Place delay unavailable", error);
-            }
-        }
         MovingObjectPosition hit = mc.objectMouseOver;
         if (on(Module.CAKE_CLICKER) && mc.gameSettings.keyBindUseItem.isKeyDown() && hit != null
             && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK && world.getBlockState(hit.getBlockPos()).getBlock() == Blocks.cake
@@ -273,6 +275,27 @@ public final class PitGameplay {
         }
     }
 
+    private void fastPlace() {
+        ItemStack held = mc.thePlayer.getHeldItem();
+        int itemMode = controls.value(Option.FAST_PLACE_ITEMS);
+        boolean matchesFastPlace = itemMode == 0 || held != null && (itemMode == 1 ? held.getItem() instanceof ItemBlock
+            : held.getItem() == Items.snowball || held.getItem() == Items.egg);
+        if (on(Module.FAST_PLACE) && matchesFastPlace && !noUseField) {
+            try {
+                if (rightClick == null) {
+                    rightClick = ReflectionHelper.findField(Minecraft.class, "rightClickDelayTimer", "field_71467_ac");
+                }
+                int delay = controls.value(Option.FAST_PLACE_DELAY);
+                if (rightClick.getInt(mc) > delay) {
+                    rightClick.setInt(mc, delay);
+                }
+            } catch (IllegalAccessException | RuntimeException error) {
+                noUseField = true;
+                mod.warn("Place delay unavailable", error);
+            }
+        }
+    }
+
     private void clearSneak() {
         if (manualSneak) {
             int key = mc.gameSettings.keyBindSneak.getKeyCode();
@@ -281,35 +304,12 @@ public final class PitGameplay {
         }
     }
 
-    private void fish(long now) {
-        ItemStack held = mc.thePlayer.getHeldItem();
-        if (!on(Module.AUTO_FISH) || held == null || !(held.getItem() instanceof ItemFishingRod)) {
-            nextFish = fishRecast = 0;
-            return;
-        }
-        if (nextFish > 0 && mc.thePlayer.fishEntity != null && now >= nextFish) {
-            mc.playerController.sendUseItem(mc.thePlayer, world, held);
-            nextFish = 0;
-            fishRecast = now + 20;
-        } else if (fishRecast > 0 && now >= fishRecast && mc.thePlayer.fishEntity == null) {
-            mc.playerController.sendUseItem(mc.thePlayer, world, held);
-            fishRecast = 0;
-        } else if (fishRecast > 0 && now - fishRecast > 40) {
-            fishRecast = 0;
-        }
-    }
-
     @SubscribeEvent
     public void onSound(PlaySoundEvent event) {
-        if (!mod.engine.inPitWorld()) {
+        if (!mod.engine.inPitWorld() || event.sound == null) {
             return;
         }
         String name = event.sound.getSoundLocation().getResourcePath();
-        if (on(Module.AUTO_FISH) && name.equals("random.splash") && world == mc.theWorld
-            && mc.thePlayer.fishEntity != null && mc.thePlayer.fishEntity.getDistanceSq(event.sound.getXPosF(),
-                event.sound.getYPosF(), event.sound.getZPosF()) < 1) {
-            nextFish = now() + 3;
-        }
         if (on(Module.SOUND_REMOVER)) {
             int mode = value(Option.TRACKER_SOUND);
             if ((mode != 1 && name.equals("ambient.weather.thunder")) || (mode != 0 && name.startsWith("note."))) {
@@ -335,31 +335,48 @@ public final class PitGameplay {
     }
 
     private void loot(GuiChest gui, long now) {
-        if (now < nextLoot || mc.thePlayer.inventory.getItemStack() != null
-            || !(gui.inventorySlots instanceof ContainerChest)
-            || !((ContainerChest) gui.inventorySlots).getLowerChestInventory().getDisplayName().getUnformattedText().toLowerCase(Locale.ROOT).contains("care package")) {
+        if (mc.thePlayer.inventory.getItemStack() != null || !(gui.inventorySlots instanceof ContainerChest)) {
             return;
         }
-        Container container = gui.inventorySlots;
+        ContainerChest container = (ContainerChest) gui.inventorySlots;
+        String title = StringUtils.stripControlCodes(container.getLowerChestInventory().getDisplayName()
+            .getUnformattedText()).trim().toLowerCase(Locale.ROOT);
+        boolean carePackage = title.startsWith("care package");
+        if (!carePackage && !title.equals("chest") && !title.equals("large chest")) {
+            return;
+        }
+        if (container != lootContainer) {
+            lootContainer = container;
+            previousLootSlot = -1;
+            nextLoot = now + controls.value(Option.LOOT_DELAY);
+        }
+        if (now < nextLoot) {
+            return;
+        }
         Slot best = null;
         int priority = 6;
-        for (Object object : container.inventorySlots) {
-            Slot slot = (Slot) object;
-            if (slot.inventory == mc.thePlayer.inventory || !slot.getHasStack()) {
+        double shortest = Double.MAX_VALUE;
+        for (Slot slot : container.inventorySlots) {
+            if (slot.inventory == mc.thePlayer.inventory || !slot.getHasStack() || !slot.canTakeStack(mc.thePlayer)) {
                 continue;
             }
-            String name = PitItems.name(slot.getStack()).toLowerCase(Locale.ROOT);
-            int rank = name.contains("sword") ? 0 : name.contains("bow") ? 1 : name.contains("pants") ? 2
-                : name.contains("xp") || name.contains("exp") ? 3 : name.contains("gold") ? 4 : 5;
-            if (rank < priority) {
+            int rank = carePackage ? lootPriority(slot.getStack()) : 0;
+            double distance = chestSlotDistance(previousLootSlot, slot.slotNumber);
+            if (rank < priority || (rank == priority && distance < shortest)) {
                 best = slot;
                 priority = rank;
+                shortest = distance;
             }
         }
         if (best == null) {
+            if (controls.value(Option.LOOT_KEEP_OPEN) == 0) {
+                mc.thePlayer.closeScreen();
+            }
             return;
         }
-        nextLoot = now + 4;
+        // OpenVape's cursor-travel delay grows by 30 ms per slot beyond three slots.
+        nextLoot = now + controls.value(Option.LOOT_DELAY) + (shortest < 3.0 ? 0 : (long) (shortest * 30.0));
+        previousLootSlot = best.slotNumber;
         if (!on(Module.SLOT_LOCK)) {
             mc.playerController.windowClick(container.windowId, best.slotNumber, 0, 1, mc.thePlayer);
             return;
@@ -372,6 +389,20 @@ public final class PitGameplay {
                 return;
             }
         }
+    }
+
+    private static double chestSlotDistance(int previousSlot, int nextSlot) {
+        return previousSlot < 0 ? nextSlot / 100.0
+            : Math.hypot(previousSlot % 9 - nextSlot % 9, previousSlot / 9 - nextSlot / 9);
+    }
+
+    static int lootPriority(ItemStack stack) {
+        if (stack.getItem() instanceof ItemSword) return 0;
+        if (stack.getItem() instanceof ItemBow) return 1;
+        if (PitItems.armor(stack, 1)) return 2;
+        if (stack.getItem() == Items.experience_bottle) return 3;
+        if (stack.getItem() == Items.gold_ingot) return 4;
+        return 5;
     }
 
     private void serverCommands() {
@@ -453,7 +484,7 @@ public final class PitGameplay {
                 && mc.thePlayer.getDistanceSqToEntity(player) <= range * range) {
                 current.add(player.getUniqueID());
                 if (!nearby.contains(player.getUniqueID())) {
-                    boolean venom = PitItems.wearing(player, "venom");
+                    boolean venom = PitItems.pantsEnchant(player, "Combo: Venom");
                     mod.chat((venom ? "Venom nearby: " : "Enemy nearby: ") + player.getName());
                     if (nearby.isEmpty() || venom) {
                         mc.thePlayer.playSound("random.orb", .65f, venom ? .65f : 1.1f);
@@ -477,21 +508,19 @@ public final class PitGameplay {
         }
         String lower = line.toLowerCase(Locale.ROOT);
         long now = now();
-        Matcher effect = EFFECT.matcher(line);
+        int venomSeconds = incomingEffectSeconds(line, true);
+        int pinSeconds = incomingEffectSeconds(line, false);
+        if (venomSeconds > 0) venomUntil = now + 20L * venomSeconds;
+        if (pinSeconds > 0) pinUntil = now + 20L * pinSeconds;
+        if (lower.startsWith("your venom wore off") || lower.equals("venom expired") || lower.equals("venom expired!")) {
+            venomUntil = 0;
+        }
+        Matcher effect = OTHER_EFFECT.matcher(line);
         if (effect.matches() && !effect.group(2).equalsIgnoreCase("you")) {
-            boolean venom = effect.group(1).equalsIgnoreCase("venom");
-            (venom ? venomed : pinned).put(effect.group(2).toLowerCase(Locale.ROOT),
-                now + 20L * duration(line, venom ? 12 : 5));
-        } else {
-            if ((lower.startsWith("venom!") && !lower.startsWith("venom! you venomed")
-                && !lower.startsWith("venom! you have venomed")) || lower.startsWith("you have been venomed")
-                || lower.startsWith("you were venomed")) {
-                venomUntil = now + 20 * duration(line, 12);
-            } else if (lower.startsWith("your venom wore off") || lower.startsWith("venom expired")) {
-                venomUntil = 0;
-            }
-            if (lower.startsWith("pin down!") || lower.startsWith("you have been pinned") || lower.startsWith("you were pinned")) {
-                pinUntil = now + 20 * duration(line, 5);
+            int seconds = duration(line, 0);
+            if (seconds > 0) {
+                boolean venom = effect.group(1).equalsIgnoreCase("venom");
+                (venom ? venomed : pinned).put(effect.group(2).toLowerCase(Locale.ROOT), now + 20L * seconds);
             }
         }
         Matcher denick = DENICK.matcher(line);
@@ -570,6 +599,11 @@ public final class PitGameplay {
         }
     }
 
+    static int incomingEffectSeconds(String line, boolean venom) {
+        line = line.replace('’', '\'').replaceFirst("(?i)\\byou've been ", "you have been ");
+        return (venom ? SELF_VENOM : SELF_PIN).matcher(line).matches() ? duration(line, 0) : 0;
+    }
+
     private void trackEvent(String line, long now) {
         Matcher ended = EVENT_ENDED.matcher(line);
         if (ended.matches()) {
@@ -599,7 +633,8 @@ public final class PitGameplay {
     }
 
     private void readEventMenu(long now) {
-        if (!(mc.currentScreen instanceof GuiChest)) {
+        if (!(mc.currentScreen instanceof GuiChest)
+            || !(((GuiChest) mc.currentScreen).inventorySlots instanceof ContainerChest)) {
             eventMenu = null;
             return;
         }
@@ -728,22 +763,6 @@ public final class PitGameplay {
         lastSend = System.currentTimeMillis();
         mc.thePlayer.sendChatMessage(message);
         return true;
-    }
-
-    static String macroKey(Module module) {
-        switch (module) {
-            case CHAT_MACRO: return "macro";
-            case CHAT_MACRO_TWO: return "macro2";
-            case CHAT_MACRO_THREE: return "macro3";
-            default: return null;
-        }
-    }
-
-    void macro(Module module) {
-        String key = macroKey(module);
-        if (!send(pref(key))) {
-            mod.notice("Set a message with /pittools " + key + " or wait to send again");
-        }
     }
 
     private static int duration(String text, int fallback) {
@@ -883,15 +902,6 @@ public final class PitGameplay {
                 }
                 value = value.toLowerCase(Locale.ROOT).replaceAll("[ ,]+", ",");
                 break;
-            case "denick":
-                if (args.length < 2 || args.length > 3 || !PLAYER.matcher(args[1]).matches()
-                    || args.length == 3 && !PLAYER.matcher(args[2]).matches()) {
-                    return false;
-                }
-                key = "denick." + args[1].toLowerCase(Locale.ROOT);
-                value = args.length == 3 ? args[2] : "";
-                break;
-            case "denick-command":
             case "modchat-command":
                 if (!value.isEmpty() && !value.matches("/[A-Za-z][\\w-]*(?: [\\w-]+){0,4}")) {
                     return false;
@@ -906,10 +916,6 @@ public final class PitGameplay {
                 if (!value.isEmpty() && !value.matches("/(?:play|server|lobby|hub)(?: [\\w-]+){0,5}")) {
                     return false;
                 }
-                break;
-            case "macro":
-            case "macro2":
-            case "macro3":
                 break;
             case "modchat":
                 String command = pref("modchat-command");
@@ -1208,9 +1214,9 @@ public final class PitGameplay {
         if (on(Module.PLAYER_GROUPS)) {
             group(lines, "Friends", p -> !enemy(p));
             group(lines, "Enemies", this::enemy);
-            group(lines, "Regularity", p -> PitItems.has(p.getHeldItem(), "regularity") || PitItems.wearing(p, "regularity"));
-            group(lines, "Venom", p -> PitItems.wearing(p, "venom"));
-            group(lines, "Dark", p -> PitItems.wearing(p, "dark pants"));
+            group(lines, "Regularity", p -> PitItems.pantsEnchant(p, "Regularity"));
+            group(lines, "Venom", p -> PitItems.pantsEnchant(p, "Combo: Venom"));
+            group(lines, "Dark", p -> PitItems.darkPants(p.getCurrentArmor(1)));
             group(lines, "Bounty Hunters", this::bountyHunter);
         }
         mod.combat.addHud(lines);

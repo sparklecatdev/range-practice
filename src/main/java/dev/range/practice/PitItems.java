@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.Container;
@@ -13,9 +14,14 @@ import net.minecraft.inventory.ContainerPlayer;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemArmor;
+import net.minecraft.item.ItemBow;
+import net.minecraft.item.ItemPotion;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemSword;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.potion.Potion;
+import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.StringUtils;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
@@ -35,10 +41,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class PitItems {
-    private static final Pattern LIVES = Pattern.compile("\\blives?\\s*:?\\s*(\\d{1,3})\\b|\\b(\\d{1,3})/\\d{1,3}\\s+lives?\\b",
+    private static final Pattern LIVES = Pattern.compile("^(?:lives?\\s*:\\s*(\\d{1,3})(?:\\s*/\\s*\\d{1,3})?|(\\d{1,3})\\s*/\\s*\\d{1,3}\\s+lives?)$",
         Pattern.CASE_INSENSITIVE);
-    private static final Pattern ENCHANT = Pattern.compile("([A-Za-z][A-Za-z '’-]{1,26}) (I{1,3}|IV|V)");
-    private static final Pattern PROC_CADENCE = Pattern.compile("^(?:each|every)\\s+(\\w+)\\s+(?:hit|strike)\\b");
+    private static final Pattern LEGACY_ENCHANT = Pattern.compile("([A-Za-z][A-Za-z '’-]{1,26}) (I{1,3}|IV|V)");
+    private static final Pattern ENCHANT = Pattern.compile("(?:RARE!\\s*)?[A-Za-z][A-Za-z '’!&:\\-]{1,36} (?:III|II|I|IV|V)");
+    private static final Pattern ENCHANT_TIER = Pattern.compile("^(.+?)\\s+(III|II|I|IV|V)$");
+    private static final Pattern PROC_CADENCE = Pattern.compile("\\b(?:each|every)\\s+(\\w+)\\s+(?:hit|strike|melee hit)\\b");
+    private static final Pattern COOLDOWN = Pattern.compile("\\b(\\d{1,3})\\s*(?:s|sec(?:ond)?s?)\\s+cooldown\\b");
     private static final List<String> ORDINALS = Arrays.asList("first", "second", "third", "fourth",
         "fifth", "sixth", "seventh", "eighth");
     private static final Pattern TIER_COLOR = Pattern.compile("\\b(?:tier (?:iii|3)|t3)\\b.*?\\b(red|orange|yellow|lime|green|blue|aqua|cyan|purple|pink|white|black|gray|grey|brown|dark|sewer)\\b", Pattern.CASE_INSENSITIVE);
@@ -72,48 +81,101 @@ public final class PitItems {
         return stack == null ? "" : StringUtils.stripControlCodes(stack.getDisplayName()).trim();
     }
 
-    static boolean has(ItemStack stack, String phrase) {
-        String needle = phrase.toLowerCase(Locale.ROOT);
-        if (name(stack).toLowerCase(Locale.ROOT).contains(needle)) {
-            return true;
+    static boolean named(ItemStack stack, String expected) {
+        return stack != null && stack.hasDisplayName() && name(stack).equalsIgnoreCase(expected);
+    }
+
+    static boolean armor(ItemStack stack, int index) {
+        return stack != null && stack.getItem() instanceof ItemArmor
+            && ((ItemArmor) stack.getItem()).armorType == 3 - index;
+    }
+
+    static boolean darkPants(ItemStack stack) {
+        return armor(stack, 1) && (hasEnchant(stack, "Somber") || named(stack, "Dark Pants")
+            || named(stack, "Fresh Dark Pants"));
+    }
+
+    static boolean combatSpade(ItemStack stack) {
+        return stack != null && stack.getItem() == Items.diamond_shovel && named(stack, "Combat Spade");
+    }
+
+    static boolean jumpPotion(ItemStack stack) {
+        if (stack == null || stack.getItem() != Items.potionitem || ItemPotion.isSplash(stack.getMetadata())) {
+            return false;
         }
-        for (String line : lore(stack)) {
-            if (line.toLowerCase(Locale.ROOT).contains(needle)) {
-                return true;
-            }
-        }
-        return false;
+        List<PotionEffect> effects = Items.potionitem.getEffects(stack);
+        return effects != null && effects.stream().anyMatch(effect -> effect.getPotionID() == Potion.jump.id)
+            || named(stack, "Jump Potion") || named(stack, "Potion of Jump IV") || named(stack, "Potion of Jump Boost IV");
     }
 
     static int lives(ItemStack stack) {
         for (String line : lore(stack)) {
             Matcher matcher = LIVES.matcher(line);
-            if (matcher.find()) {
+            if (matcher.matches()) {
                 return Integer.parseInt(matcher.group(1) == null ? matcher.group(2) : matcher.group(1));
             }
         }
         return -1;
     }
 
-    static int procHits(ItemStack stack, String enchant, String shorthand, int fallback) {
+    static boolean hasEnchant(ItemStack stack, String enchant) {
+        return enchantTier(stack, enchant) != 0;
+    }
+
+    static int enchantTier(ItemStack stack, String enchant) {
+        String expected = enchantKey(enchant);
+        for (String line : lore(stack)) {
+            int tier = headerTier(line, expected);
+            if (tier != 0) return tier;
+        }
+        return 0;
+    }
+
+    static int procHits(ItemStack stack, String enchant, int fallback) {
+        Matcher cadence = PROC_CADENCE.matcher(enchantDescription(stack, enchant));
+        if (cadence.find()) {
+            String word = cadence.group(1);
+            int hits = ORDINALS.indexOf(word) + 1;
+            if (word.matches("[2-9](?:nd|rd|th)?")) hits = word.charAt(0) - '0';
+            if (hits >= 2) return hits;
+        }
+        return fallback;
+    }
+
+    static int enchantCooldown(ItemStack stack, String enchant, int fallback) {
+        Matcher cooldown = COOLDOWN.matcher(enchantDescription(stack, enchant));
+        return cooldown.find() ? Integer.parseInt(cooldown.group(1)) : fallback;
+    }
+
+    private static String enchantDescription(ItemStack stack, String enchant) {
         List<String> lines = lore(stack);
+        String expected = enchantKey(enchant);
         for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i).toLowerCase(Locale.ROOT).replace('’', '\'');
-            if (line.startsWith("rare! ")) {
-                line = line.substring(6);
-            }
-            if (line.equals(enchant) || line.equals(enchant + " i") || line.equals(enchant + " ii")
-                || line.equals(enchant + " iii")) {
-                String description = i + 1 < lines.size() ? lines.get(i + 1) : "";
-                if (i + 2 < lines.size()) {
-                    description += " " + lines.get(i + 2);
+            if (headerTier(lines.get(i), expected) != 0) {
+                StringBuilder description = new StringBuilder();
+                for (int next = i + 1; next < lines.size(); next++) {
+                    String line = lines.get(next);
+                    if (line.isEmpty() || line.startsWith("RARE!") || ENCHANT.matcher(line).matches()) break;
+                    description.append(line.toLowerCase(Locale.ROOT)).append(' ');
                 }
-                Matcher cadence = PROC_CADENCE.matcher(description.trim().toLowerCase(Locale.ROOT));
-                int hits = cadence.find() ? ORDINALS.indexOf(cadence.group(1)) + 1 : 0;
-                return hits >= 2 ? hits : fallback;
+                return description.toString();
             }
         }
-        return has(stack, shorthand) ? fallback : 0;
+        return "";
+    }
+
+    private static int headerTier(String line, String expected) {
+        String header = line.replaceFirst("(?i)^RARE!\\s*", "");
+        Matcher ranked = ENCHANT_TIER.matcher(header);
+        if (ranked.matches() && enchantKey(ranked.group(1)).equals(expected)) {
+            return Arrays.asList("I", "II", "III", "IV", "V").indexOf(ranked.group(2)) + 1;
+        }
+        return enchantKey(header).equals(expected) ? -1 : 0;
+    }
+
+    private static String enchantKey(String text) {
+        return text.toLowerCase(Locale.ROOT).replace('’', '\'').replaceFirst("!+$", "")
+            .replaceAll("\\s*:\\s*", ": ").trim();
     }
 
     static List<String> enchants(ItemStack stack) {
@@ -126,13 +188,9 @@ public final class PitItems {
         return names;
     }
 
-    static boolean wearing(EntityPlayer player, String phrase) {
-        for (int i = 0; i < 4; i++) {
-            if (has(player.getCurrentArmor(i), phrase)) {
-                return true;
-            }
-        }
-        return false;
+    static boolean pantsEnchant(EntityPlayer player, String enchant) {
+        ItemStack pants = player.getCurrentArmor(1);
+        return armor(pants, 1) && hasEnchant(pants, enchant);
     }
 
     static String equipment(EntityPlayer player) {
@@ -153,23 +211,40 @@ public final class PitItems {
             || controls.pitPreferences.containsKey(protectionKey(stack)));
     }
 
-    private static boolean mystic(ItemStack stack) {
-        return stack != null && (lives(stack) >= 0 || has(stack, "mystic") || has(stack, "fresh ") || has(stack, "dark pants"));
+    static boolean mystic(ItemStack stack) {
+        if (stack == null) return false;
+        Item item = stack.getItem();
+        if (!(item instanceof ItemArmor || item instanceof ItemSword || item instanceof ItemBow)) {
+            return false;
+        }
+        String name = name(stack).toLowerCase(Locale.ROOT);
+        return lives(stack) >= 0 || darkPants(stack) || name.startsWith("mystic ")
+            || name.matches("fresh (?:mystic sword|mystic bow|[a-z]+ pants)");
     }
 
     private static String protectionKey(ItemStack stack) {
         String item = Item.itemRegistry.getNameForObject(stack.getItem()) + ":"
             + (stack.getHasSubtypes() ? stack.getMetadata() : 0);
+        String id = itemId(stack);
+        if (!id.isEmpty()) {
+            return "protect." + UUID.nameUUIDFromBytes((item + ":" + id).getBytes(StandardCharsets.UTF_8));
+        }
+        List<String> originalHeaders = new ArrayList<>();
+        for (String line : lore(stack)) {
+            if (LEGACY_ENCHANT.matcher(line).matches()) originalHeaders.add(line);
+        }
+        String identity = item + ":" + name(stack) + ":" + String.join("|", originalHeaders);
+        return "protect." + UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String itemId(ItemStack stack) {
         if (stack.hasTagCompound()) {
             for (String field : new String[]{"item_uuid", "uuid", "UUID"}) {
                 String id = stack.getTagCompound().getString(field);
-                if (!id.isEmpty()) {
-                    return "protect." + UUID.nameUUIDFromBytes((item + ":" + id).getBytes(StandardCharsets.UTF_8));
-                }
+                if (!id.isEmpty()) return id;
             }
         }
-        String identity = item + ":" + name(stack) + ":" + String.join("|", enchants(stack));
-        return "protect." + UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
+        return "";
     }
 
     void toggleProtection() {
@@ -190,7 +265,7 @@ public final class PitItems {
     int find(int limit, Predicate<ItemStack> matches) {
         for (int i = 0; i < limit; i++) {
             ItemStack stack = mc.thePlayer.inventory.getStackInSlot(i);
-            if (stack != null && !locked(i) && matches.test(stack)) {
+            if (stack != null && stack.stackSize > 0 && !locked(i) && matches.test(stack)) {
                 return i;
             }
         }
@@ -200,6 +275,13 @@ public final class PitItems {
     boolean canSwap() {
         EntityPlayerSP player = mc.thePlayer;
         return player != null && player.openContainer == player.inventoryContainer && player.inventory.getItemStack() == null;
+    }
+
+    void swapInventorySlotToHotbar(int source, int hotbar) {
+        if (source < 9 || source >= 36 || hotbar < 0 || hotbar >= 9 || locked(hotbar) || !canSwap()) return;
+        EntityPlayerSP player = mc.thePlayer;
+        if (player.inventory.getStackInSlot(source) == null && player.inventory.getStackInSlot(hotbar) == null) return;
+        mc.playerController.windowClick(player.inventoryContainer.windowId, source, hotbar, 2, player);
     }
 
     Swap equip(int slot, int armor) {
@@ -228,6 +310,10 @@ public final class PitItems {
     }
 
     boolean restore(Swap record) {
+        return restore(record, false);
+    }
+
+    boolean restore(Swap record, boolean consumedArmor) {
         if (record == null || !canSwap()) {
             return record == null;
         }
@@ -236,9 +322,13 @@ public final class PitItems {
             return false;
         }
         Container inventory = mc.thePlayer.inventoryContainer;
-        if (same(inventory.getSlot(record.source).getStack(), record.original)
-            && same(inventory.getSlot(record.destination).getStack(), record.equipped)) {
-            exchange(record.destination, record.source);
+        ItemStack worn = inventory.getSlot(record.destination).getStack();
+        if (sameGear(inventory.getSlot(record.source).getStack(), record.original)) {
+            if (sameGear(worn, record.equipped)) {
+                exchange(record.destination, record.source);
+            } else if (consumedArmor && worn == null && record.original != null) {
+                exchange(record.source, record.destination);
+            }
         }
         return true;
     }
@@ -252,12 +342,12 @@ public final class PitItems {
         }
     }
 
-    private static boolean same(ItemStack one, ItemStack two) {
+    static boolean sameGear(ItemStack one, ItemStack two) {
         if (one == null || two == null) {
             return one == two;
         }
         return one.getItem() == two.getItem() && (!one.getHasSubtypes() || one.getMetadata() == two.getMetadata())
-            && name(one).equals(name(two)) && enchants(one).equals(enchants(two));
+            && itemId(one).equals(itemId(two)) && name(one).equals(name(two)) && enchants(one).equals(enchants(two));
     }
 
     boolean rightSwap() {
@@ -271,12 +361,16 @@ public final class PitItems {
 
     @SubscribeEvent
     public void onInventoryMouse(GuiScreenEvent.MouseInputEvent.Pre event) {
-        if (!(event.gui instanceof GuiContainer) || !mod.engine.inPitWorld()) {
+        if (!(event.gui instanceof GuiContainer)) return;
+        GuiContainer gui = (GuiContainer) event.gui;
+        int button = Mouse.getEventButton();
+        if (button >= 0 && Mouse.getEventButtonState() && inventorySwapBind(gui, button - 100)
+            && swapHoveredInventorySlot(mouseSlot(gui), false)) {
+            event.setCanceled(true);
             return;
         }
-        GuiContainer gui = (GuiContainer) event.gui;
+        if (!mod.engine.inPitWorld()) return;
         Slot slot = mouseSlot(gui);
-        int button = Mouse.getEventButton();
         if (!Mouse.getEventButtonState()) {
             if (button < 0) {
                 event.setCanceled(locked(slot));
@@ -315,6 +409,16 @@ public final class PitItems {
 
     private ItemStack ownerStack;
     private long ownerUntil;
+
+    boolean allowsRepeatedShiftClick(GuiContainer gui, int mouseX, int mouseY) {
+        if (!active(Module.SLOT_LOCK) && !active(Module.DROP_FIX)) {
+            return true;
+        }
+        Slot slot = mouseSlot(gui, mouseX, mouseY);
+        return !locked(slot) && !shiftCouldFillLocked(gui, slot)
+            && (slot != null || insideContainer(gui, mouseX, mouseY)
+                || !protectedDrop(mc.thePlayer.inventory.getItemStack()));
+    }
 
     private boolean locked(Slot slot) {
         return slot != null && slot.inventory == mc.thePlayer.inventory && locked(slot.getSlotIndex());
@@ -393,10 +497,16 @@ public final class PitItems {
     }
 
     private Slot mouseSlot(GuiContainer gui) {
+        int mouseX = Mouse.getEventX() * gui.width / mc.displayWidth;
+        int mouseY = gui.height - Mouse.getEventY() * gui.height / mc.displayHeight - 1;
+        return mouseSlot(gui, mouseX, mouseY);
+    }
+
+    Slot mouseSlot(GuiContainer gui, int mouseX, int mouseY) {
         try {
             inventoryFields();
-            int x = Mouse.getEventX() * gui.width / mc.displayWidth - guiLeft.getInt(gui);
-            int y = gui.height - Mouse.getEventY() * gui.height / mc.displayHeight - 1 - guiTop.getInt(gui);
+            int x = mouseX - guiLeft.getInt(gui);
+            int y = mouseY - guiTop.getInt(gui);
             for (Slot slot : gui.inventorySlots.inventorySlots) {
                 if (x >= slot.xDisplayPosition - 1 && x < slot.xDisplayPosition + 17
                     && y >= slot.yDisplayPosition - 1 && y < slot.yDisplayPosition + 17) {
@@ -412,6 +522,10 @@ public final class PitItems {
     private boolean insideContainer(GuiContainer gui) {
         int x = Mouse.getEventX() * gui.width / mc.displayWidth;
         int y = gui.height - Mouse.getEventY() * gui.height / mc.displayHeight - 1;
+        return insideContainer(gui, x, y);
+    }
+
+    private boolean insideContainer(GuiContainer gui, int x, int y) {
         try {
             inventoryFields();
             int left = guiLeft.getInt(gui);
@@ -437,12 +551,15 @@ public final class PitItems {
 
     @SubscribeEvent
     public void onInventoryKey(GuiScreenEvent.KeyboardInputEvent.Pre event) {
-        if (!(event.gui instanceof GuiContainer) || !mod.engine.inPitWorld() || !Keyboard.getEventKeyState()) {
-            return;
-        }
+        if (!(event.gui instanceof GuiContainer) || !Keyboard.getEventKeyState()) return;
         GuiContainer gui = (GuiContainer) event.gui;
         Slot slot = gui.getSlotUnderMouse();
         int key = Keyboard.getEventKey();
+        if (inventorySwapBind(gui, key) && swapHoveredInventorySlot(slot, Keyboard.isRepeatEvent())) {
+            event.setCanceled(true);
+            return;
+        }
+        if (!mod.engine.inPitWorld()) return;
         for (int i = 0; i < 9; i++) {
             if (key == mc.gameSettings.keyBindsHotbar[i].getKeyCode()
                 && (locked(i) || slot != null && slot.inventory == mc.thePlayer.inventory && locked(slot.getSlotIndex()))) {
@@ -459,6 +576,20 @@ public final class PitItems {
             mod.notice("Place the mystic in a slot before closing");
             event.setCanceled(true);
         }
+    }
+
+    private boolean inventorySwapBind(GuiContainer gui, int key) {
+        return gui instanceof GuiInventory && key != 0 && controls.keys.get(Module.INVENTORY_SWAP) == key
+            && mod.engine.inventorySwapEnabled() && mod.engine.canPlay() && canSwap()
+            && mc.thePlayer.isEntityAlive() && !mc.thePlayer.isSpectator() && !mod.overlay.cameraActive();
+    }
+
+    private boolean swapHoveredInventorySlot(Slot slot, boolean repeat) {
+        if (slot == null || slot.inventory != mc.thePlayer.inventory) return false;
+        int source = slot.getSlotIndex();
+        if (source < 9 || source >= 36) return false;
+        if (!repeat) swapInventorySlotToHotbar(source, source % 9);
+        return true;
     }
 
     @SubscribeEvent
@@ -522,7 +653,7 @@ public final class PitItems {
         if (active(Module.LOW_LIFE) && remaining >= 0 && remaining <= 2) {
             event.toolTip.set(0, "§c" + StringUtils.stripControlCodes(event.toolTip.get(0)));
         }
-        if (has(stack, "fresh")) {
+        if (mystic(stack) && name(stack).toLowerCase(Locale.ROOT).startsWith("fresh ")) {
             for (String line : lore(stack)) {
                 Matcher required = TIER_COLOR.matcher(line);
                 if (required.find()) {

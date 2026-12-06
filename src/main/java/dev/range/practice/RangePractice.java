@@ -17,7 +17,6 @@ import net.minecraftforge.client.event.MouseEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.living.LivingEvent.LivingJumpEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.Mod;
@@ -36,7 +35,7 @@ import java.util.UUID;
 @Mod(modid = "rangepractice", name = "Range Practice", version = RangePractice.VERSION,
     acceptedMinecraftVersions = "[1.8.9]", clientSideOnly = true)
 public final class RangePractice {
-    static final String VERSION = "1.1.3";
+    static final String VERSION = "1.6.0";
     final Controls controls = new Controls();
     SettingsStore store;
     PracticeEngine engine;
@@ -50,7 +49,7 @@ public final class RangePractice {
     private Minecraft mc;
     private KeyBinding menu;
     private KeyBinding pickPlayer;
-    private KeyBinding restoreVenom, lockTarget, pauseCombat;
+    private KeyBinding lockTarget, pauseCombat;
     private boolean openStreakSettings;
     private Logger log;
 
@@ -74,11 +73,10 @@ public final class RangePractice {
         combat = new PitCombat(mc, this, items);
         pit = new PitGameplay(mc, this);
         overlay = new PitOverlay(mc, this);
-        menu = new KeyBinding("Open Range Practice", Keyboard.KEY_RSHIFT, "Range Practice");
+        menu = new KeyBinding("Open Range Practice", Keyboard.KEY_RBRACKET, "Range Practice");
         pickPlayer = new KeyBinding("Pick Player", Keyboard.KEY_P, "Range Practice");
         ClientRegistry.registerKeyBinding(menu);
         ClientRegistry.registerKeyBinding(pickPlayer);
-        restoreVenom = pitKey("Restore Venom Gear", Keyboard.KEY_F6);
         lockTarget = pitKey("Lock Combat Target", Keyboard.KEY_F7);
         pauseCombat = pitKey("Pause Combat Automation", Keyboard.KEY_F8);
         ClientCommandHandler.instance.registerCommand(new CommandBase() {
@@ -113,7 +111,7 @@ public final class RangePractice {
 
             @Override
             public String getCommandUsage(ICommandSender sender) {
-                return "/pittools <spawn|ring|party|follow|lobby|macro|macro2|macro3|modchat|modchat-command|alias|rank|level|prestige|name|chat|denick|denick-command|scammers|protect|streaks> [value]";
+                return "/pittools <spawn|ring|party|follow|lobby|modchat|modchat-command|alias|rank|level|prestige|name|chat|scammers|protect|streaks> [value]";
             }
 
             @Override
@@ -124,7 +122,7 @@ public final class RangePractice {
             @Override
             public void processCommand(ICommandSender sender, String[] args) throws WrongUsageException {
                 if (!engine.inPitWorld()) {
-                    chat("Open the Range Practice menu and turn on Pit Multiplayer in the Client tab.");
+                    chat("Open the Range Practice menu and turn on Pit Multiplayer in Settings.");
                 } else if (!pit.configure(args)) {
                     throw new WrongUsageException(getCommandUsage(sender));
                 }
@@ -154,7 +152,7 @@ public final class RangePractice {
 
     @SubscribeEvent
     public void onKey(InputEvent.KeyInputEvent event) {
-        if (mc.currentScreen != null || mc.thePlayer == null) {
+        if (mc.currentScreen != null || mc.thePlayer == null || !mc.inGameHasFocus) {
             return;
         }
         if (menu.isPressed()) {
@@ -192,7 +190,7 @@ public final class RangePractice {
 
     @SubscribeEvent
     public void onGameMouse(MouseEvent event) {
-        if (event.button < 0 || mc.currentScreen != null || !engine.inPitWorld()) {
+        if (event.button < 0 || mc.currentScreen != null || !mc.inGameHasFocus || !engine.inPitWorld()) {
             return;
         }
         int key = event.button - 100;
@@ -208,7 +206,7 @@ public final class RangePractice {
         KeyBinding pick = mc.gameSettings.keyBindPickBlock;
         KeyBinding drop = mc.gameSettings.keyBindDrop;
         boolean camera = overlay.cameraActive();
-        if (key == attack.getKeyCode() && (camera || mc.objectMouseOver != null && combat.blocks(mc.objectMouseOver.entityHit))) {
+        if (key == attack.getKeyCode() && (camera || combat.blocksManualAttack())) {
             clearInput(attack);
         } else if (key == use.getKeyCode() && (camera || combat.usePressed())) {
             clearInput(use);
@@ -232,17 +230,14 @@ public final class RangePractice {
 
     @SubscribeEvent
     public void onMouse(InputEvent.MouseInputEvent event) {
-        if (mc.currentScreen == null && mc.thePlayer != null && Mouse.getEventButton() >= 0 && Mouse.getEventButtonState()) {
+        if (mc.currentScreen == null && mc.thePlayer != null && mc.inGameHasFocus
+            && Mouse.getEventButton() >= 0 && Mouse.getEventButtonState()) {
             handleBind(Mouse.getEventButton() - 100);
         }
     }
 
     private void handleBind(int key) {
         if (key != 0 && engine.inPitWorld() && mc.thePlayer.isEntityAlive() && !overlay.cameraActive()) {
-            if (key == restoreVenom.getKeyCode()) {
-                combat.requestVenomRestore();
-                return;
-            }
             if (key == lockTarget.getKeyCode()) {
                 engine.toggleTargetLock();
                 return;
@@ -253,7 +248,7 @@ public final class RangePractice {
             }
         }
         for (Module module : Module.values()) {
-            if (key == 0 || controls.keys.get(module) != key
+            if (key == 0 || !module.included() || controls.keys.get(module) != key
                 || (!engine.canPlay() && module != Module.HUD_PLAYERS && module != Module.HUD_PICKED
                     && module != Module.HUD_TARGET)) {
                 continue;
@@ -261,13 +256,9 @@ public final class RangePractice {
             if (module == Module.INVENTORY_SWAP) {
                 engine.inventorySwap();
             } else if (module == Module.ARMA_SWAP || module == Module.PANT_SWAP || module == Module.SWORD_SWAP
-                || module == Module.DARK_SWAP || PitGameplay.macroKey(module) != null) {
+                || module == Module.DARK_SWAP) {
                 if (engine.inPitWorld() && !overlay.cameraActive() && controls.active(module) && !controls.locked.get(module)) {
-                    if (PitGameplay.macroKey(module) != null) {
-                        pit.macro(module);
-                    } else {
-                        combat.action(module);
-                    }
+                    combat.action(module);
                 }
             } else {
                 toggle(module, true);
@@ -294,22 +285,11 @@ public final class RangePractice {
             overlay.tick();
             pit.tick();
             engine.tick();
-            combat.finishInput();
-        }
-    }
-
-    @SubscribeEvent
-    public void onJump(LivingJumpEvent event) {
-        if (event.entityLiving == mc.thePlayer) {
-            engine.recordJump();
         }
     }
 
     @SubscribeEvent
     public void onAttack(AttackEntityEvent event) {
-        if (event.target instanceof IMob && engine.blocksSprintAttack(event.entityPlayer)) {
-            event.setCanceled(true);
-        }
         if (event.entityPlayer == mc.thePlayer && engine.inPitWorld()) {
             if (overlay.cameraActive() || combat.blocks(event.target)) {
                 event.setCanceled(true);
@@ -345,19 +325,20 @@ public final class RangePractice {
     @SubscribeEvent
     public void onHud(RenderGameOverlayEvent.Post event) {
         if (event.type == RenderGameOverlayEvent.ElementType.ALL && mc.thePlayer != null
-            && mc.currentScreen == null && !mc.gameSettings.showDebugInfo
+            && mc.currentScreen == null && mc.inGameHasFocus && !mc.gameSettings.showDebugInfo
             && !mc.gameSettings.hideGUI) {
             hud.draw(event.resolution.getScaledWidth(), event.resolution.getScaledHeight(), false);
         }
     }
 
     void toggle(Module module, boolean fromKey) {
+        if (!module.included()) return;
         if (!controls.toggle(module)) {
             notice(module.label + " is locked");
             return;
         }
         String message = module.label + (controls.enabled.get(module) ? " enabled" : " disabled");
-        if (controls.enabled.get(module) && !controls.active(module)) {
+        if (controls.enabled.get(module) && !controls.configuredOn(module)) {
             message += "  |  Enable " + module.parent.label;
         }
         notice(message);
