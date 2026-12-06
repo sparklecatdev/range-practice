@@ -213,18 +213,16 @@ public final class PitOverlay {
         if (!mod.engine.inPitWorld() || world != mc.theWorld || mc.gameSettings.hideGUI) {
             return;
         }
-        boolean itemEsp = on(Module.ITEM_ESP);
         boolean cherries = on(Module.CHERRY_ESP);
         EntityPlayer locked = mod.engine.lockedPlayer();
         boolean bountyHunters = on(Module.BOUNTY_HUNTERS);
-        boolean playerEsp = on(Module.PLAYER_ESP);
         boolean chams = on(Module.CHAMS);
         EntityPlayer streak = on(Module.STREAK_HELPER) ? streakTarget() : null;
-        boolean players = playerEsp || chams || bountyHunters || locked != null || streak != null;
+        boolean players = chams || bountyHunters || locked != null || streak != null;
         boolean ring = on(Module.RING_HELPER) && mod.pit.ring() != null;
         boolean barriers = on(Module.BARRIER_ESP);
         boolean blockEsp = on(Module.BLOCK_ESP);
-        if (!itemEsp && !cherries && !players && !ring && (!barriers && !blockEsp || blocks.isEmpty())) {
+        if (!cherries && !players && !ring && (!barriers && !blockEsp || blocks.isEmpty())) {
             return;
         }
         RenderManager view = mc.getRenderManager();
@@ -248,15 +246,12 @@ public final class PitOverlay {
                 });
             }
             if (ring) drawRing(x, y, z);
-            if (itemEsp || cherries) {
+            if (cherries) {
                 for (Entity entity : world.loadedEntityList) {
                     if (entity instanceof EntityItem && entity.getDistanceSq(x, y, z) <= 900) {
                         ItemStack stack = ((EntityItem) entity).getEntityItem();
-                        if (cherries && PitItems.named(stack, "Cherry")) {
+                        if (PitItems.named(stack, "Cherry")) {
                             outline(position(entity, event.partialTicks, x, y, z), 0xff5577);
-                        } else if (itemEsp && (PitItems.mystic(stack)
-                            || PitItems.named(stack, "Raffle Ticket") || stack.getItem() == Items.gold_ingot)) {
-                            outline(position(entity, event.partialTicks, x, y, z), 0xffcf6e);
                         }
                     }
                 }
@@ -267,7 +262,7 @@ public final class PitOverlay {
                         continue;
                     }
                     boolean bountyHunter = bountyHunters && mod.pit.bountyHunter(player);
-                    boolean outlined = playerEsp || player == streak || player == locked || bountyHunter;
+                    boolean outlined = player == streak || player == locked || bountyHunter;
                     if (!chams && !outlined) continue;
 
                     int color = player == locked ? 0xef6481 : bountyHunter ? 0xffa34d : player == streak ? 0xffdc6b : color(player);
@@ -308,21 +303,15 @@ public final class PitOverlay {
             }
         } else if (player != mc.thePlayer && show(player) && mc.getRenderViewEntity() != null
             && mc.getRenderViewEntity().getDistanceSqToEntity(player) <= 4096) {
+            if (on(Module.NAMETAGS)) return;
             String status = mod.pit.playerStatus(player);
             String realName = mod.pit.realName(player);
-            if (!on(Module.NAMETAGS) && status.isEmpty() && realName.isEmpty()) {
-                return;
-            }
+            if (status.isEmpty() && realName.isEmpty()) return;
             event.setCanceled(true);
             label(event.x, event.y + player.height + .40, event.z,
                 player.getDisplayName().getFormattedText() + (realName.isEmpty() ? "" : " §a(" + realName + ")")
-                    + (on(Module.NAMETAGS) ? " §f" + MathHelper.ceiling_float_int(player.getHealth()) + " HP" : "") + status,
+                    + status,
                 color(player));
-            String equipment = on(Module.NAMETAGS) ? PitItems.equipment(player) : "";
-            if (!equipment.isEmpty()) {
-                label(event.x, event.y + player.height + .72, event.z,
-                    RangeUi.font(mc).trimStringToWidth(equipment, 200), RangeUi.MUTED);
-            }
         }
     }
 

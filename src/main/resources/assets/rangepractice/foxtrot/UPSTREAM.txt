@@ -1,0 +1,7 @@
+Foxtrot by LineX Studios and its contributors
+https://github.com/LineX-Studios/Foxtrot
+Source revision de91af3bd004c117013d34c26d4992768d45e200
+
+This is an unofficial adaptation for Range Practice. LineX Studios does not
+endorse, support, or have an affiliation with this adaptation. The accompanying
+LICENSE and CREDITS.md contain the upstream notices.

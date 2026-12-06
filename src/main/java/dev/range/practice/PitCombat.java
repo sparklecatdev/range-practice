@@ -2,6 +2,9 @@ package dev.range.practice;
 
 import dev.range.practice.Controls.Module;
 import dev.range.practice.Controls.Option;
+import dev.range.practice.foxtrot.Hud.TelebowHUD;
+import dev.range.practice.foxtrot.Misc.AutoGhead;
+import dev.range.practice.foxtrot.Misc.AutoPantSwap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.settings.KeyBinding;
@@ -56,7 +59,7 @@ final class PitCombat {
     private boolean paused, venomRestored, restoreRequested;
     private Module pantsOwner;
     private Consumable autoConsumable;
-    private int swordReturn = -1, bulletReturn = -1, bulletSlot = -1, darkReturn = -1, darkSlot = -1;
+    private int swordReturn = -1, darkReturn = -1, darkSlot = -1;
     private ItemStack autoUse, bowStack;
     private int useSlot, useReturn;
     private long useUntil, nextUseAttempt, fireAt, nextDraw, telebowUntil, teleportUntil, lastHitAt, damageAt;
@@ -100,6 +103,8 @@ final class PitCombat {
 
         boolean matches(ItemStack stack) {
             if (stack == null || stack.stackSize <= 0 || item != null && stack.getItem() != item) return false;
+            if (this == GOLDEN_HEAD && AutoGhead.isGhead(stack)
+                || this == EGG && AutoGhead.isEgg(stack)) return true;
             for (String name : names) {
                 if (PitItems.named(stack, name)) return true;
             }
@@ -153,7 +158,7 @@ final class PitCombat {
             venomSlot = venomReturn = -1;
             venomRestored = restoreRequested = false;
             pantsOwner = null;
-            swordReturn = bulletReturn = darkReturn = -1;
+            swordReturn = darkReturn = -1;
             bowStack = autoUse = null;
             autoConsumable = null;
             useQueued = false;
@@ -258,7 +263,6 @@ final class PitCombat {
             podDamaged = false;
             cancelBow();
             endConsumable();
-            bullet(false);
         }
         mod.chat(paused ? "Combat automation paused" : "Combat automation resumed");
     }
@@ -277,7 +281,6 @@ final class PitCombat {
         }
         boolean swapped = items.rightSwap();
         if (!swapped) {
-            bullet(true);
             observeConsumable(player().getHeldItem());
         }
         useDown = true;
@@ -290,9 +293,6 @@ final class PitCombat {
         boolean right = RangePractice.physical(mc.gameSettings.keyBindUseItem);
         if (right && usePressed()) {
             return true;
-        }
-        if (!right || !on(Module.BULLET_TIME)) {
-            bullet(false);
         }
         useDown = right;
 
@@ -462,24 +462,6 @@ final class PitCombat {
         cooldowns.computeIfPresent(Consumable.EGG, (item, until) -> Math.max(now(), until - 5L * 20 * count));
     }
 
-    private void bullet(boolean right) {
-        if (bulletReturn >= 0 && (!right || !on(Module.BULLET_TIME)
-            || player().inventory.currentItem != bulletSlot)) {
-            if (player().inventory.currentItem == bulletSlot) {
-                player().inventory.currentItem = bulletReturn;
-            }
-            bulletReturn = -1;
-        }
-        if (right && !paused && !useDown && on(Module.BULLET_TIME) && !holdingBow() && venomSlot < 0) {
-            int slot = items.find(9, stack -> stack.getItem() instanceof ItemSword && PitItems.hasEnchant(stack, "Bullet Time"));
-            if (slot >= 0) {
-                bulletReturn = player().inventory.currentItem;
-                bulletSlot = slot;
-                player().inventory.currentItem = slot;
-            }
-        }
-    }
-
     private void autoArmor(EntityLivingBase target, boolean damaged) {
         if (player().isUsingItem() || !items.canSwap()) {
             return;
@@ -498,7 +480,7 @@ final class PitCombat {
         boolean usePhoenix = defensivePantsNeeded(health, maxHealth, value(Option.PHOENIX_HEALTH), value(Option.PHOENIX_RESTORE_HEALTH),
             pantsOwner == Module.AUTO_PHOENIX);
         boolean podEligible = on(Module.AUTO_POD) && usePod && !podTriggered
-            && (pantsOwner == Module.AUTO_POD || pantsWith("Escape Pod") >= 0);
+            && (pantsOwner == Module.AUTO_POD || podSlot() >= 0);
         podDamaged = podEligible && pantsOwner != Module.AUTO_POD
             && (damaged || podDamaged && controls.swapDelay(Module.AUTO_POD) > 0);
         ItemStack worn = player().getCurrentArmor(1);
@@ -541,7 +523,7 @@ final class PitCombat {
         }
         int slot;
         switch (wanted) {
-            case AUTO_POD: slot = pantsWith("Escape Pod"); break;
+            case AUTO_POD: slot = podSlot(); break;
             case AUTO_PHOENIX: slot = pantsWith("Phoenix"); break;
             case PAPARAZZI: slot = pantsWith("Paparazzi"); break;
             case AUTO_MISERY: slot = items.find(36, stack -> PitItems.darkPants(stack) && PitItems.hasEnchant(stack, "Misery")); break;
@@ -590,7 +572,6 @@ final class PitCombat {
             int slot = venomWeapon(stored) ? destination : items.find(36, PitCombat::venomWeapon);
             venomWeapon = items.weapon(slot, destination);
             if (venomWeapon != null || slot == destination) {
-                bullet(false);
                 venomReturn = player().inventory.currentItem;
                 venomSlot = destination;
                 player().inventory.currentItem = venomSlot;
@@ -646,6 +627,11 @@ final class PitCombat {
             }
         }
         restoreRequested &= pending || venomSlot >= 0;
+    }
+
+    private int podSlot() {
+        return items.find(36, stack -> PitItems.armor(stack, 1)
+            && (PitItems.hasEnchant(stack, "Escape Pod") || AutoPantSwap.isEscapePod(stack)));
     }
 
     private int pantsWith(String enchant) {
@@ -789,6 +775,7 @@ final class PitCombat {
         if (charge < 3 || !player().isSneaking() || now() < telebowUntil) return;
         int seconds = telebowSeconds(stack, value(Option.TELEBOW_SECONDS));
         if (seconds == 0) return;
+        TelebowHUD.instance.onArrowLoose(stack);
         telebowUntil = now() + 20L * seconds;
         teleportUntil = now() + 80;
         shotX = player().posX;
@@ -950,10 +937,7 @@ final class PitCombat {
             long chicken = cooldowns.getOrDefault(Consumable.CHICKEN, 0L) - now;
             if (chicken > 0) lines.add("Marvelous Chicken ~" + PitGameplay.seconds(chicken));
         }
-        long telebow = telebowUntil - now;
-        if (on(Module.TELEBOW_TIMER) && (telebow > 0 || holdingBow() && PitItems.hasEnchant(player().getHeldItem(), "Telebow"))) {
-            lines.add("Telebow " + (telebow > 0 ? "~" + PitGameplay.seconds(telebow) : "ready (est.)"));
-        }
+
         if (on(Module.DAMAGE_COUNTER) && now - damageAt <= 120 && damage > 0) {
             lines.add(String.format(Locale.ROOT, "Observed hit %.1f HP", damage));
         }

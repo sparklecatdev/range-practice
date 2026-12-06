@@ -24,8 +24,6 @@ import net.minecraft.inventory.ContainerChest;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
-import net.minecraft.potion.Potion;
-import net.minecraft.potion.PotionEffect;
 import net.minecraft.scoreboard.Score;
 import net.minecraft.scoreboard.ScoreObjective;
 import net.minecraft.scoreboard.ScorePlayerTeam;
@@ -76,12 +74,11 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 public final class PitGameplay {
     static final List<String> CLEARABLE = Collections.unmodifiableList(Arrays.asList(
         "spawn", "ring", "party", "follow", "lobby", "modchat-command", "alias", "rank",
-        "level", "prestige", "name", "scammers", "protect"));
+        "level", "prestige", "name", "friends", "enemies", "scammers", "protect"));
     private static final String ONECLIENT_DISCONNECTED =
         "org.polyfrost.polyplus.client.gui.screens.connection.DisconnectedShellScreen";
     private static final Pattern PLAYER = Pattern.compile("[A-Za-z0-9_]{1,16}");
@@ -92,7 +89,7 @@ public final class PitGameplay {
         Pattern.CASE_INSENSITIVE);
     private static final Pattern PARTY_ACCEPT = Pattern.compile("(?i)^/(?:p|party) accept ([a-z0-9_]{1,16})$");
     private static final Pattern SERVER_COMMAND = Pattern.compile("(?i)/[a-z][a-z0-9_:-]*(?: [a-z0-9_.:/-]+){0,5}");
-    private static final Pattern MATH = Pattern.compile("^(?:QUICK MATHS!?[!: ]+|Solve: )([0-9 .+*/%()xX×÷−-]{3,70})(?:\\s*=\\s*\\?)?\\s*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MATH = Pattern.compile("^(?:QUICK MATHS!?[!: ]+(?:Solve:\\s*)?|Solve: )([0-9 .+*/%^()xX×÷−-]{3,70})(?:\\s*=\\s*\\?)?\\s*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern GOLD = Pattern.compile("\\+([0-9,]+(?:\\.[0-9]+)?)g\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern LIFESTEAL = Pattern.compile("^lifesteal[!: ]+(?:healed you for |\\+)([0-9]+(?:\\.[0-9]+)?)\\s*(?:hp|health|hearts?)?.*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern DURATION = Pattern.compile("(\\d{1,3})\\s*(?:sec(?:onds?)?s?|s)\\b", Pattern.CASE_INSENSITIVE);
@@ -385,7 +382,14 @@ public final class PitGameplay {
     public void onInteract(PlayerInteractEvent event) {
         if (!mod.engine.inPitWorld() || event.entityPlayer != mc.thePlayer
             || event.action != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK || !on(Module.RING_HELPER)
-            || value(Option.RING_GUARD) == 0 || event.face == null || ring() == null) {
+            || value(Option.RING_GUARD) == 0 || event.face == null) {
+            return;
+        }
+        if (ring() == null) {
+            if (dev.range.practice.foxtrot.Misc.RingHelper.instance.shouldBlockPlacement(event.pos, event.face)) {
+                event.setCanceled(true);
+                mod.notice("Placement on the ring boundary");
+            }
             return;
         }
         ItemStack held = mc.thePlayer.getHeldItem();
@@ -516,7 +520,7 @@ public final class PitGameplay {
             }
         }
         Matcher denick = DENICK.matcher(line);
-        if (on(Module.AUTO_DENICK) && denick.matches() && denicks.size() < 100) {
+        if ((on(Module.AUTO_DENICK) || on(Module.HUD_NICKED) || on(Module.NAMETAGS)) && denick.matches() && denicks.size() < 100) {
             denicks.put(denick.group(1).toLowerCase(Locale.ROOT), denick.group(2));
         }
         Matcher ban = BAN.matcher(line);
@@ -577,10 +581,7 @@ public final class PitGameplay {
         if (on(Module.AUTO_MATH) && (type == 1 || line.regionMatches(true, 0, "QUICK MATHS", 0, 11))) {
             Matcher maths = MATH.matcher(line);
             if (maths.matches()) {
-                String answer = solve(maths.group(1));
-                if (answer != null) {
-                    send(answer);
-                }
+                mod.foxtrot.solveMath(maths.group(1));
             }
         }
     }
@@ -666,6 +667,22 @@ public final class PitGameplay {
 
     static String streakText(double value) {
         return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+    }
+
+    Map<String, Long> upcomingEvents() {
+        Map<String, Long> upcoming = new HashMap<>(events);
+        for (Map.Entry<String, Long> entry : menuEvents) {
+            upcoming.merge(entry.getKey(), entry.getValue(), Math::min);
+        }
+        long tick = now();
+        long millis = System.currentTimeMillis();
+        upcoming.values().removeIf(end -> end <= tick);
+        upcoming.replaceAll((name, end) -> millis + (end - tick) * 50L);
+        return upcoming;
+    }
+
+    long venomRemainingMillis() {
+        return Math.max(0, venomUntil - now()) * 50L;
     }
 
     String displayedEvent() {
@@ -925,91 +942,6 @@ public final class PitGameplay {
         return time > 0 ? time : fallback;
     }
 
-    static String solve(String expression) {
-        if (expression.length() > 70) {
-            return null;
-        }
-        try {
-            Arithmetic parser = new Arithmetic(expression.replace(" ", "").replace('x', '*').replace('X', '*')
-                .replace('×', '*').replace('÷', '/').replace('−', '-'));
-            double answer = parser.sum();
-            if (parser.index != parser.text.length() || !Double.isFinite(answer) || Math.abs(answer) > 1.e9) {
-                return null;
-            }
-            return java.math.BigDecimal.valueOf(answer).setScale(6, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
-        } catch (IllegalArgumentException error) {
-            return null;
-        }
-    }
-
-    private static final class Arithmetic {
-        final String text;
-        int index;
-
-        Arithmetic(String text) {
-            this.text = text;
-        }
-
-        double sum() {
-            double value = product();
-            while (index < text.length()) {
-                if (take('+')) {
-                    value += product();
-                } else if (take('-')) {
-                    value -= product();
-                } else {
-                    break;
-                }
-            }
-            return value;
-        }
-
-        private double product() {
-            double value = factor();
-            while (index < text.length()) {
-                if (take('*')) {
-                    value *= factor();
-                } else if (take('/')) {
-                    value /= factor();
-                } else if (take('%')) {
-                    value %= factor();
-                } else {
-                    break;
-                }
-            }
-            return value;
-        }
-
-        private double factor() {
-            if (take('+')) {
-                return factor();
-            }
-            if (take('-')) {
-                return -factor();
-            }
-            if (take('(')) {
-                double value = sum();
-                if (!take(')')) {
-                    throw new IllegalArgumentException();
-                }
-                return value;
-            }
-            int start = index;
-            while (index < text.length() && "0123456789.".indexOf(text.charAt(index)) >= 0) {
-                index++;
-            }
-            return Double.parseDouble(text.substring(start, index));
-        }
-
-        private boolean take(char token) {
-            if (index < text.length() && text.charAt(index) == token) {
-                index++;
-                return true;
-            }
-            return false;
-        }
-    }
-
     boolean configure(String[] args) {
         if (args.length == 0) {
             return false;
@@ -1264,6 +1196,7 @@ public final class PitGameplay {
             mod.chat("This clear request expired or the setting changed. Request it again.");
         } else {
             identity = null;
+            mod.foxtrot.refreshRelationships();
             mod.save();
             mod.chat("Cleared " + request.label);
         }
@@ -1505,17 +1438,6 @@ public final class PitGameplay {
         if (on(Module.HEALTH_COUNTER)) {
             lines.add(String.format(Locale.ROOT, "Health %.1f + %.1f absorption", mc.thePlayer.getHealth(), mc.thePlayer.getAbsorptionAmount()));
         }
-        if (on(Module.POTION_HUD)) {
-            for (PotionEffect effect : mc.thePlayer.getActivePotionEffects()) {
-                if (effect.getPotionID() >= 0 && effect.getPotionID() < Potion.potionTypes.length) {
-                    lines.add(net.minecraft.util.StatCollector.translateToLocal(effect.getEffectName()) + " "
-                        + (effect.getAmplifier() + 1) + " " + Potion.getDurationString(effect));
-                }
-            }
-        }
-        if (on(Module.VENOM_TIMER) && venomUntil > now) {
-            lines.add("Venom " + seconds(venomUntil - now));
-        }
         if (on(Module.PIN_TIMER) && pinUntil > now) {
             lines.add("Pinned " + seconds(pinUntil - now));
         }
@@ -1563,16 +1485,6 @@ public final class PitGameplay {
             } else if (milestone > 0 && knowsStreak()) {
                 lines.add("Megastreak milestone " + streakText(Math.min(streak, milestone)) + "/" + milestone);
             }
-        }
-        if (on(Module.STAT_TRACKER)) {
-            lines.add(String.format(Locale.ROOT, "Kills %d  |  Deaths %d  |  %.0f gold", kills, deaths, gold));
-        }
-        if (on(Module.EVENT_LIST)) {
-            if (!display.event.isEmpty()) lines.add(displayedEvent());
-            Stream.concat(events.entrySet().stream(), menuEvents.stream())
-                .filter(event -> event.getValue() > now && !event.getKey().equalsIgnoreCase("major " + display.event + " ends"))
-                .sorted(Map.Entry.comparingByValue())
-                .limit(8).forEach(event -> lines.add(event.getKey() + " " + eventTime(event.getValue() - now)));
         }
         if (on(Module.PLAYER_GROUPS)) {
             group(lines, "Friends", p -> !enemy(p));
@@ -1694,7 +1606,7 @@ public final class PitGameplay {
     }
 
     String realName(EntityPlayer player) {
-        if (!on(Module.AUTO_DENICK)) {
+        if (!on(Module.AUTO_DENICK) && !on(Module.HUD_NICKED) && !on(Module.NAMETAGS)) {
             return "";
         }
         String name = player.getName().toLowerCase(Locale.ROOT);

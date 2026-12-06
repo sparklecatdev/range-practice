@@ -96,6 +96,13 @@ final class Controls {
         HudLayout(Widget widget) {
             x = widget.defaultX;
             y = widget.defaultY;
+            if (widget.imported()) {
+                showIcon = false;
+                showTitle = widget == Widget.FOX_DARKS || widget == Widget.FOX_ENEMIES || widget == Widget.FOX_EVENTS
+                    || widget == Widget.FOX_FRIENDS || widget == Widget.FOX_NICKED || widget == Widget.FOX_REGS
+                    || widget == Widget.FOX_SESSION;
+                background = 0;
+            }
         }
 
         boolean hasHeader() {
@@ -154,7 +161,7 @@ final class Controls {
         FAST_PLACE(Page.WORLD, "Fast Place", "Shorten the use delay while placing blocks."),
         CAKE_CLICKER(Page.WORLD, "Cake Clicker", "Use a cake under the crosshair every tick while Use is held."),
         AUTO_FISH(Page.WORLD, "Auto Fish", "Detect bites from the bobber's movement and recast."),
-        RING_HELPER(Page.WORLD, "Ring Helper", "Outline a configured ring and optionally guard placements."),
+        RING_HELPER(Page.WORLD, "Ring Helper", "Outline the detected Pit ring or the ring marked with /pittools ring."),
         CARE_PACKAGE(Page.WORLD, "Chest Stealer", "Quick-move loot from chests and Care Packages."),
         SPAWN_GUARD(Page.WORLD, "Spawn Guard", "Pause Range Practice combat automation inside the radius set with /pittools spawn."),
         PARTY_WARPER(Page.WORLD, "Party Warper", "Send /p warp periodically while the configured lobby has room."),
@@ -177,7 +184,7 @@ final class Controls {
         HOTBAR_SWAP(Page.PLAYER, "Hotbar Swap", "Ctrl-click inventory items to swap them into the hotbar below."),
         ITEM_NAMES(Page.PLAYER, "Custom Item Names", "Rename the held item locally with /pittools name. Use --color to pick a color."),
         ENCHANT_NAMES(Page.PLAYER, "Enchant Names", "Use recognized mystic enchants as tooltip names."),
-        LOW_LIFE(Page.PLAYER, "Low-life Highlight", "Highlight mystics with two or fewer lives in inventory."),
+        LOW_LIFE(Page.PLAYER, "Low-life Highlight", "Highlight mystics with few lives in inventory."),
         NAME_CHANGER(Page.PLAYER, "Name Changer", "Mask your name, rank, level and prestige in chat, tab and scoreboard."),
         AUTO_GHEAD(Page.PLAYER, "Auto Ghead", "Use Golden Heads at low health when you are not holding a bow.", AUTO_USE),
         AUTO_STEAK(Page.PLAYER, "Auto Steak", "Use AAA Steak or Tasty Steak at low health.", AUTO_USE),
@@ -196,7 +203,7 @@ final class Controls {
         BARRIER_ESP(Page.RENDER, "Barrier Highlighter", "Outline nearby barriers."),
         BLOCK_ESP(Page.RENDER, "Block ESP", "Outline nearby chests and dragon eggs."),
         CHERRY_ESP(Page.RENDER, "Cherry ESP", "Outline dropped items named Cherry."),
-        ITEM_ESP(Page.RENDER, "Item ESP", "Outline dropped mystics, raffle tickets, and gold."),
+        ITEM_ESP(Page.RENDER, "Pit Object ESP", "Highlight sewer chests, dragon eggs, raffle tickets, and mystic drops."),
         PLAYER_ESP(Page.RENDER, "Player ESP", "Outline tracked player boxes with category colors."),
         BOUNTY_HUNTERS(Page.RENDER, "Bounty Hunters", "Highlight players marked as bounty hunters by the server."),
         CHAMS(Page.RENDER, "Chams", "Show translucent silhouettes over tracked player positions."),
@@ -206,7 +213,7 @@ final class Controls {
         FPS_BOOSTER(Page.RENDER, "FPS Booster", "Use minimal particles, fast graphics, and shorter render distance."),
         DAMAGE_COUNTER(Page.RENDER, "Damage Counter", "Show observed hit damage and enchant damage reported by the server."),
         KILL_EFFECTS(Page.RENDER, "Kill Effects", "Play local sounds and particles on hits and confirmed kills."),
-        LOBBY_COUNT(Page.RENDER, "Lobby Player Count", "Display the number of players in tab."),
+        LOBBY_COUNT(Page.RENDER, "Lobby Count", "Display the number of players in tab."),
         MID_COUNT(Page.RENDER, "Mid Player Count", "Count players inside the ring marked with /pittools ring."),
         PLAYER_GROUPS(Page.RENDER, "Player Lists", "List visible friends, enemies, Regularity, Venom, and Dark users."),
         STREAK_INFO(Page.RENDER, "Streak Info", "Show streak progress, megastreak milestones and personal best."),
@@ -253,6 +260,15 @@ final class Controls {
         HUD_COMPASS(Page.RENDER, "Compass", "Display heading."),
         HUD_ARMOR(Page.RENDER, "Armor Status", "Display armor and durability."),
         HUD_COORDS(Page.RENDER, "Coordinates", "Display position."),
+        HUD_BOSS(Page.RENDER, "Boss Bar", "Move and resize the Minecraft boss bar."),
+        HUD_CPS(Page.RENDER, "CPS", "Display attack clicks in the last second."),
+        HUD_DARKS(Page.RENDER, "Darks List", "List players wearing dark pants."),
+        HUD_ENEMIES(Page.RENDER, "Enemy List", "Show the gear and location of players marked as enemies."),
+        HUD_FRIENDS(Page.RENDER, "Friend List", "Show the location of friends in your lobby."),
+        HUD_NICKED(Page.RENDER, "Nicked List", "Show nicked players and their resolved names."),
+        HUD_REGS(Page.RENDER, "Regularity List", "List players wearing Regularity pants."),
+        HUD_SPRINT(Page.RENDER, "Sprint Status", "Show sprint, sneak, riding, and flight state."),
+        NON_HIGHLIGHTER(Page.RENDER, "Non Highlighter", "Highlight undergeared Pit players."),
         HUD_FPS(Page.RENDER, "FPS", "Display the frame rate."),
         HUD_REACH(Page.RENDER, "Reach Display", "Display observed hit distance."),
         BLOCK_OVERLAY(Page.RENDER, "Block Overlay", "Style the selected block's outline."),
@@ -268,24 +284,24 @@ final class Controls {
         // but exclude them from the menu, hotkeys, and local gameplay.
         private static final EnumSet<Module> COMPANION_MODULES = EnumSet.of(
             AFK_SCRIPT, AIM_ASSIST, ARMOR_SWITCH, ARROWS,
-            AUTO_ARMOR, AUTO_CLICKER, AUTO_DENICK, AUTO_FISH, AUTO_GHEAD,
-            AUTO_HOTBAR, AUTO_LADDER, AUTO_MATH, AUTO_PEARL,
-            AUTO_SOUP, AUTO_SPRINT, AUTO_TOOL, BAN_DETECTOR, BED_PLATES,
+            AUTO_ARMOR, AUTO_DENICK, AUTO_FISH,
+            AUTO_HOTBAR, AUTO_LADDER, AUTO_PEARL,
+            AUTO_SOUP, AUTO_TOOL, BAN_DETECTOR, BED_PLATES,
             BLOCK_ESP, BLOCK_HIT, BLOCK_HIT_ANIMATION, BLOCK_OVERLAY, BOW_AIM,
-            BULLET_TIME, CARE_PACKAGE, CHAMS, CHAT_MACRO, CHAT_MACRO_THREE,
-            CHAT_MACRO_TWO, CLEAR_WATER, CLUTCH, DEAD_LOBBY, ENCHANT_NAMES,
-            EVENT_LIST, FAST_PLACE, FOCUS, FREE_CAM, FREE_LOOK, FULLBRIGHT,
-            HEALTH_COUNTER, HIT_FLICK, HIT_SELECT, HUD_ARMOR, HUD_CLOCK,
-            HUD_COMPASS, HUD_COORDS, HUD_FPS, HUD_KEYS, HUD_REACH,
-            INDICATORS, INVENTORY_CLEANER, INVENTORY_FILL, INVENTORY_MANAGER, INVENTORY_WALK,
-            ITEM_ESP, JUMP_RESET, KEEP_SPRINT, KILLAURA, LANDING_ASSIST,
-            LOBBY_COUNT, LOW_LIFE, MOUSE_DELAY_FIX, MURDER_FINDER, NAMETAGS,
-            NEAR_FOCUS, NO_HURT_CAMERA, NO_JUMP_DELAY, PARKOUR, PLAYER_ESP,
-            PLAYER_GROUPS, POTION_HUD, POT_REFILLER, PROJECTILE_ESP, PROP_HUNT,
-            RIGHT_CLICKER, RING_HELPER, SAFE_WALK, SCAFFOLD, SEARCH_BLOCKS,
-            SPAWNER_FINDER, STAT_TRACKER, STORAGE_ESP, TELEBOW_TIMER, THROW_DEBUFF,
-            THROW_POTION, TIME_DISPLAY, TRACERS, TRAJECTORIES, VENOM_SWAP,
-            VENOM_TIMER, WEATHER_DISPLAY, W_TAP, XRAY
+            CARE_PACKAGE, CHAMS, CHAT_MACRO, CHAT_MACRO_THREE,
+            CHAT_MACRO_TWO, CLEAR_WATER, CLUTCH, DEAD_LOBBY,
+            FAST_PLACE, FOCUS, FREE_CAM, FREE_LOOK, FULLBRIGHT,
+            HEALTH_COUNTER, HIT_FLICK, HIT_SELECT, HUD_CLOCK,
+            HUD_COMPASS, HUD_KEYS, HUD_REACH,
+            INDICATORS, INVENTORY_CLEANER, INVENTORY_MANAGER, INVENTORY_WALK,
+            JUMP_RESET, KEEP_SPRINT, KILLAURA, LANDING_ASSIST,
+            MOUSE_DELAY_FIX, MURDER_FINDER,
+            NEAR_FOCUS, NO_HURT_CAMERA, NO_JUMP_DELAY, PARKOUR,
+            PLAYER_GROUPS, POT_REFILLER, PROJECTILE_ESP, PROP_HUNT,
+            SAFE_WALK, SCAFFOLD, SEARCH_BLOCKS,
+            SPAWNER_FINDER, STORAGE_ESP, THROW_DEBUFF,
+            THROW_POTION, TIME_DISPLAY, TRACERS, TRAJECTORIES,
+            WEATHER_DISPLAY, XRAY
         );
 
         static {
@@ -307,6 +323,9 @@ final class Controls {
                 case REFILLER: case AUTO_OBI: case AUTO_STREAK: case SWAPS: case INVENTORY_SWAP:
                 case AUTO_MISERY: case SCRIPTS: case NO_HIT_DELAY: case HUD_STATS: case HUD_MODULES:
                 case HUD_PLAYERS: case HUD_PICKED: case HUD_TARGET:
+                case HUD_ARMOR: case HUD_COORDS: case HUD_FPS: case HUD_BOSS: case HUD_CPS:
+                case HUD_SPRINT: case AUTO_SPRINT: case POTION_HUD: case NAMETAGS: case PLAYER_ESP:
+                case AUTO_CLICKER: case RIGHT_CLICKER: case INVENTORY_FILL: case W_TAP:
                     return false;
                 default:
                     return true;
@@ -337,6 +356,28 @@ final class Controls {
     }
 
     enum Option {
+        MATH_DELAY(Module.AUTO_MATH, "Base response delay (ms)", 0, 5000, 1500),
+        MATH_CADENCE(Module.AUTO_MATH, "Timing", 0, 2, 1, "Normal", "Extra", "Extra+"),
+        BULLET_RESTORE(Module.BULLET_TIME, "Restore selected slot", 0, 1, 1, "Off", "On"),
+        NAMETAG_HEALTH(Module.NAMETAGS, "Show health", 0, 1, 1, "Off", "On"),
+        NAMETAG_ITEMS(Module.NAMETAGS, "Show equipment", 0, 1, 1, "Off", "On"),
+        ESP_FRIENDS(Module.PLAYER_ESP, "Friends", 0, 1, 1, "Off", "On"),
+        ESP_ENEMIES(Module.PLAYER_ESP, "Enemies", 0, 1, 1, "Off", "On"),
+        ESP_TEAMMATES(Module.PLAYER_ESP, "Scoreboard teammates", 0, 1, 1, "Off", "On"),
+        ESP_SEWER(Module.ITEM_ESP, "Sewer chests", 0, 1, 1, "Off", "On"),
+        ESP_EGGS(Module.ITEM_ESP, "Dragon eggs", 0, 1, 1, "Off", "On"),
+        ESP_TICKETS(Module.ITEM_ESP, "Raffle tickets", 0, 1, 1, "Off", "On"),
+        ESP_MYSTICS(Module.ITEM_ESP, "Mystic drops", 0, 1, 1, "Off", "On"),
+        BULLET_MAX_DELAY(Module.BULLET_TIME, "Max restore delay (ms)", 0, 1500, 250),
+        BULLET_MIN_DELAY(Module.BULLET_TIME, "Min restore delay (ms)", 0, 1500, 100),
+        MYSTIC_LIVES(Module.LOW_LIFE, "Highlight at or below (lives)", 0, 20, 5),
+        ARMOR_DIRECTION(Module.HUD_ARMOR, "Layout", 0, 1, 0, "Vertical", "Horizontal"),
+        COORDS_DIRECTION(Module.HUD_COORDS, "Layout", 0, 1, 0, "Vertical", "Horizontal"),
+        SESSION_API(Module.STAT_TRACKER, "PitPanda and PitMart lookup", 0, 1, 0, "Off", "On"),
+        FOX_LOBBY_CAPACITY(Module.LOBBY_COUNT, "Lobby capacity", 1, 150, 81),
+        EVENT_FEED(Module.EVENT_LIST, "Foxtrot event feed", 0, 1, 0, "Off", "On"),
+        SPRINT_SNEAK(Module.AUTO_SPRINT, "Toggle sneak in singleplayer or as operator", 0, 1, 0, "Off", "On"),
+        SPRINT_FLY(Module.AUTO_SPRINT, "Creative flight boost", 0, 1, 0, "Off", "On"),
         AURA_HEALTH(Module.AUTO_AURA_ITEM, "Use at (% max health)", 1, 9, 7, true),
         SOUP_HEALTH(Module.SCRIPTS, "Low-health trigger (% max health)", 1, 9, 5, true),
         OBSIDIAN_MIN(Module.AUTO_OBI, "Restock below", 1, 32, 8),
@@ -413,11 +454,11 @@ final class Controls {
         PHOENIX_HEALTH(Module.AUTO_PHOENIX, "Switch at (% max health)", 1, 9, 4, true),
         PHOENIX_RESTORE_HEALTH(Module.AUTO_PHOENIX, "Restore at (% max health, 0 = above switch)", 0, 10, 0, true),
         VENOM_RESTORE(Module.VENOM_SWAP, "Restore when clear", 0, 1, 1, "Off", "On"),
-        WTAP_DISTANCE(Module.W_TAP, "Max hit distance", 1, 3, 2),
-        WTAP_CHANCE(Module.W_TAP, "Chance (%)", 0, 100, 90),
-        WTAP_RELEASE(Module.W_TAP, "Release delay (ms)", 0, 500, 0),
-        WTAP_REPRESS(Module.W_TAP, "Re-press delay (ms)", 0, 500, 50),
-        WTAP_SELECT(Module.W_TAP, "Select vulnerable hits", 0, 1, 1, "Off", "On"),
+        WTAP_DISTANCE(Module.W_TAP, "Max hit distance", 1, 6, 3),
+        WTAP_CHANCE(Module.W_TAP, "Chance (%)", 0, 100, 100),
+        WTAP_RELEASE(Module.W_TAP, "Release delay (ms)", 0, 500, 20),
+        WTAP_REPRESS(Module.W_TAP, "Re-press delay (ms)", 0, 500, 20),
+        WTAP_SELECT(Module.W_TAP, "Select vulnerable hits", 0, 1, 0, "Off", "On"),
         FAST_PLACE_DELAY(Module.FAST_PLACE, "Delay (ticks)", 0, 4, 1),
         FAST_PLACE_ITEMS(Module.FAST_PLACE, "Held item", 0, 2, 1, "All", "Blocks", "Projectiles"),
         FISH_RECAST_CAUGHT(Module.AUTO_FISH, "Recast caught entities", 0, 1, 0, "Off", "On"),

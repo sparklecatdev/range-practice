@@ -867,9 +867,8 @@ public final class PitItems {
                 if (locked(slot)) {
                     Gui.drawRect(x, y, x + 16, y + 1, 0xff79adfa);
                 }
-                int remaining = active(Module.LOW_LIFE) ? lives(slot.getStack()) : -1;
-                if (remaining >= 0 && remaining <= 2 && slot != gui.getSlotUnderMouse()) {
-                    Gui.drawRect(x, y + 15, x + 16, y + 16, 0xffef6481);
+                if (slot != gui.getSlotUnderMouse()) {
+                    dev.range.practice.foxtrot.Render.LowLifeMystic.instance.checkAndDraw(slot.getStack(), x, y);
                 }
             }
         } catch (ReflectiveOperationException | RuntimeException error) {
@@ -957,15 +956,6 @@ public final class PitItems {
         String alias = controls.active(Module.ITEM_NAMES) ? itemAlias(controls.pitPreferences, stack) : "";
         if (!alias.isEmpty()) {
             event.toolTip.set(0, aliasTitle(alias));
-        } else if (active(Module.ENCHANT_NAMES)) {
-            List<String> names = enchants(stack);
-            if (!names.isEmpty()) {
-                event.toolTip.set(0, "§d" + String.join(", ", names));
-            }
-        }
-        int remaining = lives(stack);
-        if (alias.isEmpty() && active(Module.LOW_LIFE) && remaining >= 0 && remaining <= 2) {
-            event.toolTip.set(0, "§c" + StringUtils.stripControlCodes(event.toolTip.get(0)));
         }
         if (mystic(stack) && name(stack).toLowerCase(Locale.ROOT).startsWith("fresh ")) {
             for (String line : lore(stack)) {

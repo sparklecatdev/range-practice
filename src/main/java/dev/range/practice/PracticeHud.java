@@ -4,6 +4,7 @@ import dev.range.practice.Controls.HudLayout;
 import dev.range.practice.Controls.Module;
 import dev.range.practice.Controls.Option;
 import dev.range.practice.Controls.TargetPart;
+import dev.range.practice.foxtrot.Hud.DraggableHUD;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.gui.FontRenderer;
@@ -17,6 +18,7 @@ import net.minecraft.world.World;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -30,7 +32,24 @@ final class PracticeHud {
         PLAYERS(Module.HUD_PLAYERS, "players", 360, 25),
         PICKED(Module.HUD_PICKED, "picked", 630, 25),
         TARGET(Module.HUD_TARGET, "target", 610, 600),
-        PIT(null, "pit", 15, 310);
+        PIT(null, "pit", 15, 310),
+        FOX_ARMOR(Module.HUD_ARMOR, "fox-armor", 270, 975),
+        FOX_BOSS(Module.HUD_BOSS, "fox-boss", 500, 10),
+        FOX_CPS(Module.HUD_CPS, "fox-cps", 15, 590),
+        FOX_COORDS(Module.HUD_COORDS, "fox-coords", 185, 706),
+        FOX_DARKS(Module.HUD_DARKS, "fox-darks", 300, 510),
+        FOX_ENEMIES(Module.HUD_ENEMIES, "fox-enemies", 510, 490),
+        FOX_EVENTS(Module.EVENT_LIST, "fox-events", 760, 465),
+        FOX_FPS(Module.HUD_FPS, "fox-fps", 15, 704),
+        FOX_FRIENDS(Module.HUD_FRIENDS, "fox-friends", 300, 345),
+        FOX_NICKED(Module.HUD_NICKED, "fox-nicked", 510, 335),
+        FOX_COUNT(Module.LOBBY_COUNT, "fox-count", 305, 170),
+        FOX_POTIONS(Module.POTION_HUD, "fox-potions", 980, 670),
+        FOX_REGS(Module.HUD_REGS, "fox-regs", 785, 325),
+        FOX_SESSION(Module.STAT_TRACKER, "fox-session", 15, 965),
+        FOX_TELEBOW(Module.TELEBOW_TIMER, "fox-telebow", 790, 690),
+        FOX_SPRINT(Module.HUD_SPRINT, "fox-sprint", 15, 175),
+        FOX_VENOM(Module.VENOM_TIMER, "fox-venom", 530, 820);
 
         final Module module;
         final String key;
@@ -42,6 +61,10 @@ final class PracticeHud {
             this.key = key;
             this.defaultX = defaultX;
             this.defaultY = defaultY;
+        }
+
+        boolean imported() {
+            return ordinal() > PIT.ordinal();
         }
 
         String label() {
@@ -82,7 +105,7 @@ final class PracticeHud {
         solitudeCenter = null;
     }
 
-    void draw(int width, int height, Box[] previewBoxes) {
+    void draw(int width, int height, Box[] previewBoxes, Widget selected) {
         boolean edit = previewBoxes != null;
         if (!edit && (liveWidth != width || liveHeight != height)) {
             invalidate();
@@ -94,6 +117,16 @@ final class PracticeHud {
             boolean gameplay = widget == Widget.STATS || widget == Widget.MODULES;
             boolean visible = widget == Widget.PIT ? mod.engine.inPitWorld() : controls.active(widget.module);
             if (!edit && (!visible || (gameplay && !mod.engine.canPlay()))) {
+                continue;
+            }
+            DraggableHUD imported = mod.foxtrot.widget(widget);
+            if (imported != null) {
+                if (edit && widget != selected) {
+                    previewBoxes[widget.ordinal()] = null;
+                } else if (edit || mod.foxtrot.hudVisible(widget.module)) {
+                    Box box = drawImported(widget, imported, width, height, edit);
+                    if (edit) previewBoxes[widget.ordinal()] = box;
+                }
                 continue;
             }
             Box box = box(widget, width, height, edit);
@@ -130,6 +163,44 @@ final class PracticeHud {
                 if (scaled) GlStateManager.popMatrix();
             }
         }
+    }
+
+    private Box drawImported(Widget widget, DraggableHUD imported,
+                             int width, int height, boolean edit) {
+        HudLayout layout = controls.hudLayouts.get(widget);
+        Box box = importedBox(widget, imported, width, height);
+        FontRenderer font = RangeUi.font(mc);
+        GlStateManager.pushMatrix();
+        try {
+            GlStateManager.translate(box.x, box.y, 0);
+            GlStateManager.scale(box.scale, box.scale, 1);
+            GlStateManager.translate(-box.x, -box.y, 0);
+            if (edit || imported.height() > 0) {
+                drawBackground(widget, box, layout);
+                drawInfo(font, widget, box, layout);
+            }
+            GlStateManager.translate(box.x + 8, box.y + (layout.hasHeader() ? 27 : 5), 0);
+            imported.render(edit);
+            GlStateManager.color(1, 1, 1, 1);
+        } finally {
+            GlStateManager.popMatrix();
+        }
+        return importedBox(widget, imported, width, height);
+    }
+
+    private Box importedBox(Widget widget, DraggableHUD imported,
+                            int width, int height) {
+        HudLayout layout = controls.hudLayouts.get(widget);
+        int heading = layout.showTitle ? RangeUi.font(mc).getStringWidth(widget.label()) + (layout.showIcon ? 36 : 16)
+            : layout.showIcon ? 28 : 0;
+        int contentWidth = Math.max(heading, Math.max(40, imported.width() + 16));
+        int contentHeight = (layout.hasHeader() ? 27 : 5) + Math.max(9, imported.height()) + 5;
+        float scale = Math.min(layout.size / 100f, Math.min(width / (float) contentWidth, height / (float) contentHeight));
+        int scaledWidth = (int) Math.ceil(contentWidth * scale);
+        int scaledHeight = (int) Math.ceil(contentHeight * scale);
+        return new Box((width - scaledWidth) * layout.x / 1000, (height - scaledHeight) * layout.y / 1000,
+            scaledWidth, scaledHeight, contentWidth, contentHeight, scale,
+            Collections.singletonList(widget.label()), null, false, null);
     }
 
     private static void drawBackground(Widget widget, Box box, HudLayout layout) {
@@ -302,7 +373,8 @@ final class PracticeHud {
     }
 
     Box editBox(Widget widget, int width, int height) {
-        return box(widget, width, height, true);
+        DraggableHUD imported = mod.foxtrot.widget(widget);
+        return imported == null ? box(widget, width, height, true) : importedBox(widget, imported, width, height);
     }
 
     private Box box(Widget widget, int width, int height, boolean edit) {

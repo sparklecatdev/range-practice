@@ -782,6 +782,7 @@ final class ConsoleScreen extends GuiScreen {
     private void loadProfile(String name) {
         try {
             mod.store.loadProfile(name, controls);
+            mod.foxtrot.refreshRelationships();
             pendingDelete = pendingOverwrite = null;
             mod.notice("Loaded profile " + name);
         } catch (IOException error) {

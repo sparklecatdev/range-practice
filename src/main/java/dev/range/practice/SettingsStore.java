@@ -171,12 +171,13 @@ final class SettingsStore {
         }
         for (Widget widget : Widget.values()) {
             HudLayout layout = controls.hudLayouts.get(widget);
+            HudLayout defaults = new HudLayout(widget);
             layout.x = number(data, widget.key + ".x", widget.defaultX, 0, 1000);
             layout.y = number(data, widget.key + ".y", widget.defaultY, 0, 1000);
             layout.size = number(data, widget.key + ".size", 100, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE);
-            layout.background = number(data, widget.key + ".background", 100, 0, 100);
-            layout.showIcon = bool(data, widget.key + ".show_icon", true);
-            layout.showTitle = bool(data, widget.key + ".show_title", true);
+            layout.background = number(data, widget.key + ".background", defaults.background, 0, 100);
+            layout.showIcon = bool(data, widget.key + ".show_icon", defaults.showIcon);
+            layout.showTitle = bool(data, widget.key + ".show_title", defaults.showTitle);
             layout.accent = choice(HudAccent.class, data.getProperty(widget.key + ".accent"), HudAccent.DEFAULT);
         }
         HudLayout target = controls.hudLayouts.get(Widget.TARGET);

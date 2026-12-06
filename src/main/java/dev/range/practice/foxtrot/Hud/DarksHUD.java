@@ -1,0 +1,139 @@
+package dev.range.practice.foxtrot.Hud;
+
+import dev.range.practice.foxtrot.Handler.MapDetectionHandler;
+import dev.range.practice.foxtrot.Handler.PlayerTrackerHandler;
+import dev.range.practice.foxtrot.Util.SpawnRegions;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.entity.EntityOtherPlayerMP;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.EnumChatFormatting;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class DarksHUD extends DraggableHUD {
+    public static final DarksHUD instance = new DarksHUD();
+    private final Minecraft mc = Minecraft.getMinecraft();
+
+    public static boolean enabled = true;
+    private final Map<String, String> darkGearCache = new HashMap<>();
+
+    @Override
+    public void draw(boolean isEditing) {
+        if ((!enabled && !isEditing) || mc.theWorld == null || mc.thePlayer == null) return;
+
+        MapDetectionHandler.updateMap();
+
+        FontRenderer fr = mc.fontRendererObj;
+        int currentY = 0;
+        int maxWidth = 0;
+
+        List<HUDRow> rows = new ArrayList<>();
+        for (PlayerTrackerHandler.TrackedPlayer player : PlayerTrackerHandler.activePlayers.values()) {
+            if (player.name.equals(mc.thePlayer.getName())) continue;
+            EntityOtherPlayerMP other = player.entity;
+
+            if (other != null && !other.isDead && other.getHealth() > 0.0F) {
+                String enchants = getDarkEnchants(other);
+                if (enchants != null) darkGearCache.put(player.name, enchants);
+                else darkGearCache.remove(player.name);
+            }
+
+            if (!darkGearCache.containsKey(player.name)) continue;
+
+            String displayName = player.lastKnownNamePlate != null ? player.lastKnownNamePlate : (EnumChatFormatting.GRAY + "[?] " + EnumChatFormatting.DARK_PURPLE + player.name);
+            displayName = truncate(displayName, 32);
+            String gearPart = darkGearCache.get(player.name);
+
+            String locStr = "";
+            if (other != null) {
+                int distance = Math.round(mc.thePlayer.getDistanceToEntity(other));
+                EnumChatFormatting distColor = (distance >= 100) ? EnumChatFormatting.GREEN : (distance >= 60) ? EnumChatFormatting.YELLOW : (distance >= 30) ? EnumChatFormatting.GOLD : EnumChatFormatting.RED;
+                locStr = SpawnRegions.getRegionString(other) + EnumChatFormatting.GRAY + " (" + distColor + distance + "m" + EnumChatFormatting.GRAY + ")";
+            }
+
+            rows.add(new HUDRow(displayName, gearPart, locStr));
+        }
+
+        if (rows.isEmpty()) {
+            if (isEditing) {
+                String placeholder = EnumChatFormatting.GRAY + "[?] " + EnumChatFormatting.DARK_PURPLE + "Player";
+                rows.add(new HUDRow(placeholder, EnumChatFormatting.DARK_PURPLE + "Darks", EnumChatFormatting.GREEN + "SPAWN"));
+            } else {
+                this.width = 0; this.height = 0;
+                return;
+            }
+        }
+
+
+        for (HUDRow row : rows) {
+            String fullLine = row.name;
+            if (!row.gear.isEmpty()) fullLine += EnumChatFormatting.GRAY + " - " + row.gear;
+            if (!row.loc.isEmpty()) fullLine += EnumChatFormatting.GRAY + " - " + row.loc;
+
+            drawText(fr, fullLine, 0, currentY, 0xFFFFFF);
+            int lineWidth = fr.getStringWidth(fullLine);
+            if (lineWidth > maxWidth) maxWidth = lineWidth;
+
+            currentY += fr.FONT_HEIGHT;
+        }
+
+        this.width = maxWidth;
+        this.height = currentY;
+    }
+
+    private static class HUDRow {
+        String name, gear, loc;
+        HUDRow(String n, String g, String l) { this.name = n; this.gear = g; this.loc = l; }
+    }
+
+    private String getDarkEnchants(EntityOtherPlayerMP player) {
+        ItemStack pants = player.inventory.armorInventory[1];
+        if (pants != null && pants.hasTagCompound()) {
+            NBTTagCompound extra = pants.getTagCompound().getCompoundTag("ExtraAttributes");
+            if (extra != null && extra.hasKey("CustomEnchants")) {
+                NBTTagList enchants = extra.getTagList("CustomEnchants", 10);
+                List<String> darkNames = new ArrayList<>();
+                for (int i = 0; i < enchants.tagCount(); i++) {
+                    String key = enchants.getCompoundTagAt(i).getString("Key");
+                    if (isDarkEnchant(key)) {
+                        String formatted = formatEnchant(key);
+                        if (formatted != null) darkNames.add(formatted);
+                    }
+                }
+                if (!darkNames.isEmpty()) return String.join(EnumChatFormatting.WHITE + "/", darkNames);
+            }
+        }
+        return null;
+    }
+
+    private boolean isDarkEnchant(String rawKey) {
+        String key = rawKey.trim().toLowerCase();
+        return key.equals("venom") || key.equals("sanguisuge") || key.equals("grim_reaper") || key.equals("misery") || key.equals("spite") || key.equals("nostalgia") || key.equals("golden_handcuffs") || key.equals("hedge_fund") || key.equals("heartripper") || key.equals("needless_suffering") || key.equals("mind_assault") || key.equals("lycanthropy");
+    }
+
+    public static String formatEnchant(String rawKey) {
+        if (rawKey == null) return null;
+        String key = rawKey.trim().toLowerCase();
+        switch (key) {
+            case "venom": return EnumChatFormatting.DARK_PURPLE+ "VENOM";
+            case "sanguisuge": return EnumChatFormatting.RED + "SANGUISUGE";
+            case "grim_reaper": return EnumChatFormatting.GRAY + "GRIM REAPER";
+            case "misery": return EnumChatFormatting.DARK_PURPLE + "MISERY";
+            case "spite": return EnumChatFormatting.DARK_PURPLE + "SPITE";
+            case "nostalgia": return EnumChatFormatting.BLUE + "NOSTALGIA";
+            case "golden_handcuffs": return EnumChatFormatting.GOLD + "GOLDEN CUFFS";
+            case "hedge_fund": return EnumChatFormatting.GOLD + "HEDGE FUND";
+            case "heartripper": return EnumChatFormatting.RED + "HEART RIPPER";
+            case "needless_suffering": return EnumChatFormatting.YELLOW + "NEEDLESS SUFFERING";
+            case "mind_assault": return EnumChatFormatting.DARK_PURPLE + "MIND ASSAULT";
+            case "lycanthropy": return EnumChatFormatting.DARK_RED + "LYCANTHROPY";
+            default: return null;
+        }
+    }
+}

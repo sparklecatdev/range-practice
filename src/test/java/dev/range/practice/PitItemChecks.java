@@ -49,6 +49,7 @@ public final class PitItemChecks {
         Loader.injectData("11", "15", "1", "2318", "1.8.9", "stable_22", new File("."), Collections.emptyList());
         Bootstrap.register();
         consumables();
+        foxtrotMath();
         enchantments();
         gearIdentity();
         itemAliases();
@@ -71,6 +72,19 @@ public final class PitItemChecks {
         standaloneSettingsRoundTrip();
         releaseVersions();
         System.out.println("Pit item, gear, cooldown, status, standalone settings and release checks passed");
+    }
+
+    private static void foxtrotMath() {
+        require(dev.range.practice.foxtrot.Misc.AutoQuickMath.evaluate("(3 + 7) × 4 - 6") == 34,
+            "Foxtrot arithmetic honors precedence and multiplication symbols");
+        require(dev.range.practice.foxtrot.Misc.AutoQuickMath.evaluate("3 ^ 2 % 5") == 4,
+            "Foxtrot arithmetic handles powers and remainders");
+        try {
+            dev.range.practice.foxtrot.Misc.AutoQuickMath.evaluate("(7 + 3");
+            throw new AssertionError("Malformed Quick Maths prompts must be rejected");
+        } catch (IllegalArgumentException expected) {
+            // Incomplete server prompts should never generate chat output.
+        }
     }
 
     private static void consumables() {
@@ -463,10 +477,10 @@ public final class PitItemChecks {
         Path directory = Files.createTempDirectory("range-standalone-check-");
         Path settings = directory.resolve("settings.properties");
         try {
-            Files.write(settings, ("auto_clicker.enabled=true\nauto_clicker.key=19\n"
-                + "auto_clicker.implementation=RANGE_PRACTICE\nauto_pod.enabled=true\npod_health=5\n"
+            Files.write(settings, ("keep_sprint.enabled=true\nkeep_sprint.key=19\n"
+                + "keep_sprint.implementation=RANGE_PRACTICE\nauto_pod.enabled=true\npod_health=5\n"
                 + "swaps.enabled=true\ninventory_swap.enabled=true\nscripts.enabled=true\nscripts.count=1\n"
-                + "menu.favorites=AUTO_CLICKER,INVENTORY_SWAP\nmenu.accent=MINT\nupdates.auto_check=false\n")
+                + "menu.favorites=KEEP_SPRINT,INVENTORY_SWAP\nmenu.accent=MINT\nupdates.auto_check=false\n")
                 .getBytes(StandardCharsets.UTF_8));
             SettingsStore store = new SettingsStore(directory);
             Controls controls = new Controls();
@@ -474,15 +488,15 @@ public final class PitItemChecks {
             store.save(controls);
             Controls reloaded = new Controls();
             store.load(reloaded);
-            require(!reloaded.active(Controls.Module.AUTO_CLICKER), "legacy enabled clicker cannot run");
-            require(!reloaded.toggle(Controls.Module.AUTO_CLICKER), "companion modules cannot be toggled");
+            require(!reloaded.active(Controls.Module.KEEP_SPRINT), "legacy enabled companion module cannot run");
+            require(!reloaded.toggle(Controls.Module.KEEP_SPRINT), "companion modules cannot be toggled");
             require(reloaded.active(Controls.Module.AUTO_POD) && reloaded.value(Controls.Option.POD_HEALTH) == 5,
                 "Auto Pod retains saved settings");
             require(Controls.Module.AUTO_POD.parent == null, "Auto Pod appears on its own in Combat");
             require(reloaded.active(Controls.Module.INVENTORY_SWAP), "unique swap remains active");
             require(reloaded.active(Controls.Module.SCRIPTS) && reloaded.scripts.size() == 1, "scripts survive upgrade");
             require(reloaded.favorites.contains(Controls.Module.INVENTORY_SWAP)
-                && !reloaded.favorites.contains(Controls.Module.AUTO_CLICKER), "legacy favorites are filtered");
+                && !reloaded.favorites.contains(Controls.Module.KEEP_SPRINT), "legacy favorites are filtered");
             require(reloaded.menuAccent == Controls.MenuAccent.MINT, "appearance survives upgrade");
             require(!reloaded.checkForUpdates, "automatic update preference survives saving");
             reloaded.enabled.put(Controls.Module.SWAPS, false);

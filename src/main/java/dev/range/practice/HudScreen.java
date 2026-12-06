@@ -22,7 +22,14 @@ final class HudScreen extends GuiScreen {
     private static final int VISIBILITY_Y = 87;
     private static final int TITLE_X = 187;
     private static final int TOGGLE_WIDTH = 85;
-    private static final int DETAILS_X = 109;
+    private static final int WIDGETS_X = 109;
+    private static final int WIDGETS_WIDTH = 61;
+    private static final int PICKER_COLUMNS = 3;
+    private static final int PICKER_WIDTH = 88;
+    private static final int PICKER_GAP = 5;
+    private static final int PICKER_TOP = 27;
+    private static final int PICKER_ROW = 19;
+    private static final int DETAILS_X = 10;
     private static final int DETAILS_WIDTH = 61;
     private static final int PARTS_Y = 49;
     private static final int PART_WIDTH = 131;
@@ -45,6 +52,7 @@ final class HudScreen extends GuiScreen {
     private int startSize;
     private boolean confirmReset;
     private boolean targetDetails;
+    private boolean choosingWidget;
     private boolean dirty;
 
     HudScreen(RangePractice mod, ConsoleScreen parent) {
@@ -55,7 +63,7 @@ final class HudScreen extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         drawRect(0, 0, width, height, 0x42090a0e);
-        mod.hud.draw(width, height, preview);
+        mod.hud.draw(width, height, preview, selected);
         if (selected != null) {
             Box box = preview[selected.ordinal()];
             RangeUi.corners(box.x, box.y, box.width, box.height, 5, 1, RangeUi.PRIMARY);
@@ -65,7 +73,7 @@ final class HudScreen extends GuiScreen {
             RangeUi.rounded(x + 2, y + 5, 4, 1, 0, RangeUi.SURFACE);
             RangeUi.rounded(x + 5, y + 2, 1, 4, 0, RangeUi.SURFACE);
         }
-        if (dragging == null && !inPanel(mouseX, mouseY)) {
+        if (!choosingWidget && dragging == null && !inPanel(mouseX, mouseY)) {
             Widget hovered = widgetAt(mouseX, mouseY);
             if (hovered != null && hovered != selected) {
                 Box box = preview[hovered.ordinal()];
@@ -80,14 +88,29 @@ final class HudScreen extends GuiScreen {
         int top = panelTop();
         RangeUi.rounded(left, top, PANEL_WIDTH, panelHeight(), 8, 0xf91b1e25);
         RangeUi.outline(left, top, PANEL_WIDTH, panelHeight(), 8, 1, 0xff343843);
-        String title = confirmReset ? "Reset all HUD settings?" : selected == null ? "Select a widget to edit" : selected.label();
-        PracticeHud.text(font, title, left + 10, top + 8, RangeUi.TEXT);
+        String title = confirmReset ? "Reset all HUD settings?"
+            : choosingWidget ? "Choose a widget" : selected == null ? "HUD Editor" : selected.label();
+        int titleWidth = confirmReset ? RESET_X - 15 : WIDGETS_X - 12;
+        PracticeHud.text(font, font.trimStringToWidth(title, titleWidth), left + 10, top + 8, RangeUi.TEXT);
+        if (!confirmReset) {
+            button(font, left + WIDGETS_X, top + 4, WIDGETS_WIDTH, choosingWidget ? "Back" : "Widgets", mouseX, mouseY, false);
+        }
         button(font, left + RESET_X, top + 4, 61,
             confirmReset ? "Confirm" : selected == null ? "Reset all" : "Reset widget", mouseX, mouseY, false);
         button(font, left + DONE_X, top + 4, 46, confirmReset ? "Cancel" : "Done", mouseX, mouseY, true);
-        if (selected == null || confirmReset) return;
+        if (confirmReset) return;
+        if (choosingWidget) {
+            for (Widget widget : WIDGETS) {
+                int x = left + pickerX(widget);
+                int y = top + pickerY(widget);
+                button(font, x, y, PICKER_WIDTH, font.trimStringToWidth(widget.label(), PICKER_WIDTH - 8),
+                    mouseX, mouseY, selected == widget);
+            }
+            return;
+        }
+        if (selected == null) return;
         if (selected == Widget.TARGET) {
-            button(font, left + DETAILS_X, top + 4, DETAILS_WIDTH, targetDetails ? "Style" : "Parts", mouseX, mouseY, false);
+            button(font, left + DETAILS_X, top + detailsToggleY(), DETAILS_WIDTH, targetDetails ? "Style" : "Parts", mouseX, mouseY, false);
         }
 
         HudLayout layout = layout();
@@ -120,6 +143,18 @@ final class HudScreen extends GuiScreen {
             toggle(font, left + TITLE_X, top + VISIBILITY_Y, TOGGLE_WIDTH, selected == Widget.TARGET ? "Show name" : "Show title",
                 layout.showTitle, mouseX, mouseY);
         }
+    }
+
+    private int detailsToggleY() {
+        return targetDetails ? 128 : VISIBILITY_Y;
+    }
+
+    private static int pickerX(Widget widget) {
+        return 10 + widget.ordinal() % PICKER_COLUMNS * (PICKER_WIDTH + PICKER_GAP);
+    }
+
+    private static int pickerY(Widget widget) {
+        return PICKER_TOP + widget.ordinal() / PICKER_COLUMNS * PICKER_ROW;
     }
 
     private static int partX(TargetPart part) {
@@ -166,7 +201,7 @@ final class HudScreen extends GuiScreen {
 
     private int panelTop() {
         int bottom = height - panelHeight() - 6;
-        if (selected == null || confirmReset) return bottom;
+        if (selected == null || confirmReset || choosingWidget) return bottom;
         Box box = preview[selected.ordinal()];
         if (box != null && box.y >= panelHeight() + 6 && box.y + box.height > bottom
             && box.x < panelLeft() + PANEL_WIDTH && box.x + box.width > panelLeft()) {
@@ -176,8 +211,10 @@ final class HudScreen extends GuiScreen {
     }
 
     private int panelHeight() {
-        if (selected == null || confirmReset) return 27;
-        return targetDetails ? 132 : 109;
+        if (confirmReset) return 27;
+        if (choosingWidget) return pickerY(WIDGETS[WIDGETS.length - 1]) + PICKER_ROW + 5;
+        if (selected == null) return 27;
+        return targetDetails ? 152 : 109;
     }
 
     private boolean inPanel(int x, int y) {
@@ -211,6 +248,10 @@ final class HudScreen extends GuiScreen {
             panelClick(mouseX - panelLeft(), mouseY - panelTop());
             return;
         }
+        if (choosingWidget) {
+            choosingWidget = false;
+            return;
+        }
         confirmReset = false;
         Widget hit = widgetAt(mouseX, mouseY);
         boolean wasSelected = hit == selected;
@@ -234,7 +275,10 @@ final class HudScreen extends GuiScreen {
     private void panelClick(int x, int y) {
         if (over(x, y, DONE_X, 4, 46, 17)) {
             finishOrCancel();
+        } else if (!confirmReset && over(x, y, WIDGETS_X, 4, WIDGETS_WIDTH, 17)) {
+            choosingWidget = !choosingWidget;
         } else if (over(x, y, RESET_X, 4, 61, 17)) {
+            choosingWidget = false;
             if (confirmReset || selected == null) {
                 resetAll();
             } else {
@@ -242,8 +286,16 @@ final class HudScreen extends GuiScreen {
                 dirty = true;
                 saveChanges();
             }
+        } else if (choosingWidget) {
+            for (Widget widget : WIDGETS) {
+                if (over(x, y, pickerX(widget), pickerY(widget), PICKER_WIDTH, 17)) {
+                    selected = widget;
+                    choosingWidget = targetDetails = false;
+                    break;
+                }
+            }
         } else if (selected != null && !confirmReset) {
-            if (selected == Widget.TARGET && over(x, y, DETAILS_X, 4, DETAILS_WIDTH, 17)) {
+            if (selected == Widget.TARGET && over(x, y, DETAILS_X, detailsToggleY(), DETAILS_WIDTH, 17)) {
                 targetDetails = !targetDetails;
                 return;
             }
@@ -341,14 +393,15 @@ final class HudScreen extends GuiScreen {
     @Override
     protected void keyTyped(char character, int key) {
         if (key == Keyboard.KEY_ESCAPE) {
-            if (targetDetails && !confirmReset) targetDetails = false;
+            if (choosingWidget) choosingWidget = false;
+            else if (targetDetails && !confirmReset) targetDetails = false;
             else finishOrCancel();
         } else if (key == Keyboard.KEY_R && !Keyboard.isRepeatEvent()) {
             resetAll();
         } else if (key == Keyboard.KEY_TAB && dragging == null && !confirmReset) {
             int next = selected == null ? 0 : (selected.ordinal() + 1) % WIDGETS.length;
             selected = WIDGETS[next];
-            targetDetails = false;
+            choosingWidget = targetDetails = false;
         }
     }
 

@@ -54,6 +54,7 @@ public final class RangePractice {
     PitOverlay overlay;
     String status = "";
     long statusUntil;
+    FoxtrotPort foxtrot;
     private Minecraft mc;
     private KeyBinding menu;
     private KeyBinding pickPlayer;
@@ -82,6 +83,7 @@ public final class RangePractice {
         combat = new PitCombat(mc, this, items);
         pit = new PitGameplay(mc, this);
         overlay = new PitOverlay(mc, this);
+        foxtrot = new FoxtrotPort(mc, this);
         menu = new KeyBinding("Open Range Practice", Keyboard.KEY_RBRACKET, "Range Practice");
         pickPlayer = new KeyBinding("Pick Player", Keyboard.KEY_P, "Range Practice");
         ClientRegistry.registerKeyBinding(menu);
@@ -120,7 +122,7 @@ public final class RangePractice {
 
             @Override
             public String getCommandUsage(ICommandSender sender) {
-                return "/pittools <spawn|ring|party|follow|lobby|modchat|modchat-command|nick|alias|rank|level|prestige|name|chat|scammers|protect|streaks|clear|confirm|cancel> [value]";
+                return "/pittools <spawn|ring|party|follow|lobby|modchat|modchat-command|nick|alias|rank|level|prestige|name|chat|friend|enemy|scammers|protect|streaks|clear|confirm|cancel> [value]";
             }
 
             @Override
@@ -130,7 +132,9 @@ public final class RangePractice {
 
             @Override
             public void processCommand(ICommandSender sender, String[] args) throws WrongUsageException {
-                if (!engine.inPitWorld()) {
+                if (args.length > 0 && (args[0].equalsIgnoreCase("friend") || args[0].equalsIgnoreCase("enemy"))) {
+                    foxtrot.relationship(args[0].toLowerCase(java.util.Locale.ROOT), args);
+                } else if (!engine.inPitWorld()) {
                     chat("Open the Range Practice menu and turn on Pit Multiplayer in Settings.");
                 } else if (!pit.configure(args)) {
                     throw new WrongUsageException(getCommandUsage(sender));
@@ -141,8 +145,11 @@ public final class RangePractice {
             public List<String> addTabCompletionOptions(ICommandSender sender, String[] args, BlockPos pos) {
                 if (args.length == 1) {
                     List<String> commands = new ArrayList<>(PitGameplay.CLEARABLE);
-                    Collections.addAll(commands, "modchat", "chat", "streaks", "nick", "pres", "clear", "confirm", "cancel");
+                    Collections.addAll(commands, "modchat", "chat", "streaks", "friend", "enemy", "nick", "pres", "clear", "confirm", "cancel");
                     return getListOfStringsMatchingLastWord(args, commands);
+                }
+                if (args.length == 2 && (args[0].equalsIgnoreCase("friend") || args[0].equalsIgnoreCase("enemy"))) {
+                    return getListOfStringsMatchingLastWord(args, "add", "remove", "list");
                 }
                 if (args.length == 2 && args[0].equalsIgnoreCase("clear")) {
                     return getListOfStringsMatchingLastWord(args, PitGameplay.CLEARABLE);
@@ -300,6 +307,7 @@ public final class RangePractice {
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent event) {
         combat.syncWorld();
+        if (event.phase == TickEvent.Phase.START) foxtrot.sync();
         if (event.phase == TickEvent.Phase.START) {
             items.beginTick();
             combat.prepareInput();
@@ -373,7 +381,7 @@ public final class RangePractice {
         if (event.type == RenderGameOverlayEvent.ElementType.ALL && mc.thePlayer != null
             && mc.currentScreen == null && mc.inGameHasFocus && !mc.gameSettings.showDebugInfo
             && !mc.gameSettings.hideGUI) {
-            hud.draw(event.resolution.getScaledWidth(), event.resolution.getScaledHeight(), null);
+            hud.draw(event.resolution.getScaledWidth(), event.resolution.getScaledHeight(), null, null);
         }
     }
 
