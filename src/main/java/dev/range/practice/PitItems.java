@@ -94,6 +94,10 @@ public final class PitItems {
         return stack != null && stack.hasDisplayName() && name(stack).equalsIgnoreCase(expected);
     }
 
+    static boolean funkyFeather(ItemStack stack) {
+        return stack != null && stack.stackSize > 0 && stack.getItem() == Items.feather && named(stack, "Funky Feather");
+    }
+
     static boolean armor(ItemStack stack, int index) {
         return stack != null && stack.getItem() instanceof ItemArmor
             && ((ItemArmor) stack.getItem()).armorType == 3 - index;

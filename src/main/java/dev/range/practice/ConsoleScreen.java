@@ -495,7 +495,9 @@ final class ConsoleScreen extends GuiScreen {
         for (Option option : module.options) {
             rounded(LEFT, y + 1, RIGHT - LEFT - 9, SETTING_ROW - 6, 5, CARD);
             text(option.label, x, y + 7, locked ? FAINT : TEXT);
-            if (option.choices.length == 0) {
+            if (option == Option.TEAM_COLOR) {
+                teamColors(x, y, locked);
+            } else if (option.choices.length == 0) {
                 slider(option, x + 3, y + 25, right - x - 95, locked);
             } else {
                 int nextX = x;
@@ -517,6 +519,24 @@ final class ConsoleScreen extends GuiScreen {
                 y += 28;
             }
             button(LEFT + 10, y + 4, 114, 23, "Reload scripts", this::reloadScripts);
+        }
+    }
+
+    private void teamColors(int x, int y, boolean locked) {
+        boolean automatic = controls.value(Option.AUTO_DETECT_TEAM_COLOR) == 1;
+        int selected = mod.engine.ownTeamColor();
+        String[] colors = Option.TEAM_COLOR.choices;
+        String caption = selected < 0 ? "No name color detected" : colors[selected];
+        right(caption, RIGHT - 23, y + 7, MUTED);
+        for (int i = 0; i < colors.length; i++) {
+            int index = i;
+            int swatch = x + i * 28;
+            int tint = 0xff000000 | mc.fontRendererObj.getColorCode(Character.forDigit(i, 16));
+            rounded(swatch, y + 24, 22, 18, 4, HOVER);
+            rounded(swatch + 3, y + 27, 16, 12, 3, tint);
+            RangeUi.outline(swatch, y + 24, 22, 18, 4, 1, i == selected ? accent() : BORDER);
+            if (over(swatch, y + 24, 22, 18)) hint = colors[i];
+            if (!automatic && !locked) hit(swatch, y + 24, 22, 18, () -> changeOption(Option.TEAM_COLOR, index));
         }
     }
 

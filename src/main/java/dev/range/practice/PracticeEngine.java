@@ -18,6 +18,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.scoreboard.Team;
 import net.minecraft.server.integrated.IntegratedServer;
+import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.StringUtils;
@@ -156,17 +157,22 @@ final class PracticeEngine {
         if (!pit || world != mc.theWorld || player != mc.thePlayer) {
             return;
         }
-        if (line.startsWith("KILL! on ") && line.length() > 9) {
-            recordKill("Pit streak");
-            mod.combat.eggKill();
-        } else if (line.startsWith("MAJOR EVENT! ") || line.startsWith("MINOR EVENT! ")) {
+        if (line.startsWith("MAJOR EVENT! ") || line.startsWith("MINOR EVENT! ")) {
             pitNotice = line;
             pitNoticeUntil = world.getTotalWorldTime() + 15 * TICKS_PER_SECOND;
         }
     }
 
     String pitNotice() {
+        String event = mod.pit.displayedEvent();
+        if (inPitWorld() && !event.isEmpty()) return event;
         return pit && world == mc.theWorld && world.getTotalWorldTime() < pitNoticeUntil ? pitNotice : "";
+    }
+
+    void recordPitKills(int count) {
+        if (pit && world == mc.theWorld && player == mc.thePlayer && controls.active(Module.SCRIPTS)) {
+            killsPending += count;
+        }
     }
 
     private void recordKill(String label) {
@@ -183,12 +189,12 @@ final class PracticeEngine {
         }
     }
 
-    int streak() {
-        return streak;
+    double streak() {
+        return inPitWorld() ? mod.pit.streak() : streak;
     }
 
-    int best() {
-        return best;
+    double best() {
+        return inPitWorld() ? mod.pit.bestStreak() : best;
     }
 
     private void expireStreak() {
@@ -250,7 +256,7 @@ final class PracticeEngine {
         }
         EntityPlayer target = world == mc.theWorld && world != null && player != null && player == mc.thePlayer
             && player.isEntityAlive() ? world.getPlayerEntityByUUID(lockedTarget) : null;
-        if (target == null || !target.isEntityAlive() || ignoredSimulation(target, playerInfo(target))) {
+        if (target == null || !target.isEntityAlive() || filteredTarget(target, playerInfo(target))) {
             lockedTarget = null;
             return null;
         }
@@ -298,7 +304,7 @@ final class PracticeEngine {
         if (pit) {
             EntityPlayer target = (EntityPlayer) entity;
             NetworkPlayerInfo info = playerInfo(target);
-            return !target.isSpectator() && info != null && !ignoredSimulation(target, info)
+            return !target.isSpectator() && info != null && !filteredTarget(target, info)
                 && (lockedTarget == null || lockedTarget.equals(target.getUniqueID()))
                 && (controls.value(Option.SKIP_TEAMS) == 0 || !player.isOnSameTeam(target))
                 && (controls.value(Option.SKIP_PICKED) == 0 || !mod.hud.isPicked(target.getUniqueID()));
@@ -310,9 +316,86 @@ final class PracticeEngine {
         return mc.getNetHandler() == null ? null : mc.getNetHandler().getPlayerInfo(target.getUniqueID());
     }
 
-    private boolean ignoredSimulation(EntityPlayer target, NetworkPlayerInfo info) {
-        return controls.active(Module.ANTI_BOT)
-            && labeledSimulation(target.getDisplayName(), target.getTeam(), info == null ? null : info.getDisplayName());
+    private boolean filteredTarget(EntityPlayer target, NetworkPlayerInfo info) {
+        if (!controls.active(Module.ANTI_BOT)) return false;
+        Team team = scoreboardTeam(target, info);
+        if (controls.value(Option.FILTER_BOTS) == 1 && simulatedPlayer(target, team, info)) {
+            return true;
+        }
+        if (controls.value(Option.TEAMS_BY_SERVER) == 1) {
+            Team ownTeam = player.getTeam();
+            if (ownTeam != null && ownTeam.isSameTeam(team)) return true;
+        }
+        if (controls.value(Option.TEAMS_BY_COLOR) == 0) return false;
+        int ownColor = ownTeamColor();
+        return ownColor >= 0 && ownColor == teamColor(target);
+    }
+
+    boolean hideBot(EntityPlayer target) {
+        if (!hideBots()) return false;
+        NetworkPlayerInfo info = playerInfo(target);
+        return simulatedPlayer(target, scoreboardTeam(target, info), info);
+    }
+
+    boolean hideBots() {
+        return inPitWorld() && controls.active(Module.ANTI_BOT) && controls.value(Option.FILTER_BOTS) == 1;
+    }
+
+    static boolean simulatedPlayer(NetworkPlayerInfo info) {
+        return simulatedPlayer(info.getGameProfile().getId(), null, info.getPlayerTeam(), info.getDisplayName());
+    }
+
+    private static boolean simulatedPlayer(EntityPlayer target, Team team, NetworkPlayerInfo info) {
+        return simulatedPlayer(target.getUniqueID(), target.getDisplayName(), team,
+            info == null ? null : info.getDisplayName());
+    }
+
+    private static Team scoreboardTeam(EntityPlayer player, NetworkPlayerInfo info) {
+        Team team = player.getTeam();
+        return team == null && info != null ? info.getPlayerTeam() : team;
+    }
+
+    int ownTeamColor() {
+        if (controls.value(Option.AUTO_DETECT_TEAM_COLOR) == 0) return controls.value(Option.TEAM_COLOR);
+        return mc.thePlayer == null ? -1 : teamColor(mc.thePlayer);
+    }
+
+    boolean recolorTeamVisuals() {
+        return inPitWorld() && controls.active(Module.ANTI_BOT) && controls.value(Option.TEAMS_BY_COLOR) == 1
+            && controls.value(Option.RECOLOR_TEAM_VISUALS) == 1;
+    }
+
+    int teamColor(EntityPlayer target) {
+        int color = colorBeforeName(target.getName(), target.getDisplayName().getFormattedText());
+        return color >= 0 ? color : teamColor(playerInfo(target));
+    }
+
+    static int teamColor(NetworkPlayerInfo info) {
+        if (info == null) return -1;
+        String name = info.getGameProfile().getName();
+        IChatComponent displayName = info.getDisplayName();
+        int color = displayName == null ? -1 : colorBeforeName(name, displayName.getFormattedText());
+        ScorePlayerTeam team = info.getPlayerTeam();
+        if (color >= 0 || team == null) return color;
+        EnumChatFormatting format = team.getChatFormat();
+        return format.isColor() ? format.getColorIndex() : colorBeforeName(name, team.getColorPrefix() + name);
+    }
+
+    static int colorBeforeName(String name, String formattedName) {
+        int nameStart = formattedName.indexOf(name);
+        int color = -1;
+        for (int i = 0; i + 1 < nameStart; i++) {
+            if (formattedName.charAt(i) != '§') continue;
+            char code = Character.toLowerCase(formattedName.charAt(++i));
+            int index = "0123456789abcdef".indexOf(code);
+            if (index >= 0 || code == 'r') color = index;
+        }
+        return color;
+    }
+
+    static boolean simulatedPlayer(UUID id, IChatComponent displayName, Team team, IChatComponent tabName) {
+        // Foxtrot 1.0.3.1's NameTags skips player entities with version 2 UUIDs.
+        return (id != null && id.version() == 2) || labeledSimulation(displayName, team, tabName);
     }
 
     static boolean labeledSimulation(IChatComponent displayName, Team team, IChatComponent tabName) {

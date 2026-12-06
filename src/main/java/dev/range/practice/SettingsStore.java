@@ -1,12 +1,13 @@
 package dev.range.practice;
 
+import dev.range.practice.Controls.HudAccent;
+import dev.range.practice.Controls.HudLayout;
 import dev.range.practice.Controls.Module;
 import dev.range.practice.Controls.MenuAccent;
 import dev.range.practice.Controls.MenuSize;
 import dev.range.practice.Controls.Option;
 import dev.range.practice.PracticeHud.Widget;
 
-import java.awt.Point;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -129,9 +130,12 @@ final class SettingsStore {
             data.setProperty("pit.preference." + key, controls.pitPreferences.getProperty(key));
         }
         for (Widget widget : Widget.values()) {
-            Point position = controls.hudPositions.get(widget);
-            data.setProperty(widget.key + ".x", Integer.toString(position.x));
-            data.setProperty(widget.key + ".y", Integer.toString(position.y));
+            HudLayout layout = controls.hudLayouts.get(widget);
+            data.setProperty(widget.key + ".x", Integer.toString(layout.x));
+            data.setProperty(widget.key + ".y", Integer.toString(layout.y));
+            data.setProperty(widget.key + ".size", Integer.toString(layout.size));
+            data.setProperty(widget.key + ".background", Integer.toString(layout.background));
+            data.setProperty(widget.key + ".accent", layout.accent.name());
         }
         for (Module module : Module.values()) {
             String name = module.name().toLowerCase(Locale.ROOT);
@@ -158,9 +162,12 @@ final class SettingsStore {
             }
         }
         for (Widget widget : Widget.values()) {
-            controls.hudPositions.get(widget).setLocation(
-                number(data, widget.key + ".x", widget.defaultX, 0, 1000),
-                number(data, widget.key + ".y", widget.defaultY, 0, 1000));
+            HudLayout layout = controls.hudLayouts.get(widget);
+            layout.x = number(data, widget.key + ".x", widget.defaultX, 0, 1000);
+            layout.y = number(data, widget.key + ".y", widget.defaultY, 0, 1000);
+            layout.size = number(data, widget.key + ".size", 100, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE);
+            layout.background = number(data, widget.key + ".background", 100, 0, 100);
+            layout.accent = choice(HudAccent.class, data.getProperty(widget.key + ".accent"), HudAccent.DEFAULT);
         }
         controls.hiddenHudEntries.clear();
         for (Module module : Module.values()) {

@@ -1,5 +1,8 @@
 package dev.range.practice;
 
+import dev.range.practice.Controls.HudAccent;
+import dev.range.practice.Controls.HudLayout;
+import dev.range.practice.PracticeHud.Widget;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
@@ -22,8 +25,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 public final class PitItemChecks {
     public static void main(String[] args) throws ReflectiveOperationException {
@@ -40,10 +45,16 @@ public final class PitItemChecks {
         consumables();
         enchantments();
         gearIdentity();
+        defensiveRecovery();
         statusNotices();
+        featherSwapSignals();
+        pitDisplaySignals();
         eventNotices();
         simulationLabels();
+        simulationUuids();
+        teamColorSettings();
         hudVisibilitySettings();
+        hudLayoutSettings();
         standaloneSettingsRoundTrip();
         releaseVersions();
         System.out.println("Pit item, gear, cooldown, status, standalone settings and release checks passed");
@@ -106,6 +117,52 @@ public final class PitItemChecks {
         require(!PitItems.sameGear(original, used), "different item IDs must not be restored");
     }
 
+    private static void defensiveRecovery() {
+        require(PitCombat.defensivePantsNeeded(8, 4, 7, false), "equip at the switch threshold");
+        require(!PitCombat.defensivePantsNeeded(12, 4, 7, false), "restore threshold does not equip fresh pants");
+        require(PitCombat.defensivePantsNeeded(12, 4, 7, true), "keep equipped pants until the restore threshold");
+        require(!PitCombat.defensivePantsNeeded(14, 4, 7, true), "restore at exactly the selected hearts");
+        require(!PitCombat.defensivePantsNeeded(9, 4, 0, true), "default restores above the switch threshold");
+        require(PitCombat.defensivePantsNeeded(8, 4, 3, true), "an earlier restore setting cannot cause oscillation");
+    }
+
+    private static void featherSwapSignals() {
+        require(PitItems.funkyFeather(item(Items.feather, 0, "§dFunky Feather")), "colored Funky Feather");
+        require(!PitItems.funkyFeather(new ItemStack(Items.feather)), "vanilla feathers are ignored");
+        require(!PitItems.funkyFeather(item(Items.paper, 0, "Funky Feather")), "a renamed item is not a feather");
+        require("Overdrive".equals(PitGameplay.ownMegastreak("MEGASTREAK! You activated your Overdrive!", "Tester", false)),
+            "explicit personal activation");
+        require("Grand Finale".equals(PitGameplay.ownMegastreak("MEGASTREAK! [VIP] Tester has triggered Grand Finale!", "Tester", true)),
+            "own activation announced to a lobby");
+        require(PitGameplay.ownMegastreak("MEGASTREAK! [VIP] Alex activated Overdrive!", "Tester", true).isEmpty(),
+            "another player's activation never ends the feather swap");
+        require(PitGameplay.ownMegastreak("Megastreak milestone: 50 kills", "Tester", true).isEmpty(),
+            "a local streak count is not an activation");
+        require("Beastmode".equals(PitGameplay.ownMegastreak("MEGASTREAK! Beastmode", "Tester", true)),
+            "known personal shorthand during an active streak");
+    }
+
+    private static void pitDisplaySignals() {
+        PitDisplay standard = PitDisplay.parse(Arrays.asList(
+            "§fStatus: §6Highlander", "§fBounty: §67,700g", "§fStreak: §a213.3", "Gold: 148,360.33g"));
+        require(standard.streak == 213.3, "Pit Classic publishes a fractional personal streak");
+        require(standard.bounty == 7700 && standard.bountied, "personal bounty comes from the sidebar");
+        require("Highlander".equals(standard.megastreak), "sidebar status indicates an active megastreak");
+        require(standard.streakGold < 0, "wallet gold is separate from streak earnings");
+        PitDisplay event = PitDisplay.parse(Arrays.asList(
+            "Event: RAGE PIT", "Remaining: 03:51", "All kills: 12/600", "Status: Fighting (50)"));
+        require(event.streak < 0 && event.megastreak == null, "combat timers and global kills never count as personal streaks");
+        require("RAGE PIT".equals(event.event) && event.remaining == 231, "active event and time come from the sidebar");
+        require(PitDisplay.parse(Arrays.asList("Killstreak: 17/50", "Status: Bountied", "Megastreak: Inactive")).streak == 17,
+            "a kill goal can appear beside the actual streak");
+        require(PitDisplay.bountySuffix(" §6§l2,300g") == 2300 && PitDisplay.bountySuffix(" §aV") < 0,
+            "team suffix exposes a player bounty");
+        require(PitGameplay.wholeKills(213.8, 214.3) == 0, "an assist crossing a whole number is not a kill");
+        require(PitGameplay.wholeKills(213.3, 214.3) == 1, "one full streak point credits one kill");
+        require(PitGameplay.wholeKills(213.3, 213.3) == 0, "repeated scoreboard frames cannot count more kills");
+        require("213.3".equals(PitGameplay.streakText(213.3)), "the HUD retains the fractional value");
+    }
+
     private static void statusNotices() {
         require(PitGameplay.incomingEffectSeconds("VENOM! You’ve been poisoned for 12s", true) == 12, "incoming Venom");
         require(PitGameplay.incomingEffectSeconds("VENOM! You venomed Alex for 12s", true) == 0, "outgoing Venom");
@@ -151,6 +208,53 @@ public final class PitItemChecks {
             "ordinary player name and rank");
         require(!PracticeEngine.labeledSimulation(null, null, null), "missing metadata stays unclassified");
         require(new Controls().toggle(Controls.Module.ANTI_BOT), "Range Practice Anti Bot is available");
+    }
+
+    private static void simulationUuids() {
+        ChatComponentText ordinaryName = new ChatComponentText("Trainer");
+        UUID version2 = UUID.fromString("00000000-0000-2000-8000-000000000001");
+        UUID version3 = UUID.fromString("00000000-0000-3000-8000-000000000001");
+        UUID version4 = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        require(PracticeEngine.simulatedPlayer(version2, ordinaryName, null, ordinaryName),
+            "Foxtrot UUID rule filters a simulated player with an ordinary display and tab name");
+        require(!PracticeEngine.simulatedPlayer(version3, ordinaryName, null, null), "version 3 UUID stays eligible");
+        require(!PracticeEngine.simulatedPlayer(version4, ordinaryName, null, null), "version 4 UUID stays eligible");
+        require(PracticeEngine.simulatedPlayer(version4, new ChatComponentText("[NPC] Trainer"), null, null),
+            "explicit NPC label still filters other UUID versions");
+        require(!PracticeEngine.simulatedPlayer(null, ordinaryName, null, null), "missing UUID is not a bot signal");
+    }
+
+    private static void teamColorSettings() throws IOException {
+        require(PracticeEngine.colorBeforeName("Trainer", "§6[VIP] §C§lTrainer§r") == 12,
+            "name color uses the last color and ignores bold");
+        require(PracticeEngine.colorBeforeName("Trainer", "§6[VIP] §rTrainer") == -1,
+            "reset clears the prefix's color");
+        require(PracticeEngine.colorBeforeName("Trainer", "Trainer §a[VIP]") == -1,
+            "suffix color does not determine the team");
+
+        Controls controls = new Controls();
+        require(controls.value(Controls.Option.FILTER_BOTS) == 1, "existing Anti Bot settings keep filtering labels");
+        require(controls.value(Controls.Option.TEAMS_BY_SERVER) == 0
+            && controls.value(Controls.Option.TEAMS_BY_COLOR) == 0, "team filters are opt-in");
+        Path directory = Files.createTempDirectory("range-target-filter-");
+        try {
+            SettingsStore store = new SettingsStore(directory);
+            controls.values.put(Controls.Option.FILTER_BOTS, 0);
+            controls.values.put(Controls.Option.TEAMS_BY_SERVER, 1);
+            controls.values.put(Controls.Option.TEAMS_BY_COLOR, 1);
+            controls.values.put(Controls.Option.AUTO_DETECT_TEAM_COLOR, 0);
+            controls.values.put(Controls.Option.TEAM_COLOR, 12);
+            controls.values.put(Controls.Option.RECOLOR_TEAM_VISUALS, 1);
+            store.save(controls);
+            Controls reloaded = new Controls();
+            store.load(reloaded);
+            for (Controls.Option option : Controls.Module.ANTI_BOT.options) {
+                require(reloaded.value(option) == controls.value(option), "target filter setting survives reload: " + option);
+            }
+        } finally {
+            Files.deleteIfExists(directory.resolve("settings.properties"));
+            Files.delete(directory);
+        }
     }
 
     private static void hudVisibilitySettings() throws IOException {
@@ -221,6 +325,41 @@ public final class PitItemChecks {
             require(!controls.active(Controls.Module.SCRIPTS) && controls.scripts.size() == 1,
                 "legacy paused Scripts stays off while retaining rules");
         } finally {
+            Files.deleteIfExists(settings);
+            Files.delete(directory);
+        }
+    }
+
+    private static void hudLayoutSettings() throws IOException {
+        Path directory = Files.createTempDirectory("range-hud-layout-");
+        Path settings = directory.resolve("settings.properties");
+        SettingsStore store = new SettingsStore(directory);
+        try {
+            Files.write(settings, "stats.x=123\nstats.y=987\nmodules.size=999\nmodules.accent=invalid\n"
+                .getBytes(StandardCharsets.UTF_8));
+            Controls controls = new Controls();
+            store.load(controls);
+            HudLayout stats = controls.hudLayouts.get(Widget.STATS);
+            require(stats.x == 123 && stats.y == 987, "existing HUD positions survive the upgrade");
+            require(stats.size == 100 && stats.background == 100 && stats.accent == HudAccent.DEFAULT,
+                "older HUD settings use default appearance");
+            HudLayout modules = controls.hudLayouts.get(Widget.MODULES);
+            require(modules.size == HudLayout.MAX_SIZE && modules.accent == HudAccent.DEFAULT,
+                "invalid appearance falls back or clamps to the supported range");
+
+            stats.size = 145;
+            stats.background = 0;
+            stats.accent = HudAccent.MINT;
+            store.saveProfile("Scaled HUD", controls);
+            controls.resetHudLayouts();
+            require(controls.hudLayouts.get(Widget.STATS).size == 100, "reset restores the widget size");
+            store.loadProfile("Scaled HUD", controls);
+            stats = controls.hudLayouts.get(Widget.STATS);
+            require(stats.x == 123 && stats.y == 987 && stats.size == 145
+                && stats.background == 0 && stats.accent == HudAccent.MINT, "profile restores position and appearance");
+        } finally {
+            Files.deleteIfExists(directory.resolve("profiles").resolve("Scaled HUD.properties"));
+            Files.deleteIfExists(directory.resolve("profiles"));
             Files.deleteIfExists(settings);
             Files.delete(directory);
         }

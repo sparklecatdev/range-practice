@@ -453,9 +453,9 @@ final class PitCombat {
         }
     }
 
-    void eggKill() {
+    void eggKills(int count) {
         updateConsumption();
-        cooldowns.computeIfPresent(Consumable.EGG, (item, until) -> Math.max(now(), until - 5 * 20));
+        cooldowns.computeIfPresent(Consumable.EGG, (item, until) -> Math.max(now(), until - 5L * 20 * count));
     }
 
     private void bullet(boolean right) {
@@ -487,8 +487,11 @@ final class PitCombat {
         if (venomArmor[1] != null || manualPants != null || pantsOwner == Module.DARK_SWAP) {
             return;
         }
-        boolean lowPod = player().getHealth() <= 2 * value(Option.POD_HEALTH);
-        boolean lowPhoenix = player().getHealth() <= 2 * value(Option.PHOENIX_HEALTH);
+        float health = player().getHealth();
+        boolean usePod = defensivePantsNeeded(health, value(Option.POD_HEALTH), value(Option.POD_RESTORE_HEALTH),
+            pantsOwner == Module.AUTO_POD);
+        boolean usePhoenix = defensivePantsNeeded(health, value(Option.PHOENIX_HEALTH), value(Option.PHOENIX_RESTORE_HEALTH),
+            pantsOwner == Module.AUTO_PHOENIX);
         ItemStack worn = player().getCurrentArmor(1);
         boolean spentPhoenix = pantsOwner == Module.AUTO_PHOENIX && pants != null
             && PitItems.lives(pants.equipped) == 1 && worn == null;
@@ -499,10 +502,10 @@ final class PitCombat {
                 && PitItems.sameGear(worn, pants.equipped);
         }
         Module wanted = null;
-        if (on(Module.AUTO_PHOENIX) && lowPhoenix && !phoenixTriggered
+        if (on(Module.AUTO_PHOENIX) && usePhoenix && !phoenixTriggered
             && (pantsOwner == Module.AUTO_PHOENIX || pantsWith("Phoenix") >= 0)) {
             wanted = Module.AUTO_PHOENIX;
-        } else if (on(Module.AUTO_POD) && lowPod && !podTriggered
+        } else if (on(Module.AUTO_POD) && usePod && !podTriggered
             && (pantsOwner == Module.AUTO_POD || value(Option.POD_TRIGGER) == 0 || damaged)
             && (pantsOwner == Module.AUTO_POD || pantsWith("Escape Pod") >= 0)) {
             wanted = Module.AUTO_POD;
@@ -541,6 +544,13 @@ final class PitCombat {
         if (pants != null) {
             pantsOwner = wanted;
         }
+    }
+
+    static boolean defensivePantsNeeded(float health, int switchHearts, int restoreHearts, boolean equipped) {
+        if (equipped && restoreHearts > switchHearts) {
+            return health < 2 * restoreHearts;
+        }
+        return health <= 2 * switchHearts;
     }
 
     boolean venomActive() {

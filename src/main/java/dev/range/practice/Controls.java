@@ -1,6 +1,7 @@
 package dev.range.practice;
 
-import java.awt.Point;
+import dev.range.practice.PracticeHud.Widget;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -45,6 +46,38 @@ final class Controls {
         }
     }
 
+    enum HudAccent {
+        DEFAULT("Default", RangeUi.PRIMARY), WHITE("White", RangeUi.TEXT), MINT("Mint", 0xff8bdfbf),
+        LILAC("Lilac", 0xffd6b4ff), AMBER("Amber", RangeUi.WARNING);
+
+        final String label;
+        final int color;
+
+        HudAccent(String label, int color) {
+            this.label = label;
+            this.color = color;
+        }
+
+        int chip() {
+            return this == DEFAULT ? RangeUi.PRIMARY_CONTAINER : RangeUi.mix(RangeUi.CONTAINER, color, .45f);
+        }
+    }
+
+    static final class HudLayout {
+        static final int MIN_SIZE = 50;
+        static final int MAX_SIZE = 200;
+        int x;
+        int y;
+        int size = 100;
+        int background = 100;
+        HudAccent accent = HudAccent.DEFAULT;
+
+        HudLayout(Widget widget) {
+            x = widget.defaultX;
+            y = widget.defaultY;
+        }
+    }
+
     enum Module {
         AUTO_USE(Page.COMBAT, "Auto Use", "AutoAura, AutoEgg and other Pit consumables. Toggle each part in the settings."),
         AUTO_AURA_ITEM(Page.COMBAT, "AutoAura", "Use Aura of Protection at low health.", AUTO_USE),
@@ -53,9 +86,10 @@ final class Controls {
         REFILLER(Page.COMBAT, "Refiller", "Restock obsidian from your inventory."),
         POT_REFILLER(Page.PLAYER, "Pot Refiller", "Restock a jump potion in Pit or a splash potion in practice.", REFILLER),
         AUTO_OBI(Page.PLAYER, "AutoObi", "Restock obsidian when your hotbar supply runs low.", REFILLER),
-        AUTO_STREAK(Page.COMBAT, "AutoStreak", "Track mob kills or Pit kill notices. Open settings with /autostreak."),
+        AUTO_STREAK(Page.COMBAT, "AutoStreak", "Track mob kills or the Pit's displayed streak. Open settings with /autostreak."),
         SWAPS(Page.COMBAT, "Swaps", "Inventory Swap and AutoMisery. Toggle each part in the settings."),
         INVENTORY_SWAP(Page.COMBAT, "Inventory Swap", "Swap items between the same column in your hotbar and inventory.", SWAPS),
+        FEATHER_SWAP(Page.PLAYER, "Feather Swap", "Move a Funky Feather into hotbar slot 9 until your megastreak activates."),
         AUTO_MISERY(Page.COMBAT, "AutoMisery", "Equip Misery pants against leather leggings in Pit. Choose an opening slot in practice.", SWAPS),
         VENOM_SWAP(Page.COMBAT, "VenomSwap", "Equip diamond gear when you are venomed in Pit. Use the finisher slot in practice.", SWAPS),
         SCRIPTS(Page.SCRIPTS, "Scripts", "Run saved rules when a target, kill, or low health triggers them."),
@@ -64,7 +98,7 @@ final class Controls {
         RIGHT_CLICKER(Page.PLAYER, "Right Clicker", "Repeat Use Item input."),
         INVENTORY_FILL(Page.PLAYER, "Inventory Fill", "Move stacks by holding Shift and left-click."),
         NO_HIT_DELAY(Page.PLAYER, "No Hit Delay", "Clear the missed-swing delay while aiming at an eligible target."),
-        ANTI_BOT(Page.WORLD, "Anti Bot", "Exclude players marked [NPC] or [Simulated] from Range Practice targeting."),
+        ANTI_BOT(Page.WORLD, "Anti Bot", "Filter simulated players and teammates from Range Practice targeting."),
         HUD_STATS(Page.RENDER, "Practice Stats", "Display FPS, health, your streak, and recent Pit announcements."),
         HUD_MODULES(Page.RENDER, "Active Modules", "Display active controls and their modes."),
         HUD_PLAYERS(Page.RENDER, "Player List", "Display players from the current world's tab list."),
@@ -278,10 +312,11 @@ final class Controls {
         OBSIDIAN_MIN(Module.AUTO_OBI, "Restock below", 1, 32, 8),
         STREAK_NOTICE(Module.AUTO_STREAK, "Kill notices", 0, 1, 1, "Off", "On"),
         STREAK_INTERVAL(Module.AUTO_STREAK, "Notice every (kills)", 1, 25, 1),
-        STREAK_TIMEOUT(Module.AUTO_STREAK, "Timeout (s, 0 = off)", 0, 120, 0),
+        STREAK_TIMEOUT(Module.AUTO_STREAK, "Practice timeout (s, 0 = off)", 0, 120, 0),
         STREAK_HUD(Module.AUTO_STREAK, "Show streak in HUD", 0, 1, 1, "Off", "On"),
         INVENTORY_SWAP_ROW(Module.INVENTORY_SWAP, "Inventory row", 0, 2, 2, "Top", "Middle", "Bottom"),
         POD_HEALTH(Module.AUTO_POD, "Switch at (hearts)", 1, 9, 4),
+        POD_RESTORE_HEALTH(Module.AUTO_POD, "Restore at (hearts, 0 = above switch)", 0, 10, 0),
         POD_TRIGGER(Module.AUTO_POD, "Trigger", 0, 1, 0, "Low health", "Damage"),
         MISERY_SLOT(Module.AUTO_MISERY, "Practice opener slot", 1, 9, 2),
         MISERY_TRIGGER(Module.AUTO_MISERY, "Trigger", 0, 1, 0, "New target", "Attacking"),
@@ -289,6 +324,13 @@ final class Controls {
         VENOM_HEALTH(Module.VENOM_SWAP, "Practice target hearts", 1, 10, 3),
         VENOM_TRIGGER(Module.VENOM_SWAP, "Practice trigger", 0, 1, 0, "Low health", "Attacking"),
         SCRIPT_MODE(Module.SCRIPTS, "Mode", 0, 1, 0, "Simple", "Advanced"),
+        FILTER_BOTS(Module.ANTI_BOT, "AntiBot", 0, 1, 1, "Off", "On"),
+        TEAMS_BY_SERVER(Module.ANTI_BOT, "Teams by server", 0, 1, 0, "Off", "On"),
+        TEAMS_BY_COLOR(Module.ANTI_BOT, "Teams by color", 0, 1, 0, "Off", "On"),
+        AUTO_DETECT_TEAM_COLOR(Module.ANTI_BOT, "Auto-Detect color", 0, 1, 1, "Off", "On"),
+        TEAM_COLOR(Module.ANTI_BOT, "Your team color", 0, 15, 10, "Black", "Dark Blue", "Dark Green", "Dark Aqua",
+            "Dark Red", "Dark Purple", "Gold", "Gray", "Dark Gray", "Blue", "Green", "Aqua", "Red", "Purple", "Yellow", "White"),
+        RECOLOR_TEAM_VISUALS(Module.ANTI_BOT, "Recolor visuals", 0, 1, 0, "Off", "On"),
         MIDDLE_SLOT(Module.SCRIPTS, "Middle Hotbar", 1, 9, 5),
         DEBUG_LOG(Module.SCRIPTS, "Debug Log", 0, 1, 0, "Off", "On"),
         SPRINT_RETAIN(Module.KEEP_SPRINT, "Retain movement (%)", 60, 100, 95),
@@ -339,6 +381,7 @@ final class Controls {
         SWORD_SLOT(Module.SWORD_SWAP, "Hotbar slot", 1, 9, 2),
         DARK_HEALTH(Module.AUTO_DARK, "Target hearts", 1, 10, 4),
         PHOENIX_HEALTH(Module.AUTO_PHOENIX, "Switch at (hearts)", 1, 9, 4),
+        PHOENIX_RESTORE_HEALTH(Module.AUTO_PHOENIX, "Restore at (hearts, 0 = above switch)", 0, 10, 0),
         VENOM_RESTORE(Module.VENOM_SWAP, "Restore when clear", 0, 1, 1, "Off", "On"),
         WTAP_DISTANCE(Module.W_TAP, "Max hit distance", 1, 3, 2),
         WTAP_CHANCE(Module.W_TAP, "Chance (%)", 0, 100, 90),
@@ -420,7 +463,7 @@ final class Controls {
     final EnumMap<Module, Boolean> locked = new EnumMap<>(Module.class);
     final EnumMap<Module, Integer> keys = new EnumMap<>(Module.class);
     final EnumMap<Option, Integer> values = new EnumMap<>(Option.class);
-    final EnumMap<PracticeHud.Widget, Point> hudPositions = new EnumMap<>(PracticeHud.Widget.class);
+    final EnumMap<Widget, HudLayout> hudLayouts = new EnumMap<>(Widget.class);
     final List<ScriptRule> scripts = new ArrayList<>();
     final EnumSet<Module> favorites = EnumSet.noneOf(Module.class);
     final EnumSet<Module> hiddenHudEntries = EnumSet.noneOf(Module.class);
@@ -441,12 +484,12 @@ final class Controls {
         for (Option option : Option.values()) {
             values.put(option, option.initial);
         }
-        resetHudPositions();
+        resetHudLayouts();
     }
 
-    void resetHudPositions() {
-        for (PracticeHud.Widget widget : PracticeHud.Widget.values()) {
-            hudPositions.put(widget, new Point(widget.defaultX, widget.defaultY));
+    void resetHudLayouts() {
+        for (Widget widget : Widget.values()) {
+            hudLayouts.put(widget, new HudLayout(widget));
         }
     }
 

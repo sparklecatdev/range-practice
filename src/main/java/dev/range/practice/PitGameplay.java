@@ -49,6 +49,8 @@ import net.minecraftforge.fml.relauncher.ReflectionHelper;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -91,7 +93,19 @@ public final class PitGameplay {
     private static final Pattern SCHEDULE = Pattern.compile("^EVENT SCHEDULE:[ ]+(?:(MAJOR|MINOR) )?(.{2,56}?)\\s+(at|in)\\s+(.{1,64})$", Pattern.CASE_INSENSITIVE);
     private static final Pattern MENU_EVENT = Pattern.compile("^\\+(?:(\\d{1,3})d)?(?:(\\d{1,3})h)?(?:(\\d{1,2})m)?:\\s+(.{2,56})$");
     private static final Pattern HOURS = Pattern.compile("(\\d{1,3})\\s*(?:hours?\\b|h\\b)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern MEGASTREAK = Pattern.compile("^MEGASTREAK[!: ]+(?:You (?:activated|reached|triggered) )?(?:your )?([A-Za-z0-9][A-Za-z0-9 _'-]{0,31})[!.]?$", Pattern.CASE_INSENSITIVE);
+    private static final String MEGASTREAK_NAME = "([A-Za-z0-9][A-Za-z0-9 _'-]{0,31})";
+    private static final Pattern MEGASTREAK_ACTIVATION = Pattern.compile(
+        "^MEGASTREAK[!: ]+(?:\\[[^]\\r\\n]{1,24}\\] )*(?:([A-Za-z0-9_]{1,16}) )?(?:has |have )?"
+            + "(?:activated|reached|triggered) (?:your )?" + MEGASTREAK_NAME + "[!.]?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PERSONAL_MEGASTREAK = Pattern.compile(
+        "^MEGASTREAK[!: ]+(?:your )?(Overdrive|Beast(?:mode)?|Hermit|Highlander|Grand Finale|Uberstreak|To the Moon|Magnum Opus)[!.]?$",
+        Pattern.CASE_INSENSITIVE);
+    private static final int FEATHER_HOTBAR = 8;
+    private static final int FEATHER_STORAGE = 27 + FEATHER_HOTBAR;
+    private static final int DISPLAY_STREAK_GRACE = 40;
+    private static final Pattern STREAK_HISTORY_COUNT = Pattern.compile("\\d{1,10}(?:\\.\\d{1,2})?");
+    private static final Pattern MAJOR_EVENT_NAMES = Pattern.compile(
+        "Rage Pit|Beast|Robbery|Team Deathmatch|Spire|Pizza|Raffle|Blockhead|Squads", Pattern.CASE_INSENSITIVE);
     private static final Pattern BOUNTY_HUNTER = Pattern.compile("\\bbounty[ _-]+hunters?\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern SELF_VENOM = Pattern.compile("^(?:(?:venom[!:]\\s*you (?:have been |were |are |got )(?:venomed|poisoned))|you (?:have been |were |are |got )venomed)\\b.*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern SELF_PIN = Pattern.compile("^(?:pin down[!:]\\s*)?you (?:have been |were |are |got )pinned(?: down)?\\b.*$", Pattern.CASE_INSENSITIVE);
@@ -111,13 +125,20 @@ public final class PitGameplay {
     private final Map<String, Long> venomed = new HashMap<>(), pinned = new HashMap<>();
     private final Map<String, String> denicks = new HashMap<>();
     private World world;
-    private int streak, kills, deaths, hops;
-    private int bestStreak;
+    private EntityPlayer streakOwner;
+    private int kills, deaths, hops;
+    private double streak, bestStreak;
     private double streakGold, gold, healed;
+    private PitDisplay display = new PitDisplay();
+    private long lastDisplayedStreak = -1;
+    private double lastDisplayedCount = -1;
+    private int chatKills;
+    private double chatKillGold;
+    private boolean knowsStreakGold;
     private String streakServer = "", megastreak = "";
     private boolean reachedMilestone;
     private boolean wasDead, paparazziNotified, reconnectTried, manualSneak;
-    private long pinUntil, nextCommand, nextWarp, nextIdle, activeUntil;
+    private long pinUntil, nextCommand, nextWarp, nextIdle, activeUntil, nextFeatherSwap;
     long venomUntil;
     private float idleYaw, idlePitch;
     private long disconnectedAt;
@@ -162,7 +183,11 @@ public final class PitGameplay {
             finishStreak();
             loadStreaks(mod.engine.currentPitServer());
             world = mc.theWorld;
-            venomUntil = pinUntil = activeUntil = nextIdle = 0;
+            streakOwner = mc.thePlayer;
+            display = new PitDisplay();
+            lastDisplayedStreak = -1;
+            lastDisplayedCount = -1;
+            venomUntil = pinUntil = activeUntil = nextIdle = nextFeatherSwap = 0;
             nextWarp = 0;
             nextDenick = 0;
             partyInvite = null;
@@ -176,13 +201,22 @@ public final class PitGameplay {
             denicks.clear();
         }
         long now = now();
+        if (streakOwner != mc.thePlayer) {
+            finishStreak();
+            streakOwner = mc.thePlayer;
+            display = new PitDisplay();
+            lastDisplayedCount = -1;
+        }
         boolean dead = !mc.thePlayer.isEntityAlive();
         if (dead && !wasDead) {
             deaths++;
             finishStreak();
+            display = new PitDisplay();
+            lastDisplayedCount = -1;
             venomUntil = pinUntil = 0;
         }
         wasDead = dead;
+        if (!dead) syncDisplay(now);
         events.values().removeIf(until -> until <= now);
         menuEvents.removeIf(event -> event.getValue() <= now);
         if (on(Module.EVENT_LIST)) {
@@ -202,6 +236,7 @@ public final class PitGameplay {
             clearSneak();
             return;
         }
+        if (featherSwap(now)) return;
         movement();
         serverCommands();
         idle(now);
@@ -465,21 +500,12 @@ public final class PitGameplay {
             }
         }
         if (type != 2 && line.startsWith("KILL! on ")) {
-            kills++;
-            streak++;
+            chatKills++;
             Matcher reward = GOLD.matcher(line);
             if (reward.find()) {
                 double received = Double.parseDouble(reward.group(1).replace(",", ""));
                 if (Double.isFinite(received)) {
-                    gold += received;
-                    streakGold += received;
-                }
-            }
-            int milestone = value(Option.MEGASTREAK_GOAL);
-            if (milestone > 0 && streak >= milestone && !reachedMilestone) {
-                reachedMilestone = true;
-                if (on(Module.STREAK_INFO) || on(Module.AUTO_STREAK) && value(Option.STREAK_NOTICE) == 1) {
-                    mod.chat("Megastreak milestone: " + streak + " kills");
+                    chatKillGold += received;
                 }
             }
             if (on(Module.KILL_EFFECTS)) {
@@ -494,11 +520,11 @@ public final class PitGameplay {
         if (reported.matches()) {
             healed += Double.parseDouble(reported.group(1)) * (lower.contains("heart") ? 2 : 1);
         }
-        Matcher mega = MEGASTREAK.matcher(line);
-        if (type != 2 && mega.matches() && (streak > 0 || lower.startsWith("megastreak! you "))) {
-            megastreak = mega.group(1).trim();
-        }
         for (String part : line.split("\\R")) {
+            if (type != 2) {
+                String activation = ownMegastreak(part.trim(), mc.thePlayer.getName(), streak > 0 || chatKills > 0);
+                if (!activation.isEmpty()) megastreak = activation;
+            }
             trackEvent(part.trim(), now);
         }
         mod.combat.status(line);
@@ -522,6 +548,101 @@ public final class PitGameplay {
                 }
             }
         }
+    }
+
+    private void syncDisplay(long tick) {
+        display = PitDisplay.read(mc);
+        if (display.streak >= 0) {
+            boolean hadDisplay = lastDisplayedCount >= 0;
+            boolean reset = hadDisplay && display.streak < lastDisplayedCount;
+            if (reset) {
+                finishStreak();
+            }
+            int credited = hadDisplay && !reset ? wholeKills(streak, display.streak) : 0;
+            setStreak(display.streak, credited);
+            lastDisplayedStreak = tick;
+            lastDisplayedCount = display.streak;
+        } else if (chatKills > 0 && (lastDisplayedStreak < 0 || tick - lastDisplayedStreak > DISPLAY_STREAK_GRACE)) {
+            setStreak(streak + chatKills, chatKills);
+        }
+        chatKills = 0;
+        if (display.megastreak != null) megastreak = display.megastreak;
+        if (display.streakGold >= 0) {
+            gold += knowsStreakGold ? Math.max(0, display.streakGold - streakGold) : chatKillGold;
+            streakGold = display.streakGold;
+            knowsStreakGold = true;
+        } else if (chatKillGold > 0) {
+            gold += chatKillGold;
+            streakGold += chatKillGold;
+            knowsStreakGold = true;
+        }
+        chatKillGold = 0;
+    }
+
+    static int wholeKills(double previous, double current) {
+        return Math.max(0, (int) Math.floor(current - previous + 1e-6));
+    }
+
+    private void setStreak(double value, int credited) {
+        double previous = streak;
+        streak = value;
+        if (credited > 0) {
+            kills += credited;
+            mod.engine.recordPitKills(credited);
+            mod.combat.eggKills(credited);
+            int every = value(Option.STREAK_INTERVAL);
+            if (on(Module.AUTO_STREAK) && value(Option.STREAK_NOTICE) == 1 && controls.chat
+                && Math.floor(previous / every) < Math.floor(streak / every)) {
+                mod.chat("Pit streak " + streakText(streak) + "  |  Best " + streakText(bestStreak()));
+            }
+        }
+        int milestone = value(Option.MEGASTREAK_GOAL);
+        if (milestone > 0 && streak >= milestone && !reachedMilestone) {
+            reachedMilestone = true;
+            if (credited > 0 && (on(Module.STREAK_INFO) || on(Module.AUTO_STREAK) && value(Option.STREAK_NOTICE) == 1)) {
+                mod.chat("Megastreak milestone: " + streakText(streak));
+            }
+        }
+    }
+
+    double streak() { return streak; }
+
+    boolean knowsStreak() { return streak > 0 || display.streak >= 0; }
+
+    double bestStreak() { return Math.max(streak, bestStreak); }
+
+    static String streakText(double value) {
+        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+    }
+
+    String displayedEvent() {
+        return display.event.isEmpty() ? "" : display.event
+            + (display.remaining < 0 ? "" : "  " + eventTime(display.remaining * 20L));
+    }
+
+    static String ownMegastreak(String line, String player, boolean streaking) {
+        Matcher activation = MEGASTREAK_ACTIVATION.matcher(line);
+        if (activation.matches()) {
+            String subject = activation.group(1);
+            boolean own = subject == null ? streaking : subject.equalsIgnoreCase("you") || subject.equalsIgnoreCase(player);
+            return own ? activation.group(2).trim() : "";
+        }
+        Matcher personal = PERSONAL_MEGASTREAK.matcher(line);
+        return streaking && personal.matches() ? personal.group(1) : "";
+    }
+
+    private boolean featherSwap(long now) {
+        if (!on(Module.FEATHER_SWAP) || mod.combat.paused() || mc.thePlayer.isUsingItem() || now < nextFeatherSwap) {
+            return false;
+        }
+        ItemStack stored = mc.thePlayer.inventory.getStackInSlot(FEATHER_STORAGE);
+        ItemStack held = mc.thePlayer.inventory.getStackInSlot(FEATHER_HOTBAR);
+        boolean active = !megastreak.isEmpty();
+        if (PitItems.funkyFeather(active ? held : stored) && !PitItems.funkyFeather(active ? stored : held)) {
+            nextFeatherSwap = now + 10;
+            return mod.items.swapInventorySlotToHotbar(FEATHER_STORAGE, FEATHER_HOTBAR);
+        }
+        return false;
     }
 
     static int incomingEffectSeconds(String line, boolean venom) {
@@ -666,21 +787,21 @@ public final class PitGameplay {
         bestStreak = 0;
         try {
             for (String record : mod.store.loadStreaks(server).split("\\n")) {
-                if (record.matches("\\d{1,10}")) {
-                    long count = Long.parseLong(record);
+                if (STREAK_HISTORY_COUNT.matcher(record).matches()) {
+                    double count = Double.parseDouble(record);
                     if (count <= Integer.MAX_VALUE) {
-                        bestStreak = Math.max(bestStreak, (int) count);
+                        bestStreak = Math.max(bestStreak, count);
                     }
                     continue;
                 }
                 String[] fields = record.split("\\|", -1);
-                if (fields.length == 4 && fields[0].matches("\\d{1,10}")
-                    && fields[1].matches("[0-9]+(?:\\.[0-9]+)?") && fields[2].matches("\\d{4}-\\d{2}-\\d{2}")
+                if (fields.length == 4 && STREAK_HISTORY_COUNT.matcher(fields[0]).matches()
+                    && fields[1].matches("-|[0-9]+(?:\\.[0-9]+)?") && fields[2].matches("\\d{4}-\\d{2}-\\d{2}")
                     && fields[3].matches("[A-Za-z0-9 _'-]{0,32}")) {
-                    long count = Long.parseLong(fields[0]);
+                    double count = Double.parseDouble(fields[0]);
                     if (count > 0 && count <= Integer.MAX_VALUE) {
                         streakHistory.addLast(record);
-                        bestStreak = Math.max(bestStreak, (int) count);
+                        bestStreak = Math.max(bestStreak, count);
                         if (streakHistory.size() == 10) {
                             break;
                         }
@@ -694,20 +815,24 @@ public final class PitGameplay {
 
     private void finishStreak() {
         if (streak > 0 && !streakServer.isEmpty()) {
-            streakHistory.addFirst(String.format(Locale.ROOT, "%d|%.0f|%s|%s", streak, streakGold,
+            String earnings = knowsStreakGold ? String.format(Locale.ROOT, "%.0f", streakGold) : "-";
+            streakHistory.addFirst(String.format(Locale.ROOT, "%s|%s|%s|%s", streakText(streak), earnings,
                 java.time.LocalDate.now(java.time.ZoneOffset.UTC), megastreak));
             bestStreak = Math.max(bestStreak, streak);
             if (streakHistory.size() > 10) {
                 streakHistory.removeLast();
             }
             try {
-                mod.store.saveStreaks(streakServer, bestStreak + "\n" + String.join("\n", streakHistory));
+                mod.store.saveStreaks(streakServer, streakText(bestStreak) + "\n" + String.join("\n", streakHistory));
             } catch (IOException error) {
                 mod.warn("Couldn't save streak history", error);
             }
         }
         streak = 0;
         streakGold = 0;
+        knowsStreakGold = false;
+        chatKills = 0;
+        chatKillGold = 0;
         megastreak = "";
         reachedMilestone = false;
     }
@@ -841,7 +966,8 @@ public final class PitGameplay {
                 }
                 for (String record : streakHistory) {
                     String[] fields = record.split("\\|", -1);
-                    mod.chat(fields[2] + "  |  " + fields[0] + " kills  |  " + fields[1] + " gold"
+                    mod.chat(fields[2] + "  |  Streak " + fields[0]
+                        + ("-".equals(fields[1]) ? "" : "  |  " + fields[1] + " gold")
                         + (fields[3].isEmpty() ? "" : "  |  " + fields[3]));
                 }
                 return true;
@@ -1154,22 +1280,30 @@ public final class PitGameplay {
             lines.add("Mid " + count + " players");
         }
         if (on(Module.STREAK_INFO)) {
-            lines.add(String.format(Locale.ROOT, "Streak %d/%d  |  %.0f/%d gold", streak, value(Option.STREAK_GOAL),
-                streakGold, value(Option.STREAK_GOLD)));
-            lines.add("Best streak " + Math.max(streak, bestStreak));
+            String current = knowsStreak() ? streakText(streak) + "/" + value(Option.STREAK_GOAL) : "—";
+            lines.add("Streak " + current + (knowsStreakGold
+                ? String.format(Locale.ROOT, "  |  %.0f/%d gold", streakGold, value(Option.STREAK_GOLD)) : ""));
+            lines.add("Best streak " + streakText(bestStreak()));
+            if (display.bounty > 0) {
+                lines.add(String.format(Locale.ROOT, "Bounty %,.0fg", display.bounty));
+            } else if (display.bountied) {
+                lines.add("Bountied");
+            }
             int milestone = value(Option.MEGASTREAK_GOAL);
             if (!megastreak.isEmpty()) {
                 lines.add("Megastreak: " + megastreak);
-            } else if (milestone > 0) {
-                lines.add("Megastreak milestone " + Math.min(streak, milestone) + "/" + milestone);
+            } else if (milestone > 0 && knowsStreak()) {
+                lines.add("Megastreak milestone " + streakText(Math.min(streak, milestone)) + "/" + milestone);
             }
         }
         if (on(Module.STAT_TRACKER)) {
             lines.add(String.format(Locale.ROOT, "Kills %d  |  Deaths %d  |  %.0f gold", kills, deaths, gold));
         }
         if (on(Module.EVENT_LIST)) {
+            if (!display.event.isEmpty()) lines.add(displayedEvent());
             Stream.concat(events.entrySet().stream(), menuEvents.stream())
-                .filter(event -> event.getValue() > now).sorted(Map.Entry.comparingByValue())
+                .filter(event -> event.getValue() > now && !event.getKey().equalsIgnoreCase("major " + display.event + " ends"))
+                .sorted(Map.Entry.comparingByValue())
                 .limit(8).forEach(event -> lines.add(event.getKey() + " " + eventTime(event.getValue() - now)));
         }
         if (on(Module.PLAYER_GROUPS)) {
@@ -1203,7 +1337,8 @@ public final class PitGameplay {
     }
 
     boolean bountyHunter(EntityPlayer player) {
-        if (bountyHunterName(player.getDisplayName())) {
+        if (bountyHunterName(player.getDisplayName()) || player.getTeam() instanceof ScorePlayerTeam
+            && bountyHunterTeam((ScorePlayerTeam) player.getTeam())) {
             return true;
         }
         NetworkPlayerInfo info = mc.getNetHandler() == null ? null : mc.getNetHandler().getPlayerInfo(player.getUniqueID());
@@ -1211,8 +1346,11 @@ public final class PitGameplay {
             return false;
         }
         ScorePlayerTeam team = info.getPlayerTeam();
-        return bountyHunterName(info.getDisplayName()) || team != null
-            && BOUNTY_HUNTER.matcher(StringUtils.stripControlCodes(team.getColorPrefix() + " " + team.getColorSuffix())).find();
+        return bountyHunterName(info.getDisplayName()) || team != null && bountyHunterTeam(team);
+    }
+
+    private static boolean bountyHunterTeam(ScorePlayerTeam team) {
+        return BOUNTY_HUNTER.matcher(StringUtils.stripControlCodes(team.getColorPrefix() + " " + team.getColorSuffix())).find();
     }
 
     private static boolean bountyHunterName(IChatComponent name) {
@@ -1220,6 +1358,9 @@ public final class PitGameplay {
     }
 
     boolean paparazziWindow() {
+        if (!display.event.isEmpty() && display.remaining >= 0) {
+            return MAJOR_EVENT_NAMES.matcher(display.event).matches() && display.remaining > 0 && display.remaining <= 15;
+        }
         long now = now();
         for (String name : events.keySet()) {
             long end = events.get(name);
