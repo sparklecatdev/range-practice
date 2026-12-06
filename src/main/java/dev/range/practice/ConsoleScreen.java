@@ -553,7 +553,7 @@ final class ConsoleScreen extends GuiScreen {
         button(stepper, y + 1, 17, 18, "–", locked || value == option.min
             ? null : () -> changeOption(option, Math.max(option.min, value - step)));
         rounded(stepper + 19, y + 1, 39, 18, 5, CARD);
-        center(option.displayValue(value), stepper + 38, y + 5, locked ? FAINT : TEXT);
+        center(option.sliderValue(value), stepper + 38, y + 5, locked ? FAINT : TEXT);
         button(stepper + 60, y + 1, 17, 18, "+", locked || value == option.max
             ? null : () -> changeOption(option, Math.min(option.max, value + step)));
         if (!locked) {

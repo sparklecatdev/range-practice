@@ -638,7 +638,9 @@ public final class PitGameplay {
         ItemStack stored = mc.thePlayer.inventory.getStackInSlot(FEATHER_STORAGE);
         ItemStack held = mc.thePlayer.inventory.getStackInSlot(FEATHER_HOTBAR);
         boolean active = !megastreak.isEmpty();
-        if (PitItems.funkyFeather(active ? held : stored) && !PitItems.funkyFeather(active ? stored : held)) {
+        if (PitItems.funkyFeather(active ? held : stored) && !PitItems.funkyFeather(active ? stored : held)
+            && mod.items.canSwap() && !mod.items.locked(FEATHER_HOTBAR)
+            && mod.items.swapReady(Module.FEATHER_SWAP, active)) {
             nextFeatherSwap = now + 10;
             return mod.items.swapInventorySlotToHotbar(FEATHER_STORAGE, FEATHER_HOTBAR);
         }

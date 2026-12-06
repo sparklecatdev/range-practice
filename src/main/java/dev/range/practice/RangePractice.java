@@ -263,7 +263,7 @@ public final class RangePractice {
             } else if (module == Module.ARMA_SWAP || module == Module.PANT_SWAP || module == Module.SWORD_SWAP
                 || module == Module.DARK_SWAP) {
                 if (engine.inPitWorld() && !overlay.cameraActive() && controls.active(module) && !controls.locked.get(module)) {
-                    combat.action(module);
+                    items.scheduleSwap(module, () -> engine.inPitWorld() && !controls.locked.get(module) && combat.action(module));
                 }
             } else {
                 toggle(module, true);

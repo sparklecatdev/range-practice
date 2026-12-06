@@ -290,6 +290,7 @@ final class Controls {
         final Module parent;
         final List<Module> parts = new ArrayList<>();
         final List<Option> options = new ArrayList<>();
+        Option swapDelay;
 
         Module(Page page, String label, String description) {
             this(page, label, description, null);
@@ -307,16 +308,16 @@ final class Controls {
     }
 
     enum Option {
-        AURA_HEALTH(Module.AUTO_AURA_ITEM, "Use at (hearts)", 1, 9, 7),
-        SOUP_HEALTH(Module.SCRIPTS, "Low-health trigger (hearts)", 1, 9, 5),
+        AURA_HEALTH(Module.AUTO_AURA_ITEM, "Use at (% max health)", 1, 9, 7, true),
+        SOUP_HEALTH(Module.SCRIPTS, "Low-health trigger (% max health)", 1, 9, 5, true),
         OBSIDIAN_MIN(Module.AUTO_OBI, "Restock below", 1, 32, 8),
         STREAK_NOTICE(Module.AUTO_STREAK, "Kill notices", 0, 1, 1, "Off", "On"),
         STREAK_INTERVAL(Module.AUTO_STREAK, "Notice every (kills)", 1, 25, 1),
         STREAK_TIMEOUT(Module.AUTO_STREAK, "Practice timeout (s, 0 = off)", 0, 120, 0),
         STREAK_HUD(Module.AUTO_STREAK, "Show streak in HUD", 0, 1, 1, "Off", "On"),
         INVENTORY_SWAP_ROW(Module.INVENTORY_SWAP, "Inventory row", 0, 2, 2, "Top", "Middle", "Bottom"),
-        POD_HEALTH(Module.AUTO_POD, "Switch at (hearts)", 1, 9, 4),
-        POD_RESTORE_HEALTH(Module.AUTO_POD, "Restore at (hearts, 0 = above switch)", 0, 10, 0),
+        POD_HEALTH(Module.AUTO_POD, "Switch at (% max health)", 1, 9, 4, true),
+        POD_RESTORE_HEALTH(Module.AUTO_POD, "Restore at (% max health, 0 = above switch)", 0, 10, 0, true),
         POD_TRIGGER(Module.AUTO_POD, "Trigger", 0, 1, 0, "Low health", "Damage"),
         MISERY_SLOT(Module.AUTO_MISERY, "Practice opener slot", 1, 9, 2),
         MISERY_TRIGGER(Module.AUTO_MISERY, "Trigger", 0, 1, 0, "New target", "Attacking"),
@@ -379,9 +380,9 @@ final class Controls {
         BOW_PAUSE(Module.AUTO_BOW, "Pause ticks", 0, 40, 6),
         PANT_SLOT(Module.PANT_SWAP, "Inventory slot", 1, 36, 9),
         SWORD_SLOT(Module.SWORD_SWAP, "Hotbar slot", 1, 9, 2),
-        DARK_HEALTH(Module.AUTO_DARK, "Target hearts", 1, 10, 4),
-        PHOENIX_HEALTH(Module.AUTO_PHOENIX, "Switch at (hearts)", 1, 9, 4),
-        PHOENIX_RESTORE_HEALTH(Module.AUTO_PHOENIX, "Restore at (hearts, 0 = above switch)", 0, 10, 0),
+        DARK_HEALTH(Module.AUTO_DARK, "Target health (% of max)", 1, 10, 4, true),
+        PHOENIX_HEALTH(Module.AUTO_PHOENIX, "Switch at (% max health)", 1, 9, 4, true),
+        PHOENIX_RESTORE_HEALTH(Module.AUTO_PHOENIX, "Restore at (% max health, 0 = above switch)", 0, 10, 0, true),
         VENOM_RESTORE(Module.VENOM_SWAP, "Restore when clear", 0, 1, 1, "Off", "On"),
         WTAP_DISTANCE(Module.W_TAP, "Max hit distance", 1, 3, 2),
         WTAP_CHANCE(Module.W_TAP, "Chance (%)", 0, 100, 90),
@@ -415,10 +416,10 @@ final class Controls {
         LOCK_SLOT_7(Module.SLOT_LOCK, "Lock slot 7", 0, 1, 0, "Off", "On"),
         LOCK_SLOT_8(Module.SLOT_LOCK, "Lock slot 8", 0, 1, 0, "Off", "On"),
         LOCK_SLOT_9(Module.SLOT_LOCK, "Lock slot 9", 0, 1, 0, "Off", "On"),
-        CONSUMABLE_HEALTH(Module.AUTO_GHEAD, "Use at (hearts)", 1, 9, 5),
-        STEAK_HEALTH(Module.AUTO_STEAK, "Use at (hearts)", 1, 9, 5),
-        HEAL_EGG_HEALTH(Module.AUTO_HEAL_EGG, "Select at (hearts)", 1, 9, 5),
-        POTATO_HEALTH(Module.AUTO_POTATO, "Use at (hearts)", 1, 9, 5),
+        CONSUMABLE_HEALTH(Module.AUTO_GHEAD, "Use at (% max health)", 1, 9, 5, true),
+        STEAK_HEALTH(Module.AUTO_STEAK, "Use at (% max health)", 1, 9, 5, true),
+        HEAL_EGG_HEALTH(Module.AUTO_HEAL_EGG, "Select at (% max health)", 1, 9, 5, true),
+        POTATO_HEALTH(Module.AUTO_POTATO, "Use at (% max health)", 1, 9, 5, true),
         PROXIMITY_RANGE(Module.PROXIMITY, "Alert range", 4, 40, 12),
         PROC_HITS(Module.PROC_TICKS, "Perun fallback hits", 2, 8, 4),
         VENOM_PROC_HITS(Module.PROC_TICKS, "Venom fallback hits", 2, 8, 3),
@@ -429,7 +430,26 @@ final class Controls {
         STREAK_GOAL(Module.STREAK_INFO, "Kill goal", 5, 200, 50),
         MEGASTREAK_GOAL(Module.STREAK_INFO, "Megastreak milestone (0 = off)", 0, 200, 50),
         STREAK_GOLD(Module.STREAK_INFO, "Gold target", 0, 100000, 10000),
-        PAPARAZZI_EQUIP(Module.PAPARAZZI, "Equip before end", 0, 1, 0, "Off", "On");
+        PAPARAZZI_EQUIP(Module.PAPARAZZI, "Equip before end", 0, 1, 0, "Off", "On"),
+        INVENTORY_SWAP_DELAY(Module.INVENTORY_SWAP),
+        FEATHER_SWAP_DELAY(Module.FEATHER_SWAP),
+        ARMA_SWAP_DELAY(Module.ARMA_SWAP),
+        PANT_SWAP_DELAY(Module.PANT_SWAP),
+        SWORD_SWAP_DELAY(Module.SWORD_SWAP),
+        DARK_SWAP_DELAY(Module.DARK_SWAP),
+        RIGHT_SWAP_DELAY(Module.RIGHT_SWAP),
+        HOTBAR_SWAP_DELAY(Module.HOTBAR_SWAP),
+        AUTO_PHOENIX_SWAP_DELAY(Module.AUTO_PHOENIX),
+        AUTO_POD_SWAP_DELAY(Module.AUTO_POD),
+        AUTO_DARK_SWAP_DELAY(Module.AUTO_DARK),
+        AUTO_MISERY_SWAP_DELAY(Module.AUTO_MISERY),
+        PAPARAZZI_SWAP_DELAY(Module.PAPARAZZI),
+        OBSIDIAN_SWAP_DELAY(Module.AUTO_OBI),
+        SCRIPT_SWAP_DELAY(Module.SCRIPTS),
+        AURA_SWAP_DELAY(Module.AUTO_AURA_ITEM),
+        EGG_SWAP_DELAY(Module.AUTO_HEAL_EGG),
+        STEAK_SWAP_DELAY(Module.AUTO_STEAK),
+        POTATO_SWAP_DELAY(Module.AUTO_POTATO);
 
         final String label;
         final int min;
@@ -438,6 +458,17 @@ final class Controls {
         final int decimals;
         final int scale;
         final String[] choices;
+        private boolean healthFraction;
+
+        Option(Module module) {
+            this(module, "Swap delay (ticks)", 0, 40, 0);
+            module.swapDelay = this;
+        }
+
+        Option(Module module, String label, int min, int max, int initial, boolean healthFraction) {
+            this(module, label, min, max, initial, 0);
+            this.healthFraction = healthFraction;
+        }
 
         Option(Module module, String label, int min, int max, int initial, String... choices) {
             this(module, label, min, max, initial, 0, choices);
@@ -456,6 +487,10 @@ final class Controls {
 
         String displayValue(int value) {
             return decimals == 0 ? Integer.toString(value) : BigDecimal.valueOf(value, decimals).stripTrailingZeros().toPlainString();
+        }
+
+        String sliderValue(int value) {
+            return healthFraction ? value * 10 + "%" : displayValue(value);
         }
     }
 
@@ -495,6 +530,10 @@ final class Controls {
 
     int value(Option option) {
         return values.get(option);
+    }
+
+    int swapDelay(Module module) {
+        return module.swapDelay == null ? 0 : value(module.swapDelay);
     }
 
     float decimalValue(Option option) {

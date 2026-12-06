@@ -46,6 +46,7 @@ public final class PitItemChecks {
         enchantments();
         gearIdentity();
         defensiveRecovery();
+        swapTiming();
         statusNotices();
         featherSwapSignals();
         pitDisplaySignals();
@@ -118,12 +119,29 @@ public final class PitItemChecks {
     }
 
     private static void defensiveRecovery() {
-        require(PitCombat.defensivePantsNeeded(8, 4, 7, false), "equip at the switch threshold");
-        require(!PitCombat.defensivePantsNeeded(12, 4, 7, false), "restore threshold does not equip fresh pants");
-        require(PitCombat.defensivePantsNeeded(12, 4, 7, true), "keep equipped pants until the restore threshold");
-        require(!PitCombat.defensivePantsNeeded(14, 4, 7, true), "restore at exactly the selected hearts");
-        require(!PitCombat.defensivePantsNeeded(9, 4, 0, true), "default restores above the switch threshold");
-        require(PitCombat.defensivePantsNeeded(8, 4, 3, true), "an earlier restore setting cannot cause oscillation");
+        for (float max : new float[] { 20, 24, 40, 48 }) {
+            float equip = PitCombat.healthLimit(max, 4);
+            float restore = PitCombat.healthLimit(max, 7);
+            require(PitCombat.defensivePantsNeeded(equip, max, 4, 7, false), "equip at 40% of " + max);
+            require(!PitCombat.defensivePantsNeeded(equip + 1, max, 4, 7, false), "wait until 40% of " + max);
+            require(PitCombat.defensivePantsNeeded(restore - 1, max, 4, 7, true), "keep equipped below 70% of " + max);
+            require(!PitCombat.defensivePantsNeeded(restore, max, 4, 7, true), "restore at 70% of " + max);
+            require(!PitCombat.defensivePantsNeeded(equip + 1, max, 4, 0, true), "default restores above equip at " + max);
+            require(PitCombat.defensivePantsNeeded(equip, max, 4, 3, true), "lower restore cannot oscillate at " + max);
+        }
+        require(PitCombat.healthLimit(24, 4) == 9.6f && PitCombat.healthLimit(40, 4) == 16,
+            "40% equals 4.8 and 8 hearts with 12 and 20 hearts of max health");
+    }
+
+    private static void swapTiming() {
+        PitItems.SwapWindow window = new PitItems.SwapWindow();
+        require(!window.ready(9, 8, 2), "delayed swap starts on the first eligible tick");
+        require(!window.ready(9, 9, 2), "delay does not elapse a tick early");
+        require(!window.ready(18, 10, 2), "a new candidate resets the delay");
+        require(!window.ready(18, 12, 2), "a missed eligible tick resets the delay");
+        require(!window.ready(18, 13, 2) && window.ready(18, 14, 2), "swap is ready after two full ticks");
+        require(Controls.Option.PHOENIX_HEALTH.sliderValue(4).equals("40%")
+            && Controls.Option.PHOENIX_HEALTH.displayValue(4).equals("4"), "health sliders preserve saved values");
     }
 
     private static void featherSwapSignals() {

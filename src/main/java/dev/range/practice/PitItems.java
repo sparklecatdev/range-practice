@@ -5,6 +5,7 @@ import dev.range.practice.Controls.Option;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.entity.player.EntityPlayer;
@@ -23,6 +24,7 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.potion.Potion;
 import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.StringUtils;
+import net.minecraft.world.World;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -32,12 +34,15 @@ import org.lwjgl.input.Mouse;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.nio.charset.StandardCharsets;
 import java.lang.reflect.Method;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -65,6 +70,10 @@ public final class PitItems {
     private GuiInventory openedInventory;
     private EntityPlayerSP inventoryOwner;
     private int clientTick, closeInventoryAt;
+    private EntityPlayerSP timingPlayer;
+    private World timingWorld;
+    private final EnumMap<Module, SwapWindow> swapWindows = new EnumMap<>(Module.class);
+    private final EnumMap<Module, PendingSwap> pendingSwaps = new EnumMap<>(Module.class);
     private java.lang.reflect.Field guiLeft, guiTop, guiWidth, guiHeight;
     private java.lang.reflect.Field dragSlots, dragging, doubleClick, lastClickTime, shiftClicked, touchSlot, ignoreMouseUp;
 
@@ -295,20 +304,92 @@ public final class PitItems {
 
     void beginTick() {
         clientTick++;
+        if (timingPlayer != mc.thePlayer || timingWorld != mc.theWorld) {
+            timingPlayer = mc.thePlayer;
+            timingWorld = mc.theWorld;
+            swapWindows.clear();
+            pendingSwaps.clear();
+        }
     }
 
     void finishTick() {
-        if (openedInventory == null || clientTick < closeInventoryAt) return;
-        if (mc.currentScreen == openedInventory && mc.thePlayer == inventoryOwner
-            && inventoryOwner.openContainer == openedInventory.inventorySlots) {
-            if (inventoryOwner.inventory.getItemStack() == null) {
-                inventoryOwner.closeScreen();
-            } else {
-                mod.notice("Place the item in a slot before closing");
+        if (openedInventory != null && clientTick >= closeInventoryAt) {
+            if (mc.currentScreen == openedInventory && mc.thePlayer == inventoryOwner
+                && inventoryOwner.openContainer == openedInventory.inventorySlots) {
+                if (inventoryOwner.inventory.getItemStack() == null) {
+                    inventoryOwner.closeScreen();
+                } else {
+                    mod.notice("Place the item in a slot before closing");
+                }
+            }
+            openedInventory = null;
+            inventoryOwner = null;
+        }
+        if (!pendingSwaps.isEmpty()) {
+            for (Module module : new ArrayList<>(pendingSwaps.keySet())) {
+                PendingSwap pending = pendingSwaps.get(module);
+                if (!pending.matches() || !controls.active(module) || !mod.engine.canPlay() || mod.overlay.cameraActive()) {
+                    pendingSwaps.remove(module);
+                } else if (clientTick >= pending.due) {
+                    pendingSwaps.remove(module);
+                    pending.action.getAsBoolean();
+                }
             }
         }
-        openedInventory = null;
-        inventoryOwner = null;
+    }
+
+    boolean swapReady(Module module, Object reason) {
+        int delay = controls.swapDelay(module);
+        if (delay == 0) {
+            swapWindows.remove(module);
+            return true;
+        }
+        SwapWindow window = swapWindows.computeIfAbsent(module, ignored -> new SwapWindow());
+        if (!window.ready(reason, clientTick, delay)) return false;
+        swapWindows.remove(module);
+        return true;
+    }
+
+    boolean scheduleSwap(Module module, BooleanSupplier action) {
+        int delay = controls.swapDelay(module);
+        if (delay == 0) return action.getAsBoolean();
+        if (mc.thePlayer == null || !mc.thePlayer.isEntityAlive()) return false;
+        pendingSwaps.putIfAbsent(module, new PendingSwap(clientTick + delay, action));
+        return true;
+    }
+
+    static final class SwapWindow {
+        private Object reason;
+        private int first, last;
+
+        boolean ready(Object request, int tick, int delay) {
+            if (reason == null || !Objects.equals(reason, request) || tick - last > 1) first = tick;
+            reason = request;
+            last = tick;
+            return tick - first >= delay;
+        }
+    }
+
+    private final class PendingSwap {
+        private final GuiScreen screen = mc.currentScreen;
+        private final EntityPlayerSP player = mc.thePlayer;
+        private final World world = mc.theWorld;
+        private final Container container = player.openContainer;
+        private final int selected = player.inventory.currentItem;
+        private final int due;
+        private final BooleanSupplier action;
+
+        PendingSwap(int due, BooleanSupplier action) {
+            this.due = due;
+            this.action = action;
+        }
+
+        boolean matches() {
+            return player == mc.thePlayer && world == mc.theWorld && mc.currentScreen == screen
+                && player.openContainer == container && player.isEntityAlive() && !player.isSpectator()
+                && player.inventory.currentItem == selected && player.inventory.getItemStack() == null
+                && (screen != null || mc.inGameHasFocus);
+        }
     }
 
     private GuiContainer playerInventory() {
@@ -353,6 +434,16 @@ public final class PitItems {
         }
         GuiContainer gui = playerInventory();
         return gui != null && click(gui, gui.inventorySlots.getSlot(source), hotbar, HOTBAR_SWAP);
+    }
+
+    boolean scheduleHotbarSwap(Module module, int source, int hotbar, BooleanSupplier swap) {
+        if (controls.swapDelay(module) == 0) return swap.getAsBoolean();
+        ItemStack stored = ItemStack.copyItemStack(mc.thePlayer.inventory.getStackInSlot(source));
+        ItemStack held = ItemStack.copyItemStack(mc.thePlayer.inventory.getStackInSlot(hotbar));
+        return scheduleSwap(module, () -> !locked(hotbar)
+            && ItemStack.areItemStacksEqual(stored, mc.thePlayer.inventory.getStackInSlot(source))
+            && ItemStack.areItemStacksEqual(held, mc.thePlayer.inventory.getStackInSlot(hotbar))
+            && swap.getAsBoolean());
     }
 
     Swap equip(int slot, int armor) {
@@ -437,7 +528,13 @@ public final class PitItems {
             return false;
         }
         int armor = 3 - ((ItemArmor) stack.getItem()).armorType;
-        return mc.thePlayer.getCurrentArmor(armor) != null && equip(mc.thePlayer.inventory.currentItem, armor) != null;
+        if (mc.thePlayer.getCurrentArmor(armor) == null || !canSwap()) return false;
+        int slot = mc.thePlayer.inventory.currentItem;
+        ItemStack worn = ItemStack.copyItemStack(mc.thePlayer.getCurrentArmor(armor));
+        ItemStack incoming = stack.copy();
+        return scheduleSwap(Module.RIGHT_SWAP, () -> !mod.combat.paused()
+            && ItemStack.areItemStacksEqual(worn, mc.thePlayer.getCurrentArmor(armor))
+            && ItemStack.areItemStacksEqual(incoming, mc.thePlayer.inventory.getStackInSlot(slot)) && equip(slot, armor) != null);
     }
 
     @SubscribeEvent
@@ -480,7 +577,7 @@ public final class PitItems {
             && (Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL))) {
             int hotbar = slot.getSlotIndex() % 9;
             if (!locked(hotbar) && mc.thePlayer.inventory.getItemStack() == null) {
-                click(gui, slot, hotbar, HOTBAR_SWAP);
+                scheduleHotbarSwap(Module.HOTBAR_SWAP, slot.getSlotIndex(), hotbar, () -> click(gui, slot, hotbar, HOTBAR_SWAP));
             }
             event.setCanceled(true);
         } else if (button == 0 || button == 1) {
@@ -677,7 +774,8 @@ public final class PitItems {
         if (slot == null || slot.inventory != mc.thePlayer.inventory) return false;
         int source = slot.getSlotIndex();
         if (source < 9 || source >= 36) return false;
-        if (!repeat) swapInventorySlotToHotbar(source, source % 9);
+        if (!repeat) scheduleHotbarSwap(Module.INVENTORY_SWAP, source, source % 9,
+            () -> mod.engine.inventorySwapEnabled() && swapInventorySlotToHotbar(source, source % 9));
         return true;
     }
 

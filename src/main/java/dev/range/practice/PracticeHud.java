@@ -245,7 +245,8 @@ final class PracticeHud {
             lines.add(mod.engine.inPitWorld() ? "Pit Stats" : "Practice Stats");
             lines.add(Minecraft.getDebugFPS() + " FPS");
             if (mc.thePlayer != null) {
-                lines.add(String.format(Locale.ROOT, "%.1f hearts", mc.thePlayer.getHealth() / 2));
+                lines.add(String.format(Locale.ROOT, "%.1f / %.1f hearts",
+                    mc.thePlayer.getHealth() / 2, mc.thePlayer.getMaxHealth() / 2));
             }
             if (controls.active(Module.AUTO_STREAK) && controls.value(Option.STREAK_HUD) == 1) {
                 String count = mod.engine.inPitWorld() && !mod.pit.knowsStreak() ? "—" : PitGameplay.streakText(mod.engine.streak());

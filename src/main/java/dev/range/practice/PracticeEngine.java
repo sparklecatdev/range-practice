@@ -111,7 +111,7 @@ final class PracticeEngine {
         }
         EntityLivingBase aimed = aimedTarget();
         float health = player.getHealth();
-        boolean damaged = health < lastHealth;
+        boolean damaged = health < Math.min(lastHealth, player.getMaxHealth());
         lastHealth = health;
         if (pit && mod.combat.tick(aimed, damaged)) {
             return;
@@ -122,7 +122,7 @@ final class PracticeEngine {
             openerUsed = false;
         }
         lastTarget = targetId;
-        boolean wounded = health <= controls.value(Option.SOUP_HEALTH) * 2;
+        boolean wounded = PitCombat.atHealth(player, controls.value(Option.SOUP_HEALTH));
         if (aimed != null && controls.active(Module.NO_HIT_DELAY)) {
             clearMissedSwing();
         }
@@ -133,16 +133,17 @@ final class PracticeEngine {
         }
         if (!pit && aimed != null && controls.active(Module.AUTO_MISERY) && !openerUsed) {
             boolean attacking = !player.isUsingItem() && mc.gameSettings.keyBindAttack.isKeyDown();
-            if (controls.value(Option.MISERY_TRIGGER) == 0 ? newTarget : attacking) {
-                openerUsed = true;
-                select(controls.value(Option.MISERY_SLOT) - 1);
+            if (controls.value(Option.MISERY_TRIGGER) != 0 ? attacking
+                : newTarget || controls.swapDelay(Module.AUTO_MISERY) > 0) {
+                if (mod.items.swapReady(Module.AUTO_MISERY, targetId)) {
+                    openerUsed = true;
+                    select(controls.value(Option.MISERY_SLOT) - 1);
+                }
             }
         }
-        if (tick >= nextRefill) {
+        if (controls.active(Module.AUTO_OBI) && (tick >= nextRefill || controls.swapDelay(Module.AUTO_OBI) > 0)) {
             nextRefill = tick + 12;
-            if (controls.active(Module.AUTO_OBI)) {
-                refillObsidian();
-            }
+            refillObsidian();
         }
     }
 
@@ -210,7 +211,8 @@ final class PracticeEngine {
         }
         int hotbar = player.inventory.currentItem;
         int source = 9 * (controls.value(Option.INVENTORY_SWAP_ROW) + 1) + hotbar;
-        mod.items.swapInventorySlotToHotbar(source, hotbar);
+        mod.items.scheduleHotbarSwap(Module.INVENTORY_SWAP, source, hotbar,
+            () -> inventorySwapEnabled() && mod.items.swapInventorySlotToHotbar(source, hotbar));
     }
 
     boolean inventorySwapEnabled() {
@@ -435,7 +437,10 @@ final class PracticeEngine {
         }
         boolean advanced = controls.value(Option.SCRIPT_MODE) == 1;
         if (!advanced) {
-            return newTarget && select(controls.value(Option.MIDDLE_SLOT) - 1);
+            int slot = controls.value(Option.MIDDLE_SLOT) - 1;
+            return newTarget && player.inventory.currentItem != slot
+                && mod.items.scheduleSwap(Module.SCRIPTS,
+                    () -> (!pit || !mod.combat.paused()) && aimedTarget() == aimed && select(slot));
         }
         for (ScriptRule rule : controls.scripts) {
             boolean triggered = rule.trigger == ScriptRule.Trigger.TARGET && newTarget
@@ -443,15 +448,25 @@ final class PracticeEngine {
                 || rule.trigger == ScriptRule.Trigger.KILL && killed;
             if (rule.enabled && triggered && tick >= rule.nextTick) {
                 rule.nextTick = tick + rule.cooldown;
-                if (runAction(rule.action, aimed)) {
-                    if (controls.value(Option.DEBUG_LOG) == 1 && controls.chat) {
-                        mod.chat("Script ran: " + rule.action.label);
-                    }
+                if (mod.items.scheduleSwap(Module.SCRIPTS, () -> runRule(rule, aimed))) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    private boolean runRule(ScriptRule rule, EntityLivingBase aimed) {
+        if (!rule.enabled || pit && mod.combat.paused()
+            || (rule.trigger == ScriptRule.Trigger.TARGET || rule.action == ScriptRule.Action.EGG) && aimedTarget() != aimed
+            || rule.trigger == ScriptRule.Trigger.LOW_HEALTH && !PitCombat.atHealth(player, controls.value(Option.SOUP_HEALTH))
+            || !runAction(rule.action, aimed)) {
+            return false;
+        }
+        if (controls.value(Option.DEBUG_LOG) == 1 && controls.chat) {
+            mod.chat("Script ran: " + rule.action.label);
+        }
+        return true;
     }
 
     private boolean runAction(ScriptRule.Action action, EntityLivingBase aimed) {
@@ -517,9 +532,9 @@ final class PracticeEngine {
 
     private boolean refillPotion() {
         if (pit) {
-            return find(0, 9, PitItems::jumpPotion) < 0 && refill(PitItems::jumpPotion, -1);
+            return find(0, 9, PitItems::jumpPotion) < 0 && refill(PitItems::jumpPotion, -1, Module.SCRIPTS);
         }
-        return refill(stack -> stack.getItem() == Items.potionitem && ItemPotion.isSplash(stack.getItemDamage()), -1);
+        return refill(stack -> stack.getItem() == Items.potionitem && ItemPotion.isSplash(stack.getItemDamage()), -1, Module.SCRIPTS);
     }
 
     private boolean refillObsidian() {
@@ -535,10 +550,10 @@ final class PracticeEngine {
             }
         }
         int threshold = controls.value(Option.OBSIDIAN_MIN);
-        return refill(stack -> obsidian.test(stack) && stack.stackSize >= threshold, low);
+        return refill(stack -> obsidian.test(stack) && stack.stackSize >= threshold, low, Module.AUTO_OBI);
     }
 
-    private boolean refill(Predicate<ItemStack> matcher, int destination) {
+    private boolean refill(Predicate<ItemStack> matcher, int destination, Module module) {
         if (player.openContainer != player.inventoryContainer || player.inventory.getItemStack() != null) {
             return false;
         }
@@ -554,7 +569,8 @@ final class PracticeEngine {
             return false;
         }
         int source = find(9, 36, matcher);
-        if (source < 0) {
+        if (source < 0 || !mod.items.canSwap()
+            || module == Module.AUTO_OBI && !mod.items.swapReady(module, source * 9 + destination)) {
             return false;
         }
         return mod.items.swapInventorySlotToHotbar(source, destination);
