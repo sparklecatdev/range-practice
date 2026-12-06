@@ -38,6 +38,7 @@ final class SettingsStore {
         controls.menuSize = choice(MenuSize.class, data.getProperty("menu.size"), MenuSize.STANDARD);
         controls.menuAccent = choice(MenuAccent.class, data.getProperty("menu.accent"), MenuAccent.BLUE);
         controls.menuDescriptions = bool(data, "menu.descriptions", false);
+        controls.checkForUpdates = bool(data, "updates.auto_check", true);
         controls.favorites.clear();
         for (String name : data.getProperty("menu.favorites", "").split(",")) {
             Module module = choice(Module.class, name, null);
@@ -115,6 +116,7 @@ final class SettingsStore {
         data.setProperty("menu.size", controls.menuSize.name());
         data.setProperty("menu.accent", controls.menuAccent.name());
         data.setProperty("menu.descriptions", Boolean.toString(controls.menuDescriptions));
+        data.setProperty("updates.auto_check", Boolean.toString(controls.checkForUpdates));
         data.setProperty("menu.favorites", controls.favorites.stream().map(Module::name).collect(Collectors.joining(",")));
         write(root.resolve("settings.properties"), data);
     }

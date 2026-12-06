@@ -56,7 +56,6 @@ final class Controls {
         AUTO_STREAK(Page.COMBAT, "AutoStreak", "Track mob kills or Pit kill notices. Open settings with /autostreak."),
         SWAPS(Page.COMBAT, "Swaps", "Inventory Swap and AutoMisery. Toggle each part in the settings."),
         INVENTORY_SWAP(Page.COMBAT, "Inventory Swap", "Swap items between the same column in your hotbar and inventory.", SWAPS),
-        AUTO_POD(Page.COMBAT, "AutoPod", "Equip Escape Pod pants at low health in Pit. Choose a defensive slot in practice.", SWAPS),
         AUTO_MISERY(Page.COMBAT, "AutoMisery", "Equip Misery pants against leather leggings in Pit. Choose an opening slot in practice.", SWAPS),
         VENOM_SWAP(Page.COMBAT, "VenomSwap", "Equip diamond gear when you are venomed in Pit. Use the finisher slot in practice.", SWAPS),
         SCRIPTS(Page.SCRIPTS, "Scripts", "Run saved rules when a target, kill, or low health triggers them."),
@@ -79,6 +78,7 @@ final class Controls {
         SWORD_SWAP(Page.COMBAT, "Sword Swap", "Toggle back and forth from a configured sword slot."),
         DARK_SWAP(Page.COMBAT, "Dark Swap", "Toggle dark pants and select your spade."),
         AUTO_DARK(Page.COMBAT, "Auto Dark Swap", "Equip dark pants against weak targets with Pods or Phoenix."),
+        AUTO_POD(Page.COMBAT, "Auto Pod", "Equip Escape Pod pants at low health in Pit and restore your pants after activation."),
         AUTO_PHOENIX(Page.COMBAT, "Auto Phoenix", "Equip Phoenix pants at low health and restore your pants on proc."),
         BULLET_TIME(Page.COMBAT, "Auto Bullet Time", "Select your Bullet Time sword while Use is held."),
         GAMBLE_CHECK(Page.COMBAT, "Gamble Check", "Block Gamble swings against Mirror pants."),
@@ -206,7 +206,7 @@ final class Controls {
         private static final EnumSet<Module> COMPANION_MODULES = EnumSet.of(
             AFK_SCRIPT, AIM_ASSIST, ARMOR_SWITCH, ARROWS,
             AUTO_ARMOR, AUTO_CLICKER, AUTO_DENICK, AUTO_FISH, AUTO_GHEAD,
-            AUTO_HOTBAR, AUTO_LADDER, AUTO_MATH, AUTO_PEARL, AUTO_POD,
+            AUTO_HOTBAR, AUTO_LADDER, AUTO_MATH, AUTO_PEARL,
             AUTO_SOUP, AUTO_SPRINT, AUTO_TOOL, BAN_DETECTOR, BED_PLATES,
             BLOCK_ESP, BLOCK_HIT, BLOCK_HIT_ANIMATION, BLOCK_OVERLAY, BOW_AIM,
             BULLET_TIME, CARE_PACKAGE, CHAMS, CHAT_MACRO, CHAT_MACRO_THREE,
@@ -281,7 +281,6 @@ final class Controls {
         STREAK_TIMEOUT(Module.AUTO_STREAK, "Timeout (s, 0 = off)", 0, 120, 0),
         STREAK_HUD(Module.AUTO_STREAK, "Show streak in HUD", 0, 1, 1, "Off", "On"),
         INVENTORY_SWAP_ROW(Module.INVENTORY_SWAP, "Inventory row", 0, 2, 2, "Top", "Middle", "Bottom"),
-        POD_SLOT(Module.AUTO_POD, "Practice defensive slot", 1, 9, 8),
         POD_HEALTH(Module.AUTO_POD, "Switch at (hearts)", 1, 9, 4),
         POD_TRIGGER(Module.AUTO_POD, "Trigger", 0, 1, 0, "Low health", "Damage"),
         MISERY_SLOT(Module.AUTO_MISERY, "Practice opener slot", 1, 9, 2),
@@ -429,6 +428,7 @@ final class Controls {
     MenuAccent menuAccent = MenuAccent.BLUE;
     boolean menuDescriptions;
     boolean chat = true;
+    boolean checkForUpdates = true;
     String pitServer = "";
     final java.util.Properties pitPreferences = new java.util.Properties();
 

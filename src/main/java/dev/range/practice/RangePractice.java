@@ -35,8 +35,9 @@ import java.util.UUID;
 @Mod(modid = "rangepractice", name = "Range Practice", version = RangePractice.VERSION,
     acceptedMinecraftVersions = "[1.8.9]", clientSideOnly = true)
 public final class RangePractice {
-    static final String VERSION = "1.6.5";
+    static final String VERSION = "1.6.6";
     final Controls controls = new Controls();
+    final UpdateChecker updates = new UpdateChecker();
     SettingsStore store;
     PracticeEngine engine;
     PracticeHud hud;
@@ -51,6 +52,7 @@ public final class RangePractice {
     private KeyBinding pickPlayer;
     private KeyBinding lockTarget, pauseCombat;
     private boolean openStreakSettings;
+    private boolean updateNoticeShown;
     private Logger log;
 
     @Mod.EventHandler
@@ -132,6 +134,9 @@ public final class RangePractice {
         MinecraftForge.EVENT_BUS.register(items);
         MinecraftForge.EVENT_BUS.register(pit);
         MinecraftForge.EVENT_BUS.register(overlay);
+        if (controls.checkForUpdates) {
+            updates.check();
+        }
     }
 
     void togglePitServer() {
@@ -277,6 +282,13 @@ public final class RangePractice {
                 clearInput(mc.gameSettings.keyBindUseItem);
             }
         } else {
+            if (!updateNoticeShown && controls.checkForUpdates && mc.thePlayer != null) {
+                String tag = updates.result().tag;
+                if (tag != null) {
+                    chat("Range Practice " + tag + " is available. Open Settings to view the release.");
+                    updateNoticeShown = true;
+                }
+            }
             combat.finishInput();
             items.finishTick();
             if (openStreakSettings) {

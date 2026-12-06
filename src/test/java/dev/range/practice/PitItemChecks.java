@@ -16,6 +16,7 @@ import net.minecraftforge.fml.common.Loader;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.StringReader;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -44,7 +45,8 @@ public final class PitItemChecks {
         simulationLabels();
         hudVisibilitySettings();
         standaloneSettingsRoundTrip();
-        System.out.println("Pit item, gear, cooldown, status and standalone settings checks passed");
+        releaseVersions();
+        System.out.println("Pit item, gear, cooldown, status, standalone settings and release checks passed");
     }
 
     private static void consumables() {
@@ -82,6 +84,8 @@ public final class PitItemChecks {
         require(PitItems.lives(unrelated) == -1, "activation cost is not remaining lives");
         require(PitItems.darkPants(item(Items.leather_leggings, 0, "Tier II Pants", "Somber")), "unranked Somber header");
         require(!PitItems.combatSpade(item(Items.diamond_sword, 0, "Combat Spade")), "spade must be a shovel");
+        require(PitItems.enchantTier(item(Items.leather_leggings, 0, "Mystic Pants", "§dRARE! §9Escape Pod II"),
+            "Escape Pod") == 2, "colored Escape Pod header");
 
         require(PitCombat.telebowSeconds(item(Items.bow, 0, "Mystic Bow", "Telebow I"), 12) == 90, "Telebow I default");
         require(PitCombat.telebowSeconds(item(Items.bow, 0, "Mystic Bow", "Telebow II"), 12) == 45, "Telebow II default");
@@ -185,9 +189,10 @@ public final class PitItemChecks {
         Path settings = directory.resolve("settings.properties");
         try {
             Files.write(settings, ("auto_clicker.enabled=true\nauto_clicker.key=19\n"
-                + "auto_clicker.implementation=RANGE_PRACTICE\nauto_pod.enabled=true\n"
+                + "auto_clicker.implementation=RANGE_PRACTICE\nauto_pod.enabled=true\npod_health=5\n"
                 + "swaps.enabled=true\ninventory_swap.enabled=true\nscripts.enabled=true\nscripts.count=1\n"
-                + "menu.favorites=AUTO_CLICKER,INVENTORY_SWAP\nmenu.accent=MINT\n").getBytes(StandardCharsets.UTF_8));
+                + "menu.favorites=AUTO_CLICKER,INVENTORY_SWAP\nmenu.accent=MINT\nupdates.auto_check=false\n")
+                .getBytes(StandardCharsets.UTF_8));
             SettingsStore store = new SettingsStore(directory);
             Controls controls = new Controls();
             store.load(controls);
@@ -196,17 +201,20 @@ public final class PitItemChecks {
             store.load(reloaded);
             require(!reloaded.active(Controls.Module.AUTO_CLICKER), "legacy enabled clicker cannot run");
             require(!reloaded.toggle(Controls.Module.AUTO_CLICKER), "companion modules cannot be toggled");
-            require(!reloaded.active(Controls.Module.AUTO_POD), "legacy enabled part cannot run");
-            require(!Controls.Module.SWAPS.parts.contains(Controls.Module.AUTO_POD), "companion part hidden from group");
+            require(reloaded.active(Controls.Module.AUTO_POD) && reloaded.value(Controls.Option.POD_HEALTH) == 5,
+                "Auto Pod retains saved settings");
+            require(Controls.Module.AUTO_POD.parent == null, "Auto Pod appears on its own in Combat");
             require(reloaded.active(Controls.Module.INVENTORY_SWAP), "unique swap remains active");
             require(reloaded.active(Controls.Module.SCRIPTS) && reloaded.scripts.size() == 1, "scripts survive upgrade");
             require(reloaded.favorites.contains(Controls.Module.INVENTORY_SWAP)
                 && !reloaded.favorites.contains(Controls.Module.AUTO_CLICKER), "legacy favorites are filtered");
             require(reloaded.menuAccent == Controls.MenuAccent.MINT, "appearance survives upgrade");
+            require(!reloaded.checkForUpdates, "automatic update preference survives saving");
             reloaded.enabled.put(Controls.Module.SWAPS, false);
             store.save(reloaded);
             store.load(controls);
             require(controls.active(Controls.Module.SCRIPTS), "Scripts runs independently of Swaps");
+            require(controls.active(Controls.Module.AUTO_POD), "Auto Pod runs independently of Swaps");
             Files.write(settings, "swaps.enabled=false\nscripts.enabled=true\nscripts.count=1\n"
                 .getBytes(StandardCharsets.UTF_8));
             store.load(controls);
@@ -215,6 +223,22 @@ public final class PitItemChecks {
         } finally {
             Files.deleteIfExists(settings);
             Files.delete(directory);
+        }
+    }
+
+    private static void releaseVersions() {
+        UpdateChecker.Result update = UpdateChecker.readRelease(new StringReader("{\"tag_name\":\"v1.6.10\"}"), "1.6.9");
+        require("v1.6.10".equals(update.tag) && update.releaseUrl().endsWith("/releases/tag/v1.6.10"),
+            "version components compare numerically");
+        require(UpdateChecker.readRelease(new StringReader("{\"tag_name\":\"v1.6.6\"}"), "1.6.6").tag == null,
+            "installed release is current");
+        require(UpdateChecker.readRelease(new StringReader("{\"tag_name\":\"v1.6.9\"}"), "1.7.0").tag == null,
+            "newer installation stays current");
+        try {
+            UpdateChecker.readRelease(new StringReader("{\"tag_name\":\"v1.6.6-beta\"}"), "1.6.6");
+            throw new AssertionError("accepted a prerelease tag");
+        } catch (IllegalArgumentException expected) {
+            // The stable release endpoint should return a numeric release tag.
         }
     }
 

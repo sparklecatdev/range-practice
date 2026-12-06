@@ -8,6 +8,8 @@ import dev.range.practice.Controls.Page;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.event.ClickEvent;
+import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.MathHelper;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -584,22 +586,40 @@ final class ConsoleScreen extends GuiScreen {
         choice(LEFT + 252, 175, 79, "Hide", !controls.menuDescriptions, () -> setDescriptions(false));
         choice(LEFT + 337, 175, 79, "Show", controls.menuDescriptions, () -> setDescriptions(true));
 
-        text("§lClient", LEFT, 213, TEXT);
-        preferenceLabel("Hotkey notifications", 231);
-        choice(LEFT + 252, 234, 79, "Chat", controls.chat, () -> setChat(true));
-        choice(LEFT + 337, 234, 79, "Hidden", !controls.chat, () -> setChat(false));
-        preferenceLabel("Menu key", 263);
-        right(keyName(mod.menuKey()) + "  ·  Change in Minecraft Controls", RIGHT - 10, 270, MUTED);
+        text("§lClient", LEFT, 206, TEXT);
+        preferenceLabel("Hotkey notifications", 223);
+        choice(LEFT + 252, 226, 79, "Chat", controls.chat, () -> setChat(true));
+        choice(LEFT + 337, 226, 79, "Hidden", !controls.chat, () -> setChat(false));
+        preferenceLabel("Menu key", 253);
+        right(keyName(mod.menuKey()) + "  ·  Change in Minecraft Controls", RIGHT - 10, 260, MUTED);
 
         String server = mod.engine.currentPitServer();
         boolean enabled = mod.engine.inPitWorld();
-        rounded(LEFT, 295, RIGHT - LEFT, 42, 5, CARD);
-        text("Pit Multiplayer", LEFT + 10, 298, TEXT);
+        rounded(LEFT, 283, RIGHT - LEFT, 37, 5, CARD);
+        text("Pit Multiplayer", LEFT + 10, 287, TEXT);
         String state = server.isEmpty() ? "Join a multiplayer server to enable Pit modules."
             : (enabled ? "On for " : "Off for ") + server;
-        text(fit(state, RIGHT - LEFT - 108), LEFT + 10, 317, MUTED);
+        text(fit(state, RIGHT - LEFT - 108), LEFT + 10, 304, MUTED);
         if (!server.isEmpty()) {
-            button(RIGHT - 89, 304, 79, 24, enabled ? "Disable" : "Enable", mod::togglePitServer);
+            button(RIGHT - 89, 290, 79, 23, enabled ? "Disable" : "Enable", mod::togglePitServer);
+        }
+
+        UpdateChecker.Result update = mod.updates.result();
+        rounded(LEFT, 324, RIGHT - LEFT, 44, 5, CARD);
+        text("Updates", LEFT + 10, 330, TEXT);
+        text("Installed " + RangePractice.VERSION + "  ·  " + update.message, LEFT + 10, 350, MUTED);
+        button(RIGHT - 212, 327, 110, 18, controls.checkForUpdates ? "Auto check on" : "Auto check off", () -> {
+            controls.checkForUpdates = !controls.checkForUpdates;
+            mod.save();
+            if (controls.checkForUpdates) mod.updates.check();
+        });
+        button(RIGHT - 96, 327, 86, 18, "Check now", update.checking() ? null : mod.updates::check);
+        if (update.tag != null) {
+            button(RIGHT - 114, 348, 104, 17, "View on GitHub", () -> {
+                ChatComponentText link = new ChatComponentText(update.releaseUrl());
+                link.getChatStyle().setChatClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, update.releaseUrl()));
+                if (!handleComponentClick(link)) mod.notice("Enable Web Links in Minecraft Chat Settings to open the release");
+            });
         }
     }
 

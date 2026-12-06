@@ -40,7 +40,8 @@ Foxtrot and OpenVape Linux run as separate mods. Use `/fx hud` for Foxtrot and *
 - The menu opens on **Enabled**. Use the sidebar to browse categories or **All modules**, or press **Ctrl+F** to search. Click a module row for its settings and add it to **Favorites** for quick access. The Outfit and Material Icons licenses are included in `assets/rangepractice/ui` inside the JAR.
 - Under **Settings → Appearance**, choose the window size, accent color, and whether module lists show descriptions. Appearance and favorites are shared across profiles.
 - Change a module’s state from the list or from its settings. A part marked Paused waits for its parent group to be turned on. Each part has its own page for options, keybind and lock.
-- Inventory Swap exchanges the selected hotbar item with the item in the same column of the configured inventory row. It defaults to the bottom row. With the inventory open, hover a slot and press the hotkey to swap it with the hotbar slot directly below it. In Pit, Auto Phoenix equips Phoenix leggings, and AutoMisery equips Misery leggings against opponents wearing leather leggings. The practice slot options apply to practice mode.
+- Inventory Swap exchanges the selected hotbar item with the item in the same column of the configured inventory row. It defaults to the bottom row. With the inventory open, hover a slot and press the hotkey to swap it with the hotbar slot directly below it.
+- In Pit, **Combat → Auto Pod** equips Escape Pod leggings at the configured health threshold and restores your previous leggings after a recognized activation notice or when you recover. If Auto Phoenix is enabled too, Auto Pod takes priority when both qualify. AutoMisery equips Misery leggings against opponents wearing leather leggings.
 - Gear swaps and refills use the inventory's normal pickup, placement, and number-key actions. Range Practice briefly opens the survival inventory when needed. If you already have it open, it stays open.
 - Automatic consumable use and bow draw and release use Minecraft's **Use Item** binding.
 - Run `/autostreak` to set the notice interval, timeout, and HUD visibility.
@@ -48,6 +49,7 @@ Foxtrot and OpenVape Linux run as separate mods. Use `/fx hud` for Foxtrot and *
 - Enable Player List and Picked Players in Render. Aim at another player and press **P** to add or remove them from Picked Players. Rebind **P** in Minecraft's Controls menu.
 - Use Profiles to save or restore your setup. In Edit HUD, drag widgets to move them. Use **Reset** to restore the default positions or **Done** to return to the menu.
 - Use **Hide from HUD** in a module's settings to remove its entry from **Active Modules** while it runs. **Show in HUD** brings the entry back. Profiles save this preference.
+- **Settings → Updates** checks the latest stable GitHub release. Automatic checks run once at launch and can be turned off. Use **Check now** to check manually and **View on GitHub** to open an available release.
 - Use the mouse wheel or the scrollbar to browse. **Ctrl+F** focuses search, **Tab** changes categories, **Up/Down** selects a module, **Enter** opens settings, and **Space** toggles the selected module. **Esc** goes back, clears search or closes the menu.
 
 ## Build
