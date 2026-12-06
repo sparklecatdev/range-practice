@@ -102,31 +102,39 @@ final class MenuFont extends FontRenderer {
     }
 
     void heading(String value, int x, int y, int color) {
-        textures.bindTexture(heading.texture);
-        RangeUi.color(color);
         float offset = x;
+        boolean drawing = false;
         for (int i = 0; i < value.length(); i++) {
             char character = value.charAt(i);
             Glyph glyph = heading.glyphs.get(character);
             if (glyph == null) {
+                if (drawing) {
+                    GL11.glEnd();
+                    drawing = false;
+                }
                 drawFallback(String.valueOf(character), offset, y + 6, color);
-                textures.bindTexture(heading.texture);
-                RangeUi.color(color);
                 offset += fallback.getCharWidth(character);
             } else {
-                if (character != ' ') quad(glyph, heading, offset, y, false);
+                if (character != ' ') {
+                    if (!drawing) {
+                        beginGlyphs(heading, color);
+                        drawing = true;
+                    }
+                    quad(glyph, heading, offset, y, false);
+                }
                 offset += glyph.width;
             }
         }
+        if (drawing) GL11.glEnd();
         GlStateManager.color(1f, 1f, 1f, 1f);
     }
 
     void icon(char character, float centerX, float centerY, int color) {
         Glyph glyph = icons.glyphs.get(character);
         if (glyph == null) return;
-        textures.bindTexture(icons.texture);
-        RangeUi.color(color);
+        beginGlyphs(icons, color);
         quad(glyph, icons, centerX - glyph.width / 2f, centerY - 6f, false);
+        GL11.glEnd();
         GlStateManager.color(1f, 1f, 1f, 1f);
     }
 
@@ -134,6 +142,8 @@ final class MenuFont extends FontRenderer {
         boolean weight = false;
         boolean italic = false;
         int color = baseColor;
+        Atlas batch = null;
+        int batchTint = 0;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c == '§') {
@@ -147,21 +157,39 @@ final class MenuFont extends FontRenderer {
                 }
                 continue;
             }
+            Atlas atlas = weight ? bold : regular;
+            Glyph glyph = atlas.glyphs.get(c);
             if (draw && !Character.isWhitespace(c)) {
                 int tint = shadow ? ((color & 0xfcfcfc) >> 2) | (color & 0xff000000) : color;
-                Atlas atlas = weight ? bold : regular;
-                Glyph glyph = atlas.glyphs.get(c);
                 if (glyph == null) {
+                    if (batch != null) {
+                        GL11.glEnd();
+                        batch = null;
+                    }
                     drawFallback((weight ? "§l" : "") + (italic ? "§o" : "") + c, x, y + 1, tint);
                 } else {
-                    textures.bindTexture(atlas.texture);
-                    RangeUi.color(tint);
+                    if (batch != atlas) {
+                        if (batch != null) GL11.glEnd();
+                        beginGlyphs(atlas, tint);
+                        batch = atlas;
+                        batchTint = tint;
+                    } else if (batchTint != tint) {
+                        RangeUi.color(tint);
+                        batchTint = tint;
+                    }
                     quad(glyph, atlas, x, y, italic);
                 }
             }
-            x += advance(c, weight);
+            x += glyph == null ? Math.max(0, fallback.getCharWidth(c)) : glyph.width;
         }
+        if (batch != null) GL11.glEnd();
         return x;
+    }
+
+    private void beginGlyphs(Atlas atlas, int tint) {
+        textures.bindTexture(atlas.texture);
+        RangeUi.color(tint);
+        GL11.glBegin(GL11.GL_QUADS);
     }
 
     private void drawFallback(String value, float x, float y, int tint) {
@@ -181,16 +209,14 @@ final class MenuFont extends FontRenderer {
         float v2 = (glyph.row + 1) / (float) atlas.rows;
         float size = atlas.tile / (float) DENSITY;
         float slant = italic ? 1 : 0;
-        GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
         GL11.glTexCoord2f(u, v);
         GL11.glVertex2f(x - 1 + slant, y);
         GL11.glTexCoord2f(u, v2);
         GL11.glVertex2f(x - 1 - slant, y + size);
-        GL11.glTexCoord2f(u2, v);
-        GL11.glVertex2f(x - 1 + size + slant, y);
         GL11.glTexCoord2f(u2, v2);
         GL11.glVertex2f(x - 1 + size - slant, y + size);
-        GL11.glEnd();
+        GL11.glTexCoord2f(u2, v);
+        GL11.glVertex2f(x - 1 + size + slant, y);
     }
 
     private final class Atlas {

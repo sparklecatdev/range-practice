@@ -213,19 +213,24 @@ public final class PitOverlay {
         if (!mod.engine.inPitWorld() || world != mc.theWorld || mc.gameSettings.hideGUI) {
             return;
         }
-        boolean items = on(Module.ITEM_ESP) || on(Module.CHERRY_ESP);
+        boolean itemEsp = on(Module.ITEM_ESP);
+        boolean cherries = on(Module.CHERRY_ESP);
         EntityPlayer locked = mod.engine.lockedPlayer();
         boolean bountyHunters = on(Module.BOUNTY_HUNTERS);
-        boolean players = on(Module.PLAYER_ESP) || on(Module.CHAMS) || on(Module.NAMETAGS)
-            || on(Module.STREAK_HELPER) || bountyHunters || locked != null;
-        if (!items && !players && !on(Module.RING_HELPER) && !on(Module.BARRIER_ESP) && !on(Module.BLOCK_ESP)) {
+        boolean playerEsp = on(Module.PLAYER_ESP);
+        boolean chams = on(Module.CHAMS);
+        EntityPlayer streak = on(Module.STREAK_HELPER) ? streakTarget() : null;
+        boolean players = playerEsp || chams || bountyHunters || locked != null || streak != null;
+        boolean ring = on(Module.RING_HELPER) && mod.pit.ring() != null;
+        boolean barriers = on(Module.BARRIER_ESP);
+        boolean blockEsp = on(Module.BLOCK_ESP);
+        if (!itemEsp && !cherries && !players && !ring && (!barriers && !blockEsp || blocks.isEmpty())) {
             return;
         }
         RenderManager view = mc.getRenderManager();
         double x = view.viewerPosX;
         double y = view.viewerPosY;
         double z = view.viewerPosZ;
-        EntityPlayer streak = on(Module.STREAK_HELPER) ? streakTarget() : null;
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_CURRENT_BIT
             | GL11.GL_LINE_BIT | GL11.GL_COLOR_BUFFER_BIT);
         try {
@@ -235,21 +240,21 @@ public final class PitOverlay {
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glLineWidth(1.5f);
-            blocks.forEach((pos, color) -> {
-                if (on(color == 0xff5e7e ? Module.BARRIER_ESP : Module.BLOCK_ESP)) {
-                    outline(new AxisAlignedBB(pos, pos.add(1, 1, 1)).offset(-x, -y, -z), color);
-                }
-            });
-            if (on(Module.RING_HELPER) && mod.pit.ring() != null) {
-                drawRing(x, y, z);
+            if (barriers || blockEsp) {
+                blocks.forEach((pos, color) -> {
+                    if (color == 0xff5e7e ? barriers : blockEsp) {
+                        outline(new AxisAlignedBB(pos, pos.add(1, 1, 1)).offset(-x, -y, -z), color);
+                    }
+                });
             }
-            if (items) {
+            if (ring) drawRing(x, y, z);
+            if (itemEsp || cherries) {
                 for (Entity entity : world.loadedEntityList) {
                     if (entity instanceof EntityItem && entity.getDistanceSq(x, y, z) <= 900) {
                         ItemStack stack = ((EntityItem) entity).getEntityItem();
-                        if (on(Module.CHERRY_ESP) && PitItems.named(stack, "Cherry")) {
+                        if (cherries && PitItems.named(stack, "Cherry")) {
                             outline(position(entity, event.partialTicks, x, y, z), 0xff5577);
-                        } else if (on(Module.ITEM_ESP) && (PitItems.mystic(stack)
+                        } else if (itemEsp && (PitItems.mystic(stack)
                             || PitItems.named(stack, "Raffle Ticket") || stack.getItem() == Items.gold_ingot)) {
                             outline(position(entity, event.partialTicks, x, y, z), 0xffcf6e);
                         }
@@ -258,17 +263,19 @@ public final class PitOverlay {
             }
             if (players) {
                 for (EntityPlayer player : world.playerEntities) {
-                    if (player == mc.thePlayer || !show(player) || player.getDistanceSq(x, y, z) > 4096) {
+                    if (player == mc.thePlayer || player.getDistanceSq(x, y, z) > 4096 || !show(player)) {
                         continue;
                     }
-                    AxisAlignedBB box = position(player, event.partialTicks, x, y, z);
                     boolean bountyHunter = bountyHunters && mod.pit.bountyHunter(player);
+                    boolean outlined = playerEsp || player == streak || player == locked || bountyHunter;
+                    if (!chams && !outlined) continue;
+
                     int color = player == locked ? 0xef6481 : bountyHunter ? 0xffa34d : player == streak ? 0xffdc6b : color(player);
-                    if (on(Module.CHAMS)) {
+                    if (chams) {
                         silhouette(player, event.partialTicks, x, y, z, color);
                     }
-                    if (on(Module.PLAYER_ESP) || player == streak || player == locked || bountyHunter) {
-                        outline(box, color);
+                    if (outlined) {
+                        outline(position(player, event.partialTicks, x, y, z), color);
                     }
                 }
             }

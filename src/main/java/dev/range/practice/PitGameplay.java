@@ -1154,7 +1154,8 @@ public final class PitGameplay {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void maskOverlay(RenderGameOverlayEvent.Pre event) {
-        if (!mod.engine.inPitWorld() || !identityActive()) {
+        if ((event.type != RenderGameOverlayEvent.ElementType.PLAYER_LIST && event.type != RenderGameOverlayEvent.ElementType.ALL)
+            || !mod.engine.inPitWorld() || !identityActive()) {
             return;
         }
         if (event.type == RenderGameOverlayEvent.ElementType.PLAYER_LIST) {
@@ -1273,8 +1274,7 @@ public final class PitGameplay {
             lines.add(String.format(Locale.ROOT, "Lifesteal %.1f HP", healed));
         }
         if (on(Module.SOLITUDE)) {
-            Entity entity = mc.objectMouseOver == null ? null : mc.objectMouseOver.entityHit;
-            Entity center = entity instanceof EntityPlayer ? entity : mc.thePlayer;
+            EntityPlayer center = solitudeCenter();
             int close = 0;
             for (EntityPlayer player : world.playerEntities) {
                 if (player != center && !player.isSpectator() && center.getDistanceSqToEntity(player) <= 49) {
@@ -1331,6 +1331,11 @@ public final class PitGameplay {
             group(lines, "Bounty Hunters", this::bountyHunter);
         }
         mod.combat.addHud(lines);
+    }
+
+    EntityPlayer solitudeCenter() {
+        Entity entity = mc.objectMouseOver == null ? null : mc.objectMouseOver.entityHit;
+        return entity instanceof EntityPlayer ? (EntityPlayer) entity : mc.thePlayer;
     }
 
     private void group(List<String> lines, String label, java.util.function.Predicate<EntityPlayer> belongs) {

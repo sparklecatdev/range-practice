@@ -22,11 +22,13 @@ final class HudScreen extends GuiScreen {
     private static final int TITLE_X = 187;
     private static final int TOGGLE_WIDTH = 85;
     private static final int HANDLE_SIZE = 8;
+    private static final Widget[] WIDGETS = Widget.values();
 
     private enum Drag { MOVE, RESIZE, SIZE, BACKGROUND }
 
     private final RangePractice mod;
     private final ConsoleScreen parent;
+    private final Box[] preview = new Box[WIDGETS.length];
     private Widget selected;
     private Drag dragging;
     private Box resizeStart;
@@ -44,9 +46,9 @@ final class HudScreen extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         drawRect(0, 0, width, height, 0x42090a0e);
-        mod.hud.draw(width, height, true);
+        mod.hud.draw(width, height, preview);
         if (selected != null) {
-            Box box = mod.hud.editBox(selected, width, height);
+            Box box = preview[selected.ordinal()];
             RangeUi.corners(box.x, box.y, box.width, box.height, 5, 1, RangeUi.PRIMARY);
             int x = box.x + box.width - HANDLE_SIZE;
             int y = box.y + box.height - HANDLE_SIZE;
@@ -57,7 +59,7 @@ final class HudScreen extends GuiScreen {
         if (dragging == null && !inPanel(mouseX, mouseY)) {
             Widget hovered = widgetAt(mouseX, mouseY);
             if (hovered != null && hovered != selected) {
-                Box box = mod.hud.editBox(hovered, width, height);
+                Box box = preview[hovered.ordinal()];
                 RangeUi.corners(box.x, box.y, box.width, box.height, 5, 1, RangeUi.alpha(RangeUi.PRIMARY, 145));
             }
         }
@@ -148,12 +150,15 @@ final class HudScreen extends GuiScreen {
     }
 
     private Widget widgetAt(int x, int y) {
-        if (selected != null && mod.hud.editBox(selected, width, height).contains(x, y)) return selected;
-        Widget[] widgets = Widget.values();
-        for (int i = widgets.length - 1; i >= 0; i--) {
-            if (mod.hud.editBox(widgets[i], width, height).contains(x, y)) return widgets[i];
+        if (selected != null && contains(preview[selected.ordinal()], x, y)) return selected;
+        for (int i = WIDGETS.length - 1; i >= 0; i--) {
+            if (contains(preview[i], x, y)) return WIDGETS[i];
         }
         return null;
+    }
+
+    private static boolean contains(Box box, int x, int y) {
+        return box != null && box.contains(x, y);
     }
 
     private HudLayout layout() {
@@ -172,7 +177,7 @@ final class HudScreen extends GuiScreen {
         boolean wasSelected = hit == selected;
         selected = hit;
         if (hit == null) return;
-        Box box = mod.hud.editBox(hit, width, height);
+        Box box = preview[hit.ordinal()];
         if (wasSelected && mouseX >= box.x + box.width - HANDLE_SIZE && mouseY >= box.y + box.height - HANDLE_SIZE) {
             dragging = Drag.RESIZE;
             resizeStart = box;
@@ -275,9 +280,8 @@ final class HudScreen extends GuiScreen {
         } else if (key == Keyboard.KEY_R && !Keyboard.isRepeatEvent()) {
             resetAll();
         } else if (key == Keyboard.KEY_TAB && dragging == null && !confirmReset) {
-            Widget[] widgets = Widget.values();
-            int next = selected == null ? 0 : (selected.ordinal() + 1) % widgets.length;
-            selected = widgets[next];
+            int next = selected == null ? 0 : (selected.ordinal() + 1) % WIDGETS.length;
+            selected = WIDGETS[next];
         }
     }
 

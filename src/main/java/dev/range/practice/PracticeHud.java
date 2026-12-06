@@ -14,6 +14,7 @@ import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -50,15 +51,22 @@ final class PracticeHud {
     private static final int BODY_ROW_HEIGHT = 13;
     private static final int BODY_WITH_HEADER = 29;
     private static final int BODY_WITHOUT_HEADER = 7;
+    private static final Widget[] WIDGETS = Widget.values();
 
     private final Minecraft mc;
     private final RangePractice mod;
     private final Controls controls;
     private final Set<UUID> picked = new HashSet<>();
+    private final Box[] liveBoxes = new Box[WIDGETS.length];
+    private int liveWidth, liveHeight;
+    private EntityPlayer solitudeCenter;
     private World pickWorld;
     private EntityPlayer animatedTarget;
     private float animatedHealth, trailHealth, animatedArmor;
     private long targetFrame;
+    private float labeledHealth = Float.NaN;
+    private String healthLabel;
+    private int healthLabelWidth;
 
     PracticeHud(Minecraft mc, RangePractice mod) {
         this.mc = mc;
@@ -66,27 +74,44 @@ final class PracticeHud {
         this.controls = mod.controls;
     }
 
-    void draw(int width, int height, boolean edit) {
-        FontRenderer font = RangeUi.font(mc);
-        for (Widget widget : Widget.values()) {
+    void invalidate() {
+        Arrays.fill(liveBoxes, null);
+        solitudeCenter = null;
+    }
+
+    void draw(int width, int height, Box[] previewBoxes) {
+        boolean edit = previewBoxes != null;
+        if (!edit && (liveWidth != width || liveHeight != height)) {
+            invalidate();
+            liveWidth = width;
+            liveHeight = height;
+        }
+        FontRenderer font = null;
+        for (Widget widget : WIDGETS) {
             boolean gameplay = widget == Widget.STATS || widget == Widget.MODULES;
             boolean visible = widget == Widget.PIT ? mod.engine.inPitWorld() : controls.active(widget.module);
             if (!edit && (!visible || (gameplay && !mod.engine.canPlay()))) {
                 continue;
             }
             Box box = box(widget, width, height, edit);
+            if (edit) previewBoxes[widget.ordinal()] = box;
+            if (box == null) continue;
             HudLayout layout = controls.hudLayouts.get(widget);
-            if (!edit && (widget == Widget.TARGET && box.target == null || widget == Widget.PIT && box.lines.size() == 1)) {
+            if (!edit && widget == Widget.PIT && box.lines.size() == 1) {
                 continue;
             }
             if (!edit && widget != Widget.MODULES && box.target == null && box.lines.size() == 1 && !layout.hasHeader()) {
                 continue;
             }
-            GlStateManager.pushMatrix();
+            if (font == null) font = RangeUi.font(mc);
+            boolean scaled = box.scale != 1f;
+            if (scaled) GlStateManager.pushMatrix();
             try {
-                GlStateManager.translate(box.x, box.y, 0);
-                GlStateManager.scale(box.scale, box.scale, 1);
-                GlStateManager.translate(-box.x, -box.y, 0);
+                if (scaled) {
+                    GlStateManager.translate(box.x, box.y, 0);
+                    GlStateManager.scale(box.scale, box.scale, 1);
+                    GlStateManager.translate(-box.x, -box.y, 0);
+                }
                 if (widget == Widget.MODULES) {
                     drawModules(font, box, layout);
                 } else {
@@ -98,7 +123,7 @@ final class PracticeHud {
                     }
                 }
             } finally {
-                GlStateManager.popMatrix();
+                if (scaled) GlStateManager.popMatrix();
             }
         }
     }
@@ -182,27 +207,25 @@ final class PracticeHud {
         }
         int start = box.x + (layout.showIcon ? 46 : 7);
         int end = box.x + box.contentWidth - 7;
-        String hp = String.format(Locale.ROOT, "%.1f HP", animatedHealth);
-        int hpWidth = font.getStringWidth(hp) + 9;
-        int hpX = layout.showTitle ? end - hpWidth : start;
-        RangeUi.rounded(hpX, box.y + 7, hpWidth, 13, 6, layout.accent.chip());
-        text(font, hp, hpX + 4, box.y + 8, RangeUi.ON_PRIMARY_CONTAINER);
+        if (animatedHealth != labeledHealth) {
+            labeledHealth = animatedHealth;
+            healthLabel = String.format(Locale.ROOT, "%.1f HP", animatedHealth);
+            healthLabelWidth = font.getStringWidth(healthLabel) + 9;
+        }
+        int hpX = layout.showTitle ? end - healthLabelWidth : start;
+        RangeUi.rounded(hpX, box.y + 7, healthLabelWidth, 13, 6, layout.accent.chip());
+        text(font, healthLabel, hpX + 4, box.y + 8, RangeUi.ON_PRIMARY_CONTAINER);
         if (layout.showTitle) {
             String name = box.lines.get(0);
-            int nameWidth = end - start - hpWidth - 6;
+            int nameWidth = end - start - healthLabelWidth - 6;
             if (font.getStringWidth(name) > nameWidth) {
                 name = font.trimStringToWidth(name, Math.max(0, nameWidth - font.getStringWidth("…"))) + "…";
             }
-            int teamColor = mod.engine.recolorTeamVisuals() ? mod.engine.teamColor(target) : -1;
-            int nameTint = teamColor < 0 ? RangeUi.TEXT
-                : 0xff000000 | mc.fontRendererObj.getColorCode(Character.forDigit(teamColor, 16));
-            text(font, name, start, box.y + 8, nameTint);
+            text(font, name, start, box.y + 8, box.targetReadout.nameTint);
         }
-        text(font, String.format(Locale.ROOT, "%.1f m", mc.thePlayer.getDistanceToEntity(target)), start, box.y + 20, RangeUi.MUTED);
-        boolean absorption = target.getAbsorptionAmount() > .1f;
-        String defense = absorption ? String.format(Locale.ROOT, "+%.1f ABS", target.getAbsorptionAmount())
-            : Math.round(armor * 5f) + "% ARM";
-        text(font, defense, end - font.getStringWidth(defense), box.y + 20, absorption ? RangeUi.TERTIARY : RangeUi.MUTED);
+        TargetReadout readout = box.targetReadout;
+        text(font, readout.distance, start, box.y + 20, RangeUi.MUTED);
+        text(font, readout.defense, end - readout.defenseWidth, box.y + 20, readout.defenseTint);
         float maximum = Math.max(1, target.getMaxHealth());
         float healthFraction = unit(animatedHealth / maximum);
         int healthColor = RangeUi.mix(RangeUi.ERROR, layout.accent.color, unit((healthFraction - .25f) * 4));
@@ -246,6 +269,29 @@ final class PracticeHud {
     }
 
     private Box box(Widget widget, int width, int height, boolean edit) {
+        EntityPlayer displayedTarget = null;
+        boolean locked = false;
+        if (widget == Widget.TARGET) {
+            displayedTarget = mod.engine.lockedPlayer();
+            locked = displayedTarget != null;
+            if (!locked) displayedTarget = aimedPlayer();
+            if (edit && (displayedTarget == null || !displayedTarget.isEntityAlive())) displayedTarget = mc.thePlayer;
+            if (displayedTarget != null && !displayedTarget.isEntityAlive()) displayedTarget = null;
+            if (!edit && displayedTarget == null) {
+                liveBoxes[widget.ordinal()] = null;
+                return null;
+            }
+        }
+        if (!edit && widget == Widget.PIT && controls.active(Module.SOLITUDE)) {
+            EntityPlayer center = mod.pit.solitudeCenter();
+            if (center != solitudeCenter) {
+                solitudeCenter = center;
+                liveBoxes[widget.ordinal()] = null;
+            }
+        }
+        Box cached = edit ? null : liveBoxes[widget.ordinal()];
+        if (cached != null && cached.target == displayedTarget && cached.locked == locked) return cached;
+
         FontRenderer font = RangeUi.font(mc);
         HudLayout layout = controls.hudLayouts.get(widget);
         float requestedScale = layout.size / 100f;
@@ -253,7 +299,7 @@ final class PracticeHud {
         int availableHeight = (int) (height / requestedScale);
         int targetWidth = layout.showIcon ? 170 : 150;
         List<String> lines = new ArrayList<>();
-        EntityPlayer displayedTarget = null;
+        TargetReadout readout = null;
         if (widget == Widget.PIT) {
             lines.add("Pit Tools");
             if (mod.engine.inPitWorld()) {
@@ -295,17 +341,14 @@ final class PracticeHud {
                 lines.add("+" + hidden + " more");
             }
         } else if (widget == Widget.TARGET) {
-            EntityPlayer locked = mod.engine.lockedPlayer();
-            EntityPlayer target = locked == null ? aimedPlayer() : locked;
-            if (edit && (target == null || !target.isEntityAlive())) target = mc.thePlayer;
-            if (target == null || !target.isEntityAlive()) {
+            if (displayedTarget == null) {
                 lines.add("Target HUD");
             } else {
-                displayedTarget = target;
-                lines.add(locked == null ? target.getName() : "Locked " + target.getName());
-                String equipment = PitItems.equipment(target);
+                lines.add(locked ? "Locked " + displayedTarget.getName() : displayedTarget.getName());
+                readout = new TargetReadout(mc, mod, displayedTarget, layout.showTitle, font);
+                String equipment = PitItems.equipment(displayedTarget);
                 if (mod.engine.inPitWorld()) {
-                    double bounty = PitDisplay.playerBounty(mc, target);
+                    double bounty = PitDisplay.playerBounty(mc, displayedTarget);
                     if (bounty > 0) {
                         String value = String.format(Locale.ROOT, "Bounty %,.0fg", bounty);
                         equipment = equipment.isEmpty() ? value : value + " · " + equipment;
@@ -346,8 +389,10 @@ final class PracticeHud {
         float scale = Math.min(requestedScale, Math.min(width / (float) boxWidth, height / (float) Math.max(1, boxHeight)));
         int scaledWidth = Math.min(width, (int) Math.ceil(boxWidth * scale));
         int scaledHeight = Math.min(height, (int) Math.ceil(boxHeight * scale));
-        return new Box((width - scaledWidth) * layout.x / 1000, (height - scaledHeight) * layout.y / 1000,
-            scaledWidth, scaledHeight, boxWidth, boxHeight, scale, lines, displayedTarget);
+        Box box = new Box((width - scaledWidth) * layout.x / 1000, (height - scaledHeight) * layout.y / 1000,
+            scaledWidth, scaledHeight, boxWidth, boxHeight, scale, lines, displayedTarget, locked, readout);
+        if (!edit) liveBoxes[widget.ordinal()] = box;
+        return box;
     }
 
     private String moduleLabel(Module module) {
@@ -391,6 +436,7 @@ final class PracticeHud {
             return;
         }
         UUID player = target.getUniqueID();
+        invalidate();
         if (picked.remove(player)) {
             if (controls.chat) {
                 mod.chat("Removed " + target.getName() + " from Picked Players");
@@ -435,6 +481,23 @@ final class PracticeHud {
         return available <= 0 ? 0 : Math.max(0, Math.min(1000, Math.round(value * 1000f / available)));
     }
 
+    private static final class TargetReadout {
+        final String distance, defense;
+        final int defenseWidth, defenseTint, nameTint;
+
+        TargetReadout(Minecraft mc, RangePractice mod, EntityPlayer target, boolean showName, FontRenderer font) {
+            distance = String.format(Locale.ROOT, "%.1f m", mc.thePlayer.getDistanceToEntity(target));
+            float absorption = target.getAbsorptionAmount();
+            defense = absorption > .1f ? String.format(Locale.ROOT, "+%.1f ABS", absorption)
+                : Math.round(target.getTotalArmorValue() * 5f) + "% ARM";
+            defenseWidth = font.getStringWidth(defense);
+            defenseTint = absorption > .1f ? RangeUi.TERTIARY : RangeUi.MUTED;
+            int teamColor = showName && mod.engine.recolorTeamVisuals() ? mod.engine.teamColor(target) : -1;
+            nameTint = teamColor < 0 ? RangeUi.TEXT
+                : 0xff000000 | mc.fontRendererObj.getColorCode(Character.forDigit(teamColor, 16));
+        }
+    }
+
     static final class Box {
         final int x;
         final int y;
@@ -445,9 +508,11 @@ final class PracticeHud {
         final float scale;
         final List<String> lines;
         final EntityPlayer target;
+        final boolean locked;
+        final TargetReadout targetReadout;
 
         Box(int x, int y, int width, int height, int contentWidth, int contentHeight, float scale,
-            List<String> lines, EntityPlayer target) {
+            List<String> lines, EntityPlayer target, boolean locked, TargetReadout targetReadout) {
             this.x = x;
             this.y = y;
             this.width = width;
@@ -457,6 +522,8 @@ final class PracticeHud {
             this.scale = scale;
             this.lines = lines;
             this.target = target;
+            this.locked = locked;
+            this.targetReadout = targetReadout;
         }
 
         boolean contains(int mouseX, int mouseY) {

@@ -300,6 +300,7 @@ public final class RangePractice {
             overlay.tick();
             pit.tick();
             engine.tick();
+            hud.invalidate();
         }
     }
 
@@ -342,7 +343,7 @@ public final class RangePractice {
         if (event.type == RenderGameOverlayEvent.ElementType.ALL && mc.thePlayer != null
             && mc.currentScreen == null && mc.inGameHasFocus && !mc.gameSettings.showDebugInfo
             && !mc.gameSettings.hideGUI) {
-            hud.draw(event.resolution.getScaledWidth(), event.resolution.getScaledHeight(), false);
+            hud.draw(event.resolution.getScaledWidth(), event.resolution.getScaledHeight(), null);
         }
     }
 
@@ -391,6 +392,7 @@ public final class RangePractice {
     }
 
     void save() {
+        hud.invalidate();
         try {
             store.save(controls);
         } catch (IOException error) {

@@ -30,6 +30,17 @@ final class RangeUi {
     private static FontRenderer font;
     private static FontRenderer menuFont;
     private static float opacity = 1f;
+    private static final double[] CORNER_X = new double[29];
+    private static final double[] CORNER_Y = new double[29];
+
+    static {
+        for (int step = 0; step < CORNER_X.length; step++) {
+            int corner = step % 28 / 7;
+            double angle = (18 - corner * 6 - step % 7) * Math.PI / 12;
+            CORNER_X[step] = Math.cos(angle);
+            CORNER_Y[step] = Math.sin(angle);
+        }
+    }
 
     private RangeUi() {}
 
@@ -156,9 +167,14 @@ final class RangeUi {
         if (w <= 0 || h <= 0 || (tint >>> 24) == 0) return;
         float r = Math.max(0f, Math.min(radius, Math.min(w, h) / 2f));
         solid(tint);
-        GL11.glBegin(GL11.GL_TRIANGLE_FAN);
-        GL11.glVertex2f(x + w / 2f, y + h / 2f);
-        for (int step = 0; step <= 28; step++) vertex(x, y, w, h, r, step);
+        if (r == 0) {
+            GL11.glBegin(GL11.GL_QUADS);
+            rectangle(x, y, w, h);
+        } else {
+            GL11.glBegin(GL11.GL_TRIANGLE_FAN);
+            GL11.glVertex2f(x + w / 2f, y + h / 2f);
+            for (int step = 0; step < CORNER_X.length; step++) vertex(x, y, w, h, r, step);
+        }
         GL11.glEnd();
         finish();
     }
@@ -166,10 +182,11 @@ final class RangeUi {
     static void outline(float x, float y, float w, float h, float radius, float stroke, int tint) {
         if (w <= 2 * stroke || h <= 2 * stroke || (tint >>> 24) == 0) return;
         float r = Math.max(0f, Math.min(radius, Math.min(w, h) / 2f));
+        float inner = Math.max(0f, r - stroke);
         solid(tint);
         GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
-        for (int step = 0; step <= 28; step++) {
-            vertex(x + stroke, y + stroke, w - 2 * stroke, h - 2 * stroke, Math.max(0f, r - stroke), step);
+        for (int step = 0; step < CORNER_X.length; step++) {
+            vertex(x + stroke, y + stroke, w - 2 * stroke, h - 2 * stroke, inner, step);
             vertex(x, y, w, h, r, step);
         }
         GL11.glEnd();
@@ -178,11 +195,9 @@ final class RangeUi {
 
     private static void vertex(float x, float y, float w, float h, float r, int step) {
         int corner = step % 28 / 7;
-        int arc = step % 7;
-        double angle = (18 - corner * 6 - arc) * Math.PI / 12;
         float cx = corner < 2 ? x + r : x + w - r;
         float cy = corner == 1 || corner == 2 ? y + h - r : y + r;
-        GL11.glVertex2d(cx + r * Math.cos(angle), cy + r * Math.sin(angle));
+        GL11.glVertex2d(cx + r * CORNER_X[step], cy + r * CORNER_Y[step]);
     }
 
     private static void solid(int tint) {
