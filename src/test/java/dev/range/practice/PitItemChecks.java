@@ -72,6 +72,7 @@ public final class PitItemChecks {
         teamColorSettings();
         hudVisibilitySettings();
         hudLayoutSettings();
+        appearanceAccents();
         standaloneSettingsRoundTrip();
         releaseVersions();
         System.out.println("Pit item, gear, cooldown, status, standalone settings and release checks passed");
@@ -641,6 +642,57 @@ public final class PitItemChecks {
                 "profile restores independent HUD visibility settings");
         } finally {
             Files.deleteIfExists(directory.resolve("profiles").resolve("Scaled HUD.properties"));
+            Files.deleteIfExists(directory.resolve("profiles"));
+            Files.deleteIfExists(settings);
+            Files.delete(directory);
+        }
+    }
+
+    private static void appearanceAccents() throws IOException {
+        require(RangeUi.parseHexColor(" #aB1290 ") == 0xffab1290, "hex codes accept either case and a leading #");
+        require(RangeUi.parseHexColor("000000") == 0xff000000, "black is an opaque custom color");
+        require(RangeUi.parseHexColor("12FG45") == null && RangeUi.parseHexColor("12345678") == null,
+            "invalid and alpha hex codes are rejected");
+        require("#00EEFF".equals(RangeUi.hexColor(0xff00eeff)), "saved hex keeps leading zeroes");
+
+        Path directory = Files.createTempDirectory("range-accent-");
+        SettingsStore store = new SettingsStore(directory);
+        Path settings = directory.resolve("settings.properties");
+        try {
+            Files.write(settings, "menu.accent=LILAC\nmenu.accent_custom=invalid\nstats.accent_custom=invalid\n"
+                .getBytes(StandardCharsets.UTF_8));
+            Controls controls = new Controls();
+            store.load(controls);
+            HudLayout stats = controls.hudLayouts.get(Widget.STATS);
+            HudLayout target = controls.hudLayouts.get(Widget.TARGET);
+            require(controls.accentColor() == Controls.MenuAccent.LILAC.color && stats.accentColor(controls) == controls.accentColor(),
+                "a saved preset applies to inherited accents and invalid customs fall back");
+            controls.customMenuAccent = 0xff246b93;
+            stats.customAccent = 0xffe1a800;
+            target.accent = HudAccent.WHITE;
+            store.save(controls);
+            store.saveProfile("Accent", controls);
+
+            Controls reloaded = new Controls();
+            store.load(reloaded);
+            require(reloaded.accentColor() == 0xff246b93, "global custom accent survives reloading");
+            require(reloaded.hudLayouts.get(Widget.STATS).accentColor(reloaded) == 0xffe1a800
+                && reloaded.hudLayouts.get(Widget.TARGET).accentColor(reloaded) == HudAccent.WHITE.color,
+                "widget custom and preset override the global accent");
+
+            reloaded.customMenuAccent = 0xff498c32;
+            store.loadProfile("Accent", reloaded);
+            require(reloaded.accentColor() == 0xff498c32 && reloaded.hudLayouts.get(Widget.STATS).accentColor(reloaded) == 0xffe1a800,
+                "profiles restore widget accents while keeping the shared accent");
+            reloaded.resetHudLayouts();
+            reloaded.customMenuAccent = null;
+            store.save(reloaded);
+            store.load(reloaded);
+            require(reloaded.customMenuAccent == null && reloaded.hudLayouts.get(Widget.STATS).customAccent == null
+                && reloaded.hudLayouts.get(Widget.STATS).accentColor(reloaded) == reloaded.accentColor(),
+                "clearing custom accents reverts to the preset and inherited defaults");
+        } finally {
+            Files.deleteIfExists(directory.resolve("profiles").resolve("Accent.properties"));
             Files.deleteIfExists(directory.resolve("profiles"));
             Files.deleteIfExists(settings);
             Files.delete(directory);

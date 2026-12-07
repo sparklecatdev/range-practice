@@ -39,6 +39,7 @@ final class SettingsStore {
         controls.pitServer = data.getProperty(PIT_SERVER, "");
         controls.menuSize = choice(MenuSize.class, data.getProperty("menu.size"), MenuSize.STANDARD);
         controls.menuAccent = choice(MenuAccent.class, data.getProperty("menu.accent"), MenuAccent.BLUE);
+        controls.customMenuAccent = RangeUi.parseHexColor(data.getProperty("menu.accent_custom"));
         controls.menuDescriptions = bool(data, "menu.descriptions", false);
         controls.checkForUpdates = bool(data, "updates.auto_check", true);
         controls.favorites.clear();
@@ -117,6 +118,8 @@ final class SettingsStore {
         data.setProperty(PIT_SERVER, controls.pitServer);
         data.setProperty("menu.size", controls.menuSize.name());
         data.setProperty("menu.accent", controls.menuAccent.name());
+        if (controls.customMenuAccent == null) data.remove("menu.accent_custom");
+        else data.setProperty("menu.accent_custom", RangeUi.hexColor(controls.customMenuAccent));
         data.setProperty("menu.descriptions", Boolean.toString(controls.menuDescriptions));
         data.setProperty("updates.auto_check", Boolean.toString(controls.checkForUpdates));
         data.setProperty("menu.favorites", controls.favorites.stream().map(Module::name).collect(Collectors.joining(",")));
@@ -140,6 +143,7 @@ final class SettingsStore {
             data.setProperty(widget.key + ".show_icon", Boolean.toString(layout.showIcon));
             data.setProperty(widget.key + ".show_title", Boolean.toString(layout.showTitle));
             data.setProperty(widget.key + ".accent", layout.accent.name());
+            if (layout.customAccent != null) data.setProperty(widget.key + ".accent_custom", RangeUi.hexColor(layout.customAccent));
         }
         HudLayout target = controls.hudLayouts.get(Widget.TARGET);
         data.setProperty("target.avatar_frame", Integer.toString(target.avatarFrame));
@@ -181,6 +185,7 @@ final class SettingsStore {
             layout.showIcon = bool(data, widget.key + ".show_icon", defaults.showIcon);
             layout.showTitle = bool(data, widget.key + ".show_title", defaults.showTitle);
             layout.accent = choice(HudAccent.class, data.getProperty(widget.key + ".accent"), HudAccent.DEFAULT);
+            layout.customAccent = RangeUi.parseHexColor(data.getProperty(widget.key + ".accent_custom"));
         }
         HudLayout target = controls.hudLayouts.get(Widget.TARGET);
         target.avatarFrame = number(data, "target.avatar_frame", 100, 0, 100);

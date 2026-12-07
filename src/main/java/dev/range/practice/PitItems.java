@@ -947,7 +947,7 @@ public final class PitItems {
                 int x = left + slot.xDisplayPosition;
                 int y = top + slot.yDisplayPosition;
                 if (locked(slot)) {
-                    Gui.drawRect(x, y, x + 16, y + 1, 0xff79adfa);
+                    Gui.drawRect(x, y, x + 16, y + 1, controls.accentColor());
                 }
                 if (slot != gui.getSlotUnderMouse()) {
                     dev.range.practice.foxtrot.Render.LowLifeMystic.instance.checkAndDraw(slot.getStack(), x, y);

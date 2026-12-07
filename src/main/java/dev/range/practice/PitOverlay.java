@@ -329,7 +329,7 @@ public final class PitOverlay {
             GL11.glDepthMask(false);
             int textWidth = font.getStringWidth(text);
             RangeUi.rounded(-textWidth / 2f - 5, -2, textWidth + 10, 15, 6, RangeUi.alpha(RangeUi.LOW, 215));
-            RangeUi.outline(-textWidth / 2f - 5, -2, textWidth + 10, 15, 6, 1, RangeUi.alpha(RangeUi.OUTLINE_VARIANT, 160));
+            RangeUi.outline(-textWidth / 2f - 5, -2, textWidth + 10, 15, 6, 1, RangeUi.alpha(RangeUi.mix(RangeUi.OUTLINE_VARIANT, controls.accentColor(), .45f), 160));
             PracticeHud.text(font, text, -textWidth / 2, 0, color | 0xff000000);
         } finally {
             GL11.glPopMatrix();

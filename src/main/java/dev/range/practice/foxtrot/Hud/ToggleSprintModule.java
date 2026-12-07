@@ -144,7 +144,7 @@ public class ToggleSprintModule extends DraggableHUD {
         if (isEditing && textToDraw.isEmpty()) textToDraw = sprintToggledString;
 
         if (!textToDraw.isEmpty()) {
-            mc.fontRendererObj.drawStringWithShadow(textToDraw, 0, 0, textColor);
+            drawText(mc.fontRendererObj, textToDraw, 0, 0, textColor);
             this.width = mc.fontRendererObj.getStringWidth(textToDraw);
             this.height = mc.fontRendererObj.FONT_HEIGHT;
         } else {

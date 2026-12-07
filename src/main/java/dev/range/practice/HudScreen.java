@@ -19,6 +19,8 @@ final class HudScreen extends GuiScreen {
     private static final int SIZE_Y = 25;
     private static final int BACKGROUND_Y = 46;
     private static final int ACCENT_Y = 68;
+    private static final int CUSTOM_ACCENT_X = 211;
+    private static final int CUSTOM_ACCENT_WIDTH = 69;
     private static final int VISIBILITY_Y = 87;
     private static final int TITLE_X = 187;
     private static final int TOGGLE_WIDTH = 85;
@@ -66,10 +68,10 @@ final class HudScreen extends GuiScreen {
         mod.hud.draw(width, height, preview, selected);
         if (selected != null) {
             Box box = preview[selected.ordinal()];
-            RangeUi.corners(box.x, box.y, box.width, box.height, 5, 1, RangeUi.PRIMARY);
+            RangeUi.corners(box.x, box.y, box.width, box.height, 5, 1, mod.controls.accentColor());
             int x = box.x + box.width - HANDLE_SIZE;
             int y = box.y + box.height - HANDLE_SIZE;
-            RangeUi.rounded(x, y, HANDLE_SIZE, HANDLE_SIZE, 2, RangeUi.PRIMARY);
+            RangeUi.rounded(x, y, HANDLE_SIZE, HANDLE_SIZE, 2, mod.controls.accentColor());
             RangeUi.rounded(x + 2, y + 5, 4, 1, 0, RangeUi.SURFACE);
             RangeUi.rounded(x + 5, y + 2, 1, 4, 0, RangeUi.SURFACE);
         }
@@ -77,7 +79,7 @@ final class HudScreen extends GuiScreen {
             Widget hovered = widgetAt(mouseX, mouseY);
             if (hovered != null && hovered != selected) {
                 Box box = preview[hovered.ordinal()];
-                RangeUi.corners(box.x, box.y, box.width, box.height, 5, 1, RangeUi.alpha(RangeUi.PRIMARY, 145));
+                RangeUi.corners(box.x, box.y, box.width, box.height, 5, 1, RangeUi.alpha(mod.controls.accentColor(), 145));
             }
         }
         drawPanel(RangeUi.font(mc), mouseX, mouseY);
@@ -125,18 +127,24 @@ final class HudScreen extends GuiScreen {
         }
         slider(font, "Size", left, top + SIZE_Y, layout.size, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE);
         slider(font, "Background", left, top + BACKGROUND_Y, layout.background, 0, 100);
-        PracticeHud.text(font, "Accent", left + 10, top + ACCENT_Y + 2, RangeUi.TEXT);
         for (HudAccent accent : HudAccent.values()) {
             int x = left + FIELD_X + accent.ordinal() * 23;
             RangeUi.rounded(x, top + ACCENT_Y + 1, 17, 14, 3, 0xff343843);
-            RangeUi.rounded(x + 3, top + ACCENT_Y + 4, 11, 8, 2, accent.color);
-            if (accent == layout.accent || over(mouseX, mouseY, x, top + ACCENT_Y, 17, 17)) {
+            int tint = accent == HudAccent.DEFAULT ? mod.controls.accentColor() : accent.color;
+            RangeUi.rounded(x + 3, top + ACCENT_Y + 4, 11, 8, 2, tint);
+            if ((layout.customAccent == null && accent == layout.accent) || over(mouseX, mouseY, x, top + ACCENT_Y, 17, 17)) {
                 RangeUi.outline(x, top + ACCENT_Y + 1, 17, 14, 3, 1, RangeUi.TEXT);
             }
         }
         int hoveredAccent = accentAt(mouseX - left, mouseY - top);
-        String name = hoveredAccent < 0 ? layout.accent.label : HudAccent.values()[hoveredAccent].label;
-        right(font, name, left + PANEL_WIDTH - 10, top + ACCENT_Y + 2);
+        button(font, left + CUSTOM_ACCENT_X, top + ACCENT_Y, CUSTOM_ACCENT_WIDTH, "Custom", mouseX, mouseY,
+            layout.customAccent != null);
+        if (layout.customAccent != null) {
+            RangeUi.rounded(left + CUSTOM_ACCENT_X + 6, top + ACCENT_Y + 5, 7, 7, 2, layout.customAccent);
+        }
+        String accentLabel = hoveredAccent >= 0 ? HudAccent.values()[hoveredAccent].label
+            : layout.customAccent == null ? layout.accent.label : "Custom";
+        PracticeHud.text(font, "Accent · " + accentLabel, left + 10, top + ACCENT_Y + 2, RangeUi.TEXT);
         toggle(font, left + FIELD_X, top + VISIBILITY_Y, TOGGLE_WIDTH, selected == Widget.TARGET ? "Show avatar" : "Show icon",
             layout.showIcon, mouseX, mouseY);
         if (selected != Widget.MODULES) {
@@ -169,7 +177,7 @@ final class HudScreen extends GuiScreen {
         PracticeHud.text(font, label, left + 10, y + 5, RangeUi.TEXT);
         int track = left + FIELD_X;
         float length = TRACK_WIDTH * (value - min) / (float) (max - min);
-        int accent = layout().accent.color;
+        int accent = layout().accentColor(mod.controls);
         RangeUi.rounded(track, y + 10, TRACK_WIDTH, 3, 1.5f, 0xff393f4d);
         RangeUi.rounded(track, y + 10, length, 3, 1.5f, accent);
         RangeUi.rounded(track + length - 3, y + 8, 7, 7, 3.5f, accent);
@@ -178,7 +186,8 @@ final class HudScreen extends GuiScreen {
 
     private void button(FontRenderer font, int x, int y, int w, String label, int mouseX, int mouseY, boolean primary) {
         boolean hover = over(mouseX, mouseY, x, y, w, 17);
-        RangeUi.rounded(x, y, w, 17, 4, hover ? 0xff404753 : primary ? 0xff354467 : 0xff2b2f3a);
+        int fill = hover ? 0xff404753 : 0xff2b2f3a;
+        RangeUi.rounded(x, y, w, 17, 4, primary ? RangeUi.mix(fill, mod.controls.accentColor(), .3f) : fill);
         PracticeHud.text(font, label, x + (w - font.getStringWidth(label)) / 2, y + (17 - font.FONT_HEIGHT) / 2,
             RangeUi.TEXT);
     }
@@ -190,8 +199,8 @@ final class HudScreen extends GuiScreen {
     private void toggle(FontRenderer font, int x, int y, int width, String label, boolean checked, int mouseX, int mouseY) {
         boolean hover = over(mouseX, mouseY, x, y, width, 17);
         RangeUi.rounded(x, y, width, 17, 4, hover ? 0xff404753 : 0xff2b2f3a);
-        RangeUi.outline(x + 6, y + 4, 9, 9, 2, 1, checked ? RangeUi.PRIMARY : RangeUi.MUTED);
-        if (checked) RangeUi.rounded(x + 8, y + 6, 5, 5, 1, RangeUi.PRIMARY);
+        RangeUi.outline(x + 6, y + 4, 9, 9, 2, 1, checked ? mod.controls.accentColor() : RangeUi.MUTED);
+        if (checked) RangeUi.rounded(x + 8, y + 6, 5, 5, 1, mod.controls.accentColor());
         PracticeHud.text(font, label, x + 20, y + (17 - font.FONT_HEIGHT) / 2, RangeUi.TEXT);
     }
 
@@ -315,10 +324,17 @@ final class HudScreen extends GuiScreen {
             } else if (selected != Widget.MODULES && over(x, y, TITLE_X, VISIBILITY_Y, TOGGLE_WIDTH, 17)) {
                 layout().showTitle = !layout().showTitle;
                 dirty = true;
+            } else if (over(x, y, CUSTOM_ACCENT_X, ACCENT_Y, CUSTOM_ACCENT_WIDTH, 17)) {
+                HudLayout layout = layout();
+                mc.displayGuiScreen(new AccentPickerScreen(this, layout.accentColor(mod.controls), color -> {
+                    layout.customAccent = color;
+                    mod.save();
+                }));
             } else {
                 int accent = accentAt(x, y);
                 if (accent >= 0) {
                     layout().accent = HudAccent.values()[accent];
+                    layout().customAccent = null;
                     dirty = true;
                     saveChanges();
                 }

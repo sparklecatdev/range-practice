@@ -7,11 +7,10 @@ import org.lwjgl.opengl.GL11;
 
 import java.awt.FontFormatException;
 import java.io.IOException;
+import java.util.Locale;
 
 /** Shared colors and controls for the menu and HUD. */
 final class RangeUi {
-    static final int PRIMARY = 0xff799bff;
-    static final int PRIMARY_CONTAINER = 0xff345cfa;
     static final int ON_PRIMARY_CONTAINER = 0xfff7f9ff;
     static final int ON_SECONDARY_CONTAINER = 0xffdbe5ff;
     static final int TERTIARY = 0xff9adbd0;
@@ -94,6 +93,49 @@ final class RangeUi {
         return a << 24 | r << 16 | g << 8 | b;
     }
 
+    static Integer parseHexColor(String value) {
+        if (value == null) return null;
+        String hex = value.trim();
+        if (hex.startsWith("#")) hex = hex.substring(1);
+        if (hex.length() != 6) return null;
+        for (int i = 0; i < hex.length(); i++) {
+            if (Character.digit(hex.charAt(i), 16) < 0) return null;
+        }
+        return 0xff000000 | Integer.parseInt(hex, 16);
+    }
+
+    static String hexColor(int color) {
+        return String.format(Locale.ROOT, "#%06X", color & 0xffffff);
+    }
+
+    static int accentFill(int surface, int accent) {
+        return mix(surface, accent, .42f);
+    }
+
+    static int accentText(int accent) {
+        int brightness = (accent >> 16 & 255) * 299 + (accent >> 8 & 255) * 587 + (accent & 255) * 114;
+        return brightness < 135000 ? mix(accent, TEXT, .60f) : accent;
+    }
+
+    static void gradient(float x, float y, float w, float h, int topLeft, int topRight, int bottomRight, int bottomLeft) {
+        boolean alphaTest = GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
+        GlStateManager.disableAlpha();
+        solid(topLeft);
+        GL11.glShadeModel(GL11.GL_SMOOTH);
+        GL11.glBegin(GL11.GL_QUADS);
+        GL11.glVertex2f(x, y);
+        color(bottomLeft);
+        GL11.glVertex2f(x, y + h);
+        color(bottomRight);
+        GL11.glVertex2f(x + w, y + h);
+        color(topRight);
+        GL11.glVertex2f(x + w, y);
+        GL11.glEnd();
+        GL11.glShadeModel(GL11.GL_FLAT);
+        finish();
+        if (alphaTest) GlStateManager.enableAlpha();
+    }
+
     private static int blendChannel(int from, int to, float fraction) {
         return Math.round(from + (to - from) * fraction);
     }
@@ -108,26 +150,11 @@ final class RangeUi {
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
     }
 
-    static void glass(float x, float y, float w, float h, float r, int fill) {
+    static void hudCard(float x, float y, float w, float h, float r, int accent) {
         rounded(x - 2, y + 2, w + 4, h + 1, r + 2, alpha(0, 45));
-        rounded(x, y, w, h, r, fill);
-        outline(x, y, w, h, r, 1f, alpha(OUTLINE, 120));
-        outline(x + 1, y + 1, w - 2, h - 2, r - 1, 1f, alpha(OUTLINE_VARIANT, 100));
-    }
-
-    static void hudCard(float x, float y, float w, float h, float radius) {
-        glass(x, y, w, h, radius, alpha(CONTAINER, 223));
-    }
-
-    static void switchControl(float x, float y, float w, float h, float progress, boolean hovered, int on) {
-        float radius = h / 2;
-        int tint = mix(OUTLINE, on, progress);
-        int fill = mix(hovered ? HIGHEST : HIGH, mix(PRIMARY_CONTAINER, on, hovered ? .26f : .05f), progress);
-        rounded(x, y, w, h, radius, fill);
-        outline(x, y, w, h, radius, 1f, alpha(tint, Math.round(115 + 80 * progress)));
-        float thumb = h * .64f;
-        float center = x + radius + (w - h) * progress;
-        rounded(center - thumb / 2, y + radius - thumb / 2, thumb, thumb, thumb / 2, mix(OUTLINE, TEXT, progress));
+        rounded(x, y, w, h, r, alpha(mix(CONTAINER, accent, .10f), 223));
+        outline(x, y, w, h, r, 1f, alpha(mix(OUTLINE, accent, .45f), 120));
+        outline(x + 1, y + 1, w - 2, h - 2, r - 1, 1f, alpha(mix(OUTLINE_VARIANT, accent, .35f), 100));
     }
 
     static void corners(float x, float y, float w, float h, float length, float stroke, int tint) {

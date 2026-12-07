@@ -5,10 +5,12 @@ import net.minecraft.client.gui.FontRenderer;
 /** Coordinates and bounds for a Foxtrot renderer hosted by the Range Practice HUD editor. */
 public abstract class DraggableHUD {
     protected int width, height;
+    private int accent = 0xffffff;
     public boolean isHorizontal;
     public abstract void draw(boolean editing);
 
-    public final void render(boolean editing) {
+    public final void render(boolean editing, int accent) {
+        this.accent = accent;
         width = height = 0;
         draw(editing);
     }
@@ -17,7 +19,7 @@ public abstract class DraggableHUD {
     public final int height() { return height; }
 
     protected final int drawText(FontRenderer font, String text, float x, float y, int color) {
-        return font.drawString(text, x, y, color, true);
+        return font.drawString(text, x, y, (color & 0xffffff) == 0xffffff ? accent : color, true);
     }
 
     public String truncate(String text, int maxChars) {

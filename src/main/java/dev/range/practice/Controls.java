@@ -47,7 +47,7 @@ final class Controls {
     }
 
     enum HudAccent {
-        DEFAULT("Default", RangeUi.PRIMARY), WHITE("White", RangeUi.TEXT), MINT("Mint", 0xff8bdfbf),
+        DEFAULT("Default", 0), WHITE("White", RangeUi.TEXT), MINT("Mint", 0xff8bdfbf),
         LILAC("Lilac", 0xffd6b4ff), AMBER("Amber", RangeUi.WARNING);
 
         final String label;
@@ -56,10 +56,6 @@ final class Controls {
         HudAccent(String label, int color) {
             this.label = label;
             this.color = color;
-        }
-
-        int chip() {
-            return this == DEFAULT ? RangeUi.PRIMARY_CONTAINER : RangeUi.mix(RangeUi.CONTAINER, color, .45f);
         }
     }
 
@@ -90,6 +86,7 @@ final class Controls {
         boolean showIcon = true;
         boolean showTitle = true;
         HudAccent accent = HudAccent.DEFAULT;
+        Integer customAccent;
         int avatarFrame = 100;
         final EnumSet<TargetPart> targetParts = EnumSet.allOf(TargetPart.class);
 
@@ -103,6 +100,11 @@ final class Controls {
                     || widget == Widget.FOX_SESSION;
                 background = 0;
             }
+        }
+
+        int accentColor(Controls controls) {
+            if (customAccent != null) return customAccent;
+            return accent == HudAccent.DEFAULT ? controls.accentColor() : accent.color;
         }
 
         boolean hasHeader() {
@@ -609,6 +611,7 @@ final class Controls {
     final EnumSet<Module> hiddenHudEntries = EnumSet.noneOf(Module.class);
     MenuSize menuSize = MenuSize.STANDARD;
     MenuAccent menuAccent = MenuAccent.BLUE;
+    Integer customMenuAccent;
     boolean menuDescriptions;
     boolean chat = true;
     boolean checkForUpdates = true;
@@ -625,6 +628,10 @@ final class Controls {
             values.put(option, option.initial);
         }
         resetHudLayouts();
+    }
+
+    int accentColor() {
+        return customMenuAccent == null ? menuAccent.color : customMenuAccent;
     }
 
     void resetHudLayouts() {

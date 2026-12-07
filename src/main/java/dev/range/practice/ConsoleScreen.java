@@ -150,7 +150,7 @@ final class ConsoleScreen extends GuiScreen {
     }
 
     private int accent() {
-        return controls.menuAccent.color;
+        return controls.accentColor();
     }
 
     private int rowHeight() {
@@ -603,16 +603,23 @@ final class ConsoleScreen extends GuiScreen {
         }
 
         preferenceLabel("Accent color", 140);
-        next = LEFT + 252;
+        next = LEFT + 174;
         for (MenuAccent color : MenuAccent.values()) {
             int x = next;
-            choice(x, 143, 79, "   " + color.label, controls.menuAccent == color, () -> {
+            choice(x, 143, 79, "   " + color.label, controls.customMenuAccent == null && controls.menuAccent == color, () -> {
                 controls.menuAccent = color;
+                controls.customMenuAccent = null;
                 mod.save();
             });
             rounded(x + 10, 150, 6, 6, 3, color.color);
             next += 85;
         }
+        choice(next, 143, 79, "   Custom", controls.customMenuAccent != null, () ->
+            mc.displayGuiScreen(new AccentPickerScreen(this, controls.accentColor(), color -> {
+                controls.customMenuAccent = color;
+                mod.save();
+            })));
+        rounded(next + 10, 150, 6, 6, 3, controls.accentColor());
 
         preferenceLabel("Module descriptions", 172);
         choice(LEFT + 252, 175, 79, "Hide", !controls.menuDescriptions, () -> setDescriptions(false));
@@ -853,7 +860,7 @@ final class ConsoleScreen extends GuiScreen {
             x += w + 8;
         }
         String status = System.currentTimeMillis() < mod.statusUntil ? mod.status : hint;
-        if (status != null) text(fit(status, keysX - x - 12), x, y, accent());
+        if (status != null) text(fit(status, keysX - x - 12), x, y, RangeUi.accentText(accent()));
     }
 
     private boolean browsingModules() {

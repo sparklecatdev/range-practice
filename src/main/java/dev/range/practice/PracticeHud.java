@@ -180,7 +180,7 @@ final class PracticeHud {
                 drawInfo(font, widget, box, layout);
             }
             GlStateManager.translate(box.x + 8, box.y + (layout.hasHeader() ? 27 : 5), 0);
-            imported.render(edit);
+            imported.render(edit, RangeUi.accentText(layout.accentColor(controls)));
             GlStateManager.color(1, 1, 1, 1);
         } finally {
             GlStateManager.popMatrix();
@@ -203,18 +203,19 @@ final class PracticeHud {
             Collections.singletonList(widget.label()), null, false, null);
     }
 
-    private static void drawBackground(Widget widget, Box box, HudLayout layout) {
+    private void drawBackground(Widget widget, Box box, HudLayout layout) {
         if (layout.background == 0) return;
+        int accent = layout.accentColor(controls);
         if (widget == Widget.TARGET) {
             RangeUi.rounded(box.x, box.y, box.contentWidth, box.contentHeight, 7,
-                layout.backgroundTint(RangeUi.alpha(RangeUi.LOW, 235)));
+                layout.backgroundTint(RangeUi.alpha(RangeUi.mix(RangeUi.LOW, accent, .10f), 235)));
             RangeUi.outline(box.x, box.y, box.contentWidth, box.contentHeight, 7, 1,
-                layout.backgroundTint(RangeUi.alpha(RangeUi.OUTLINE, 80)));
+                layout.backgroundTint(RangeUi.alpha(RangeUi.mix(RangeUi.OUTLINE, accent, .55f), 110)));
             return;
         }
         float previous = RangeUi.opacity(layout.background / 100f);
         try {
-            RangeUi.hudCard(box.x, box.y, box.contentWidth, box.contentHeight, 9);
+            RangeUi.hudCard(box.x, box.y, box.contentWidth, box.contentHeight, 9, accent);
         } finally {
             RangeUi.opacity(previous);
         }
@@ -229,15 +230,16 @@ final class PracticeHud {
                 case TARGET: icon = '\uE55C'; break;
                 default: icon = '\uE8B5';
             }
-            RangeUi.rounded(box.x + 6, box.y + 5, 16, 16, 6, layout.backgroundTint(layout.accent.chip()));
+            RangeUi.rounded(box.x + 6, box.y + 5, 16, 16, 6, layout.backgroundTint(RangeUi.accentFill(RangeUi.CONTAINER, layout.accentColor(controls))));
             RangeUi.icon(icon, box.x + 14, box.y + 13, RangeUi.ON_PRIMARY_CONTAINER);
         }
         if (layout.showTitle) {
-            hudText(font, "§l" + box.lines.get(0), box.x + (layout.showIcon ? 27 : 8), box.y + 7, RangeUi.TEXT, layout);
+            hudText(font, "§l" + box.lines.get(0), box.x + (layout.showIcon ? 27 : 8), box.y + 7, RangeUi.accentText(layout.accentColor(controls)), layout);
         }
         if (layout.hasHeader() && box.lines.size() > 1 && layout.background > 0) {
             RangeUi.rounded(box.x + 7, box.y + 25, box.contentWidth - 14, .65f, 0,
-                RangeUi.alpha(RangeUi.OUTLINE_VARIANT, 155 * layout.background / 100));
+                RangeUi.alpha(RangeUi.mix(RangeUi.OUTLINE_VARIANT, layout.accentColor(controls), .5f),
+                    155 * layout.background / 100));
         }
         int y = box.y + (layout.hasHeader() ? BODY_WITH_HEADER : BODY_WITHOUT_HEADER);
         for (int i = 1; i < box.lines.size(); i++, y += BODY_ROW_HEIGHT) {
@@ -247,18 +249,20 @@ final class PracticeHud {
 
     private void drawModules(FontRenderer font, Box box, HudLayout layout) {
         int right = box.x + box.contentWidth;
+        int accent = layout.accentColor(controls);
+        int textAccent = RangeUi.accentText(accent);
         for (int i = 0; i < box.lines.size(); i++) {
             String label = box.lines.get(i);
             int size = font.getStringWidth(label) + modulePadding(layout);
             int y = box.y + i * 14;
             RangeUi.rounded(right - size, y, size, 13, 3, layout.backgroundTint(RangeUi.alpha(RangeUi.SURFACE, 205)));
-            if (layout.showIcon) RangeUi.diamond(right - 3, y + 6.5f, 2, layout.accent.color);
+            if (layout.showIcon) RangeUi.diamond(right - 3, y + 6.5f, 2, accent);
             int split = label.indexOf(" §7");
             if (split < 0) {
-                hudText(font, label, right - size + 6, y + 1, layout.accent.color, layout);
+                hudText(font, label, right - size + 6, y + 1, textAccent, layout);
             } else {
                 String name = label.substring(0, split);
-                hudText(font, name, right - size + 6, y + 1, layout.accent.color, layout);
+                hudText(font, name, right - size + 6, y + 1, textAccent, layout);
                 hudText(font, label.substring(split + 3), right - size + 10 + font.getStringWidth(name), y + 1, RangeUi.MUTED, layout);
             }
         }
@@ -301,7 +305,7 @@ final class PracticeHud {
             }
             int hpX = layout.showTitle ? end - healthLabelWidth : start;
             int hpY = box.y + readout.heading;
-            RangeUi.rounded(hpX, hpY - 1, healthLabelWidth, 13, 4, layout.backgroundTint(layout.accent.chip()));
+            RangeUi.rounded(hpX, hpY - 1, healthLabelWidth, 13, 4, layout.backgroundTint(RangeUi.accentFill(RangeUi.CONTAINER, layout.accentColor(controls))));
             hudText(font, healthLabel, hpX + 4, hpY, RangeUi.ON_PRIMARY_CONTAINER, layout);
             nameEnd = hpX - 5;
         }
@@ -320,7 +324,7 @@ final class PracticeHud {
         if (readout.healthBar >= 0) {
             float maximum = Math.max(1, target.getMaxHealth());
             float healthFraction = unit(animatedHealth / maximum);
-            int healthColor = RangeUi.mix(RangeUi.ERROR, layout.accent.color, unit((healthFraction - .25f) * 4));
+            int healthColor = RangeUi.mix(RangeUi.ERROR, layout.accentColor(controls), unit((healthFraction - .25f) * 4));
             bar(start, box.y + readout.healthBar, end - start, 5, healthFraction, unit(trailHealth / maximum), healthColor, track);
         }
         if (readout.armorBar >= 0) {
@@ -342,7 +346,7 @@ final class PracticeHud {
             Gui.drawScaledCustomSizeModalRect(x + 2, y + 2, 40, 8, 8, 8, AVATAR_SIZE - 4, AVATAR_SIZE - 4, 64, 64);
             GlStateManager.disableBlend();
         }
-        if (frame > 0) RangeUi.outline(x, y, AVATAR_SIZE, AVATAR_SIZE, 5, 1, RangeUi.alpha(layout.accent.color, 150 * frame / 100));
+        if (frame > 0) RangeUi.outline(x, y, AVATAR_SIZE, AVATAR_SIZE, 5, 1, RangeUi.alpha(layout.accentColor(controls), 150 * frame / 100));
     }
 
     private static void bar(int x, int y, int width, int height, float value, float trail, int tint, int track) {
