@@ -339,7 +339,7 @@ final class Controls {
         final Module parent;
         final List<Module> parts = new ArrayList<>();
         final List<Option> options = new ArrayList<>();
-        Option swapDelay;
+        Option swapDelay, swapSpeed;
 
         Module(Page page, String label, String description) {
             this(page, label, description, null);
@@ -503,28 +503,49 @@ final class Controls {
         STREAK_GOLD(Module.STREAK_INFO, "Gold target", 0, 100000, 10000),
         PAPARAZZI_EQUIP(Module.PAPARAZZI, "Equip before end", 0, 1, 0, "Off", "On"),
         INVENTORY_SWAP_DELAY(Module.INVENTORY_SWAP),
+        INVENTORY_SWAP_SPEED(Module.INVENTORY_SWAP, true),
         FEATHER_SWAP_DELAY(Module.FEATHER_SWAP),
+        FEATHER_SWAP_SPEED(Module.FEATHER_SWAP, true),
         FEATHER_PAUSE_BEAST(Module.FEATHER_SWAP, "Pause during Beast", 0, 1, 0, "Off", "On"),
         ARMA_SWAP_DELAY(Module.ARMA_SWAP),
+        ARMA_SWAP_SPEED(Module.ARMA_SWAP, true),
         AUTO_ARMA_TIMEOUT(Module.AUTO_ARMA, "Restore after last hit (seconds)", 1, 20, 6),
         AUTO_ARMA_SWAP_DELAY(Module.AUTO_ARMA),
+        AUTO_ARMA_SWAP_SPEED(Module.AUTO_ARMA, true),
         PANT_SWAP_DELAY(Module.PANT_SWAP),
+        PANT_SWAP_SPEED(Module.PANT_SWAP, true),
         SWORD_SWAP_DELAY(Module.SWORD_SWAP),
+        SWORD_SWAP_SPEED(Module.SWORD_SWAP, true),
         DARK_SWAP_DELAY(Module.DARK_SWAP),
+        DARK_SWAP_SPEED(Module.DARK_SWAP, true),
         VENOM_SWAP_DELAY(Module.VENOM_SWAP),
+        VENOM_SWAP_SPEED(Module.VENOM_SWAP, true),
         RIGHT_SWAP_DELAY(Module.RIGHT_SWAP),
+        RIGHT_SWAP_SPEED(Module.RIGHT_SWAP, true),
         HOTBAR_SWAP_DELAY(Module.HOTBAR_SWAP),
+        HOTBAR_SWAP_SPEED(Module.HOTBAR_SWAP, true),
         AUTO_PHOENIX_SWAP_DELAY(Module.AUTO_PHOENIX),
+        AUTO_PHOENIX_SWAP_SPEED(Module.AUTO_PHOENIX, true),
         AUTO_POD_SWAP_DELAY(Module.AUTO_POD),
+        AUTO_POD_SWAP_SPEED(Module.AUTO_POD, true),
         AUTO_DARK_SWAP_DELAY(Module.AUTO_DARK),
+        AUTO_DARK_SWAP_SPEED(Module.AUTO_DARK, true),
         AUTO_MISERY_SWAP_DELAY(Module.AUTO_MISERY),
+        AUTO_MISERY_SWAP_SPEED(Module.AUTO_MISERY, true),
         PAPARAZZI_SWAP_DELAY(Module.PAPARAZZI),
+        PAPARAZZI_SWAP_SPEED(Module.PAPARAZZI, true),
         OBSIDIAN_SWAP_DELAY(Module.AUTO_OBI),
+        OBSIDIAN_SWAP_SPEED(Module.AUTO_OBI, true),
         SCRIPT_SWAP_DELAY(Module.SCRIPTS),
+        SCRIPT_SWAP_SPEED(Module.SCRIPTS, true),
         AURA_SWAP_DELAY(Module.AUTO_AURA_ITEM),
+        AURA_SWAP_SPEED(Module.AUTO_AURA_ITEM, true),
         EGG_SWAP_DELAY(Module.AUTO_HEAL_EGG),
+        EGG_SWAP_SPEED(Module.AUTO_HEAL_EGG, true),
         STEAK_SWAP_DELAY(Module.AUTO_STEAK),
-        POTATO_SWAP_DELAY(Module.AUTO_POTATO);
+        STEAK_SWAP_SPEED(Module.AUTO_STEAK, true),
+        POTATO_SWAP_DELAY(Module.AUTO_POTATO),
+        POTATO_SWAP_SPEED(Module.AUTO_POTATO, true);
 
         final String label;
         final int min;
@@ -536,8 +557,16 @@ final class Controls {
         private boolean healthFraction;
 
         Option(Module module) {
-            this(module, "Swap delay (ticks)", 0, 40, 0);
-            module.swapDelay = this;
+            this(module, false);
+        }
+
+        Option(Module module, boolean speed) {
+            this(module, speed ? "Swap speed (ticks between swaps)" : "Swap delay (ticks)", 0, speed ? 20 : 40, 0);
+            if (speed) {
+                module.swapSpeed = this;
+            } else {
+                module.swapDelay = this;
+            }
         }
 
         Option(Module module, String label, int min, int max, int initial, boolean healthFraction) {
@@ -610,6 +639,10 @@ final class Controls {
 
     int swapDelay(Module module) {
         return module.swapDelay == null ? 0 : value(module.swapDelay);
+    }
+
+    int swapSpeed(Module module) {
+        return module.swapSpeed == null ? 0 : value(module.swapSpeed);
     }
 
     float decimalValue(Option option) {

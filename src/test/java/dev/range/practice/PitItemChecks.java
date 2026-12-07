@@ -318,6 +318,24 @@ public final class PitItemChecks {
         require(!window.ready(18, 10, 2), "a new candidate resets the delay");
         require(!window.ready(18, 12, 2), "a missed eligible tick resets the delay");
         require(!window.ready(18, 13, 2) && window.ready(18, 14, 2), "swap is ready after two full ticks");
+        Controls controls = new Controls();
+        for (Controls.Module module : Controls.Module.values()) {
+            if (module.swapDelay != null) {
+                require(module.swapSpeed != null && module.options.contains(module.swapSpeed),
+                    module.label + " has a visible speed setting");
+                require(controls.swapDelay(module) == 0 && controls.swapSpeed(module) == 0,
+                    module.label + " preserves default timing");
+            }
+        }
+        PitItems.SwapPacing pacing = new PitItems.SwapPacing();
+        require(pacing.ready(Controls.Module.VENOM_SWAP, 8, 4), "speed allows the first exchange immediately");
+        pacing.record(Controls.Module.VENOM_SWAP, 8);
+        require(!pacing.ready(Controls.Module.VENOM_SWAP, 11, 4), "speed spaces successive exchanges");
+        require(pacing.ready(Controls.Module.VENOM_SWAP, 12, 4), "speed is ready at the requested interval");
+        require(pacing.ready(Controls.Module.VENOM_SWAP, 8, 0), "zero speed interval preserves same-tick exchanges");
+        require(pacing.ready(Controls.Module.AUTO_ARMA, 8, 4), "speed is independent between modules");
+        pacing.clear();
+        require(pacing.ready(Controls.Module.VENOM_SWAP, 0, 4), "world changes reset speed tracking");
         require(Controls.Option.PHOENIX_HEALTH.sliderValue(4).equals("40%")
             && Controls.Option.PHOENIX_HEALTH.displayValue(4).equals("4"), "health sliders preserve saved values");
     }
@@ -525,7 +543,8 @@ public final class PitItemChecks {
             Files.write(settings, ("keep_sprint.enabled=true\nkeep_sprint.key=19\n"
                 + "keep_sprint.implementation=RANGE_PRACTICE\nauto_pod.enabled=true\npod_health=5\n"
                 + "swaps.enabled=true\ninventory_swap.enabled=true\nscripts.enabled=true\nscripts.count=1\n"
-                + "auto_arma.enabled=true\nauto_arma_timeout=8\nvenom_swap.enabled=true\nvenom_mode=1\n"
+                + "auto_arma.enabled=true\nauto_arma_timeout=8\nauto_arma_swap_delay=3\nauto_arma_swap_speed=9\n"
+                + "venom_swap.enabled=true\nvenom_mode=1\n"
                 + "venom_leggings=1\nvenom_swap.key=47\nvenom_swap.panic_key=48\n"
                 + "menu.favorites=KEEP_SPRINT,INVENTORY_SWAP\nmenu.accent=MINT\nupdates.auto_check=false\n")
                 .getBytes(StandardCharsets.UTF_8));
@@ -543,6 +562,8 @@ public final class PitItemChecks {
             require(reloaded.active(Controls.Module.INVENTORY_SWAP), "unique swap remains active");
             require(reloaded.active(Controls.Module.AUTO_ARMA) && reloaded.value(Controls.Option.AUTO_ARMA_TIMEOUT) == 8,
                 "Auto Arma remains enabled with its configured timeout");
+            require(reloaded.swapDelay(Controls.Module.AUTO_ARMA) == 3 && reloaded.swapSpeed(Controls.Module.AUTO_ARMA) == 9,
+                "swap delay and speed persist independently");
             require(reloaded.manualVenom() && reloaded.value(Controls.Option.VENOM_LEGGINGS) == 1
                 && reloaded.keys.get(Controls.Module.VENOM_SWAP) == 47 && reloaded.venomPanicKey == 48,
                 "Venom mode, leggings, and both bindings survive saving");

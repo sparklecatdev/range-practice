@@ -711,9 +711,10 @@ public final class PitGameplay {
         boolean active = !megastreak.isEmpty();
         if (PitItems.funkyFeather(active ? held : stored) && !PitItems.funkyFeather(active ? stored : held)
             && mod.items.canSwap() && !mod.items.locked(FEATHER_HOTBAR)
-            && mod.items.swapReady(Module.FEATHER_SWAP, active)) {
+            && mod.items.swapReady(Module.FEATHER_SWAP, active)
+            && mod.items.swapInventorySlotToHotbar(Module.FEATHER_SWAP, FEATHER_STORAGE, FEATHER_HOTBAR)) {
             nextFeatherSwap = now + 10;
-            return mod.items.swapInventorySlotToHotbar(FEATHER_STORAGE, FEATHER_HOTBAR);
+            return true;
         }
         return false;
     }

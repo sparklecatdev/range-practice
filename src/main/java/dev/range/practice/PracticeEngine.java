@@ -134,14 +134,14 @@ final class PracticeEngine {
         if (!pit && aimed != null && controls.active(Module.AUTO_MISERY) && !openerUsed) {
             boolean attacking = !player.isUsingItem() && mc.gameSettings.keyBindAttack.isKeyDown();
             if (controls.value(Option.MISERY_TRIGGER) != 0 ? attacking
-                : newTarget || controls.swapDelay(Module.AUTO_MISERY) > 0) {
+                : newTarget || controls.swapDelay(Module.AUTO_MISERY) > 0 || controls.swapSpeed(Module.AUTO_MISERY) > 0) {
+                int slot = controls.value(Option.MISERY_SLOT) - 1;
                 if (mod.items.swapReady(Module.AUTO_MISERY, targetId)) {
-                    openerUsed = true;
-                    select(controls.value(Option.MISERY_SLOT) - 1);
+                    openerUsed = player.inventory.currentItem == slot || mod.items.selectHotbar(Module.AUTO_MISERY, slot);
                 }
             }
         }
-        if (controls.active(Module.AUTO_OBI) && (tick >= nextRefill || controls.swapDelay(Module.AUTO_OBI) > 0)) {
+        if (controls.active(Module.AUTO_OBI) && (tick >= nextRefill || controls.swapDelay(Module.AUTO_OBI) > 0 || controls.swapSpeed(Module.AUTO_OBI) > 0)) {
             nextRefill = tick + 12;
             refillObsidian();
         }
@@ -212,7 +212,7 @@ final class PracticeEngine {
         int hotbar = player.inventory.currentItem;
         int source = 9 * (controls.value(Option.INVENTORY_SWAP_ROW) + 1) + hotbar;
         mod.items.scheduleHotbarSwap(Module.INVENTORY_SWAP, source, hotbar,
-            () -> inventorySwapEnabled() && mod.items.swapInventorySlotToHotbar(source, hotbar));
+            () -> inventorySwapEnabled() && mod.items.swapInventorySlotToHotbar(Module.INVENTORY_SWAP, source, hotbar));
     }
 
     boolean inventorySwapEnabled() {
@@ -440,7 +440,7 @@ final class PracticeEngine {
             int slot = controls.value(Option.MIDDLE_SLOT) - 1;
             return newTarget && player.inventory.currentItem != slot
                 && mod.items.scheduleSwap(Module.SCRIPTS,
-                    () -> (!pit || !mod.combat.paused()) && aimedTarget() == aimed && select(slot));
+                    () -> (!pit || !mod.combat.paused()) && aimedTarget() == aimed && mod.items.selectHotbar(Module.SCRIPTS, slot));
         }
         for (ScriptRule rule : controls.scripts) {
             boolean triggered = rule.trigger == ScriptRule.Trigger.TARGET && newTarget
@@ -471,20 +471,12 @@ final class PracticeEngine {
 
     private boolean runAction(ScriptRule.Action action, EntityLivingBase aimed) {
         switch (action) {
-            case MIDDLE_SLOT: return select(controls.value(Option.MIDDLE_SLOT) - 1);
+            case MIDDLE_SLOT: return mod.items.selectHotbar(Module.SCRIPTS, controls.value(Option.MIDDLE_SLOT) - 1);
             case SOUP: return pit ? mod.combat.useSoup() : healWithSoup();
             case EGG: return !pit && aimed != null && throwEgg();
             case REFILL: return refillPotion();
             default: throw new IllegalArgumentException("Unsupported script action");
         }
-    }
-
-    private boolean select(int slot) {
-        if (player.inventory.currentItem == slot) {
-            return false;
-        }
-        player.inventory.currentItem = slot;
-        return true;
     }
 
     private boolean throwEgg() {
@@ -573,7 +565,7 @@ final class PracticeEngine {
             || module == Module.AUTO_OBI && !mod.items.swapReady(module, source * 9 + destination)) {
             return false;
         }
-        return mod.items.swapInventorySlotToHotbar(source, destination);
+        return mod.items.swapInventorySlotToHotbar(module, source, destination);
     }
 
     private int find(int first, int end, Predicate<ItemStack> matcher) {

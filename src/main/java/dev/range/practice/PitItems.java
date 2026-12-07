@@ -84,6 +84,7 @@ public final class PitItems {
     private EntityPlayerSP timingPlayer;
     private World timingWorld;
     private final EnumMap<Module, SwapWindow> swapWindows = new EnumMap<>(Module.class);
+    private final SwapPacing swapPacing = new SwapPacing();
     private final EnumMap<Module, PendingSwap> pendingSwaps = new EnumMap<>(Module.class);
     private Field highlightedItem, highlightTicks;
     private GuiIngame aliasHud;
@@ -415,6 +416,7 @@ public final class PitItems {
             timingPlayer = mc.thePlayer;
             timingWorld = mc.theWorld;
             swapWindows.clear();
+            swapPacing.clear();
             pendingSwaps.clear();
         }
     }
@@ -437,7 +439,7 @@ public final class PitItems {
                 PendingSwap pending = pendingSwaps.get(module);
                 if (!pending.matches() || !controls.active(module) || !mod.engine.canPlay() || mod.overlay.cameraActive()) {
                     pendingSwaps.remove(module);
-                } else if (clientTick >= pending.due) {
+                } else if (clientTick >= pending.due && speedReady(module)) {
                     pendingSwaps.remove(module);
                     pending.action.getAsBoolean();
                 }
@@ -449,10 +451,10 @@ public final class PitItems {
         int delay = controls.swapDelay(module);
         if (delay == 0) {
             swapWindows.remove(module);
-            return true;
+            return speedReady(module);
         }
         SwapWindow window = swapWindows.computeIfAbsent(module, ignored -> new SwapWindow());
-        if (!window.ready(reason, clientTick, delay)) return false;
+        if (!window.ready(reason, clientTick, delay) || !speedReady(module)) return false;
         swapWindows.remove(module);
         return true;
     }
@@ -463,10 +465,39 @@ public final class PitItems {
 
     boolean scheduleSwap(Module module, BooleanSupplier action) {
         int delay = controls.swapDelay(module);
-        if (delay == 0) return action.getAsBoolean();
+        if (pendingSwaps.containsKey(module)) return true;
+        if (delay == 0 && speedReady(module)) return action.getAsBoolean();
         if (mc.thePlayer == null || !mc.thePlayer.isEntityAlive()) return false;
         pendingSwaps.putIfAbsent(module, new PendingSwap(clientTick + delay, action));
         return true;
+    }
+
+    boolean speedReady(Module module) {
+        return swapPacing.ready(module, clientTick, controls.swapSpeed(module));
+    }
+
+    boolean selectHotbar(Module module, int slot) {
+        if (slot == mc.thePlayer.inventory.currentItem || !speedReady(module)) return false;
+        mc.thePlayer.inventory.currentItem = slot;
+        swapPacing.record(module, clientTick);
+        return true;
+    }
+
+    static final class SwapPacing {
+        private final EnumMap<Module, Integer> lastSwap = new EnumMap<>(Module.class);
+
+        boolean ready(Module module, int tick, int interval) {
+            Integer last = lastSwap.get(module);
+            return interval == 0 || last == null || tick - last >= interval;
+        }
+
+        void record(Module module, int tick) {
+            lastSwap.put(module, tick);
+        }
+
+        void clear() {
+            lastSwap.clear();
+        }
     }
 
     static final class SwapWindow {
@@ -537,18 +568,26 @@ public final class PitItems {
         }
     }
 
-    boolean swapInventorySlotToHotbar(int source, int hotbar) {
-        if (source < 9 || source >= 36 || hotbar < 0 || hotbar >= 9 || locked(hotbar) || !canSwap()) return false;
+    boolean swapInventorySlotToHotbar(Module module, int source, int hotbar) {
+        if (source < 9 || source >= 36 || hotbar < 0 || hotbar >= 9 || locked(hotbar) || !canSwap() || !speedReady(module)) return false;
         EntityPlayerSP player = mc.thePlayer;
         if (player.inventory.getStackInSlot(source) == null && player.inventory.getStackInSlot(hotbar) == null) {
             return false;
         }
         GuiContainer gui = playerInventory();
-        return gui != null && click(gui, gui.inventorySlots.getSlot(source), hotbar, HOTBAR_SWAP);
+        return gui != null && clickHotbarSwap(module, gui, gui.inventorySlots.getSlot(source), hotbar);
+    }
+
+    private boolean clickHotbarSwap(Module module, GuiContainer gui, Slot slot, int hotbar) {
+        if (!speedReady(module) || !click(gui, slot, hotbar, HOTBAR_SWAP)) return false;
+        swapPacing.record(module, clientTick);
+        return true;
     }
 
     boolean scheduleHotbarSwap(Module module, int source, int hotbar, BooleanSupplier swap) {
-        if (controls.swapDelay(module) == 0) return swap.getAsBoolean();
+        if (controls.swapDelay(module) == 0 && controls.swapSpeed(module) == 0 && !pendingSwaps.containsKey(module)) {
+            return swap.getAsBoolean();
+        }
         ItemStack stored = ItemStack.copyItemStack(mc.thePlayer.inventory.getStackInSlot(source));
         ItemStack held = ItemStack.copyItemStack(mc.thePlayer.inventory.getStackInSlot(hotbar));
         return scheduleSwap(module, () -> !locked(hotbar)
@@ -557,15 +596,15 @@ public final class PitItems {
             && swap.getAsBoolean());
     }
 
-    Swap equip(int slot, int armor) {
-        return swap(slot, 8 - armor);
+    Swap equip(Module module, int slot, int armor) {
+        return swap(module, slot, 8 - armor);
     }
 
-    Swap weapon(int slot, int hotbar) {
-        return slot == hotbar ? null : swap(slot, 36 + hotbar);
+    Swap weapon(Module module, int slot, int hotbar) {
+        return slot == hotbar ? null : swap(module, slot, 36 + hotbar);
     }
 
-    private Swap swap(int slot, int destination) {
+    private Swap swap(Module module, int slot, int destination) {
         if (slot < 0 || slot >= 36 || locked(slot) || (destination >= 36 && locked(destination - 36))
             || !canSwap()) {
             return null;
@@ -577,8 +616,8 @@ public final class PitItems {
         if (incoming == null || !target.isItemValid(incoming) || incoming.stackSize > target.getItemStackLimit(incoming)) {
             return null;
         }
-        Swap record = new Swap(source, destination, incoming, target.getStack());
-        return exchange(source, destination) ? record : null;
+        Swap record = new Swap(module, source, destination, incoming, target.getStack());
+        return exchange(module, source, destination) ? record : null;
     }
 
     boolean restore(Swap record) {
@@ -597,15 +636,16 @@ public final class PitItems {
         ItemStack worn = inventory.getSlot(record.destination).getStack();
         if (sameGear(inventory.getSlot(record.source).getStack(), record.original)) {
             if (sameGear(worn, record.equipped)) {
-                return exchange(record.destination, record.source);
+                return exchange(record.module, record.destination, record.source);
             } else if (consumedArmor && worn == null && record.original != null) {
-                return exchange(record.source, record.destination);
+                return exchange(record.module, record.source, record.destination);
             }
         }
         return true;
     }
 
-    private boolean exchange(int source, int target) {
+    private boolean exchange(Module module, int source, int target) {
+        if (!speedReady(module)) return false;
         EntityPlayerSP player = mc.thePlayer;
         Slot from = player.inventoryContainer.getSlot(source);
         Slot to = player.inventoryContainer.getSlot(target);
@@ -621,8 +661,10 @@ public final class PitItems {
         if (gui == null || !click(gui, from, 0, PICKUP) || player.inventory.getItemStack() == null) return false;
         boolean placed = click(gui, to, 0, PICKUP);
         if (player.inventory.getItemStack() != null && !click(gui, from, 0, PICKUP)) return false;
-        return placed && player.inventory.getItemStack() == null && sameGear(to.getStack(), moving)
+        boolean exchanged = placed && player.inventory.getItemStack() == null && sameGear(to.getStack(), moving)
             && sameGear(from.getStack(), replaced);
+        if (exchanged) swapPacing.record(module, clientTick);
+        return exchanged;
     }
 
     static boolean sameGear(ItemStack one, ItemStack two) {
@@ -646,7 +688,7 @@ public final class PitItems {
         ItemStack incoming = stack.copy();
         return scheduleSwap(Module.RIGHT_SWAP, () -> !mod.combat.paused()
             && ItemStack.areItemStacksEqual(worn, mc.thePlayer.getCurrentArmor(armor))
-            && ItemStack.areItemStacksEqual(incoming, mc.thePlayer.inventory.getStackInSlot(slot)) && equip(slot, armor) != null);
+            && ItemStack.areItemStacksEqual(incoming, mc.thePlayer.inventory.getStackInSlot(slot)) && equip(Module.RIGHT_SWAP, slot, armor) != null);
     }
 
     @SubscribeEvent
@@ -689,7 +731,7 @@ public final class PitItems {
             && (Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL))) {
             int hotbar = slot.getSlotIndex() % 9;
             if (!locked(hotbar) && mc.thePlayer.inventory.getItemStack() == null) {
-                scheduleHotbarSwap(Module.HOTBAR_SWAP, slot.getSlotIndex(), hotbar, () -> click(gui, slot, hotbar, HOTBAR_SWAP));
+                scheduleHotbarSwap(Module.HOTBAR_SWAP, slot.getSlotIndex(), hotbar, () -> clickHotbarSwap(Module.HOTBAR_SWAP, gui, slot, hotbar));
             }
             event.setCanceled(true);
         } else if (button == 0 || button == 1) {
@@ -887,7 +929,7 @@ public final class PitItems {
         int source = slot.getSlotIndex();
         if (source < 9 || source >= 36) return false;
         if (!repeat) scheduleHotbarSwap(Module.INVENTORY_SWAP, source, source % 9,
-            () -> mod.engine.inventorySwapEnabled() && swapInventorySlotToHotbar(source, source % 9));
+            () -> mod.engine.inventorySwapEnabled() && swapInventorySlotToHotbar(Module.INVENTORY_SWAP, source, source % 9));
         return true;
     }
 
@@ -1013,12 +1055,14 @@ public final class PitItems {
     }
 
     static final class Swap {
+        final Module module;
         final int source;
         final int destination;
         final ItemStack equipped;
         final ItemStack original;
 
-        Swap(int source, int destination, ItemStack equipped, ItemStack original) {
+        Swap(Module module, int source, int destination, ItemStack equipped, ItemStack original) {
+            this.module = module;
             this.source = source;
             this.destination = destination;
             this.equipped = equipped.copy();

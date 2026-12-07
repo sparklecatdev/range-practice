@@ -67,12 +67,13 @@ final class PitCombat {
     private final Map<EntityPlayer, Integer> darkHits = new HashMap<>();
     private int selfHurtTime, revengeTimer, pendingHitTick = -1;
     private int venomSlot = -1, venomReturn = -1;
-    private boolean paused, venomRestored, restoreRequested;
+    private boolean paused, venomRestored, restoreRequested, venomStarted;
     private Module pantsOwner;
     private Consumable autoConsumable;
     private int swordReturn = -1, darkReturn = -1, darkSlot = -1;
     private ItemStack autoUse, bowStack;
     private int useSlot, useReturn;
+    private Module useReturnModule;
     private long useUntil, nextUseAttempt, fireAt, nextDraw, telebowUntil, teleportUntil, lastHitAt, damageAt;
     private PendingUse pendingUse;
     private ItemStack manualBow, perunItem, venomItem;
@@ -173,11 +174,12 @@ final class PitCombat {
             selfHurtTime = revengeTimer = 0;
             Arrays.fill(venomArmor, null);
             venomSlot = venomReturn = -1;
-            venomRestored = restoreRequested = false;
+            venomRestored = restoreRequested = venomStarted = false;
             pantsOwner = null;
             swordReturn = darkReturn = -1;
             bowStack = autoUse = null;
             autoConsumable = null;
+            useReturnModule = null;
             useQueued = false;
             nextDraw = telebowUntil = teleportUntil = lastHitAt = damageAt = reportedDamageAt = 0;
             manualBow = perunItem = venomItem = null;
@@ -197,6 +199,8 @@ final class PitCombat {
 
     void prepareInput() {
         boolean inPit = mod.engine.inPitWorld();
+        restoreConsumableSlot();
+        if (!venomActive()) venomStarted = false;
         if (inPit && player().isEntityAlive() && !mod.overlay.cameraActive()) {
             updateConsumption();
             updateEggSelection();
@@ -362,9 +366,10 @@ final class PitCombat {
         if (!Consumable.EGG.ready(player().getHeldItem())) {
             int slot = items.find(9, Consumable.EGG::ready);
             if (slot < 0 || !items.swapReady(Module.AUTO_HEAL_EGG, slot)) return false;
-            eggReturn = player().inventory.currentItem;
+            int previous = player().inventory.currentItem;
+            if (!items.selectHotbar(Module.AUTO_HEAL_EGG, slot)) return false;
+            eggReturn = previous;
             eggSlot = slot;
-            player().inventory.currentItem = slot;
             eggCount = player().getHeldItem().stackSize;
         }
         eggOffered = true;
@@ -383,8 +388,8 @@ final class PitCombat {
             eggSlot = -1;
         } else if ((paused || !eggEligible() || mod.pit.inSpawn() || !Consumable.EGG.ready(held) || held.stackSize < eggCount)
             && mc.currentScreen == null && mc.inGameHasFocus && !RangePractice.physical(mc.gameSettings.keyBindUseItem)
-            && items.swapReady(Module.AUTO_HEAL_EGG, Boolean.FALSE)) {
-            player().inventory.currentItem = eggReturn;
+            && items.swapReady(Module.AUTO_HEAL_EGG, Boolean.FALSE)
+            && (eggReturn == eggSlot || items.selectHotbar(Module.AUTO_HEAL_EGG, eggReturn))) {
             eggSlot = -1;
         }
     }
@@ -410,12 +415,14 @@ final class PitCombat {
     }
 
     private boolean queueItemUse(int slot, Consumable item) {
-        if (slot < 0 || autoUse != null || bowStack != null || useQueued
+        if (slot < 0 || autoUse != null || useReturnModule != null || bowStack != null || useQueued
             || mc.gameSettings.keyBindUseItem.getKeyCode() == 0
             || RangePractice.physical(mc.gameSettings.keyBindUseItem)) return false;
+        int previous = player().inventory.currentItem;
+        Module module = item == null || item.module == null ? Module.SCRIPTS : item.module;
+        if (slot != previous && !items.selectHotbar(module, slot)) return false;
         useSlot = slot;
-        useReturn = player().inventory.currentItem;
-        player().inventory.currentItem = slot;
+        useReturn = previous;
         autoUse = player().getHeldItem();
         autoConsumable = item;
         useQueued = true;
@@ -433,13 +440,21 @@ final class PitCombat {
             if (owner.getHeldItem() == autoUse && owner.isUsingItem()) {
                 owner.clearItemInUse();
             }
-            if (owner.inventory.currentItem == useSlot) {
-                owner.inventory.currentItem = useReturn;
+            if (useSlot != useReturn && owner.inventory.currentItem == useSlot) {
+                useReturnModule = autoConsumable == null || autoConsumable.module == null ? Module.SCRIPTS : autoConsumable.module;
+                restoreConsumableSlot();
             }
             autoUse = null;
             autoConsumable = null;
             useQueued = false;
             holdUse(false);
+        }
+    }
+
+    private void restoreConsumableSlot() {
+        if (useReturnModule != null && (owner.inventory.currentItem != useSlot
+            || owner.isEntityAlive() && mc.currentScreen == null && items.selectHotbar(useReturnModule, useReturn))) {
+            useReturnModule = null;
         }
     }
 
@@ -488,7 +503,10 @@ final class PitCombat {
             return;
         }
         if (venomActive()) {
-            equipVenom();
+            if (venomStarted || items.swapReady(Module.VENOM_SWAP, Boolean.TRUE)) {
+                venomStarted = true;
+                equipVenom();
+            }
             return;
         }
         if (venomArmor[1] != null || venomStage != VenomStage.READY || manualPants != null || pantsOwner == Module.DARK_SWAP) {
@@ -503,7 +521,7 @@ final class PitCombat {
         boolean podEligible = on(Module.AUTO_POD) && usePod && !podTriggered
             && (pantsOwner == Module.AUTO_POD || podSlot() >= 0);
         podDamaged = podEligible && pantsOwner != Module.AUTO_POD
-            && (damaged || podDamaged && controls.swapDelay(Module.AUTO_POD) > 0);
+            && (damaged || podDamaged && (controls.swapDelay(Module.AUTO_POD) > 0 || controls.swapSpeed(Module.AUTO_POD) > 0));
         ItemStack worn = player().getCurrentArmor(1);
         boolean spentPhoenix = pantsOwner == Module.AUTO_PHOENIX && pants != null
             && PitItems.lives(pants.equipped) == 1 && worn == null;
@@ -553,7 +571,7 @@ final class PitCombat {
             default: slot = items.find(36, PitItems::nonVenomDarks); break;
         }
         if (slot < 0 || !items.swapReady(wanted, slot)) return;
-        pants = items.equip(slot, 1);
+        pants = items.equip(wanted, slot, 1);
         if (pants != null) {
             pantsOwner = wanted;
         }
@@ -580,26 +598,29 @@ final class PitCombat {
     }
 
     private void equipVenom() {
-        for (int armor = 0; armor < venomArmor.length; armor++) {
+        for (int armor = 0; armor < venomArmor.length && items.speedReady(Module.VENOM_SWAP); armor++) {
             if (armor == 0 && (boots != null || autoArmaBoots != null)) continue;
             Item item = DIAMOND_ARMOR[armor];
             ItemStack worn = player().getCurrentArmor(armor);
             if (venomArmor[armor] == null && (worn == null || worn.getItem() != item)) {
-                venomArmor[armor] = items.equip(items.find(36, stack -> stack.getItem() == item), armor);
+                venomArmor[armor] = items.equip(Module.VENOM_SWAP, items.find(36, stack -> stack.getItem() == item), armor);
             }
         }
-        if (venomSlot < 0 && bowStack == null) {
-            int destination = value(Option.VENOM_SLOT) - 1;
+        if (venomSlot < 0 && bowStack == null && items.speedReady(Module.VENOM_SWAP)) {
+            int destination = venomWeapon == null ? value(Option.VENOM_SLOT) - 1 : venomWeapon.destination - 36;
             if (items.locked(destination)) {
                 return;
             }
             ItemStack stored = player().inventory.getStackInSlot(destination);
             int slot = venomWeapon(stored) ? destination : items.find(36, PitCombat::venomWeapon);
-            venomWeapon = items.weapon(slot, destination);
-            if (venomWeapon != null || slot == destination) {
-                venomReturn = player().inventory.currentItem;
-                venomSlot = destination;
-                player().inventory.currentItem = venomSlot;
+            if (venomWeapon == null) venomWeapon = items.weapon(Module.VENOM_SWAP, slot, destination);
+            if (venomWeapon != null && PitItems.sameGear(venomWeapon.equipped, player().inventory.getStackInSlot(destination))
+                || slot == destination) {
+                int previous = player().inventory.currentItem;
+                if (destination == previous || items.selectHotbar(Module.VENOM_SWAP, destination)) {
+                    venomReturn = previous;
+                    venomSlot = destination;
+                }
             }
         }
     }
@@ -609,7 +630,7 @@ final class PitCombat {
     }
 
     private boolean hasVenomGear() {
-        if (venomSlot >= 0) {
+        if (venomSlot >= 0 || venomWeapon != null) {
             return true;
         }
         for (PitItems.Swap armor : venomArmor) {
@@ -642,7 +663,7 @@ final class PitCombat {
                 worn = player().getCurrentArmor(1);
             }
             if (!PitItems.venomPants(worn)) {
-                manualVenomPants = items.equip(items.find(36, PitItems::venomPants), 1);
+                manualVenomPants = items.equip(Module.VENOM_SWAP, items.find(36, PitItems::venomPants), 1);
                 if (manualVenomPants == null) {
                     mod.chat("No available Combo: Venom pants");
                     return false;
@@ -658,7 +679,7 @@ final class PitCombat {
         boolean protection = value(Option.VENOM_LEGGINGS) == 1;
         int slot = items.find(36, stack -> PitItems.venomDefense(stack, protection));
         if (slot < 0) slot = items.find(36, stack -> PitItems.venomDefense(stack, !protection));
-        venomDefensePants = items.equip(slot, 1);
+        venomDefensePants = items.equip(Module.VENOM_SWAP, slot, 1);
         if (venomDefensePants == null) {
             mod.chat("No available diamond or Protection I leggings");
             return false;
@@ -676,7 +697,7 @@ final class PitCombat {
         venomRestored |= venomActive();
         restoreRequested = true;
         restoreVenom();
-        mod.chat(restoreRequested ? "Venom restore queued. Empty your cursor and unlock affected slots."
+        mod.chat(restoreRequested ? "Venom restore queued"
             : "Venom gear restored");
     }
 
@@ -689,12 +710,12 @@ final class PitCombat {
                 venomStage = VenomStage.READY;
             }
         }
-        if (venomSlot >= 0 && items.restore(venomWeapon)) {
-            if (player().inventory.currentItem == venomSlot) {
-                player().inventory.currentItem = venomReturn;
-            }
+        if (items.restore(venomWeapon)) {
             venomWeapon = null;
-            venomSlot = venomReturn = -1;
+            if (venomSlot >= 0 && (player().inventory.currentItem != venomSlot || venomSlot == venomReturn
+                || items.selectHotbar(Module.VENOM_SWAP, venomReturn))) {
+                venomSlot = venomReturn = -1;
+            }
         }
         for (int armor = 0; armor < venomArmor.length; armor++) {
             if (items.restore(venomArmor[armor])) {
@@ -723,7 +744,7 @@ final class PitCombat {
             }
         } else if (needed && boots == null && !PitItems.armaBoots(self.getCurrentArmor(0))) {
             int slot = items.find(36, PitItems::armaBoots);
-            if (slot >= 0 && items.swapReady(Module.AUTO_ARMA, slot)) autoArmaBoots = items.equip(slot, 0);
+            if (slot >= 0 && items.swapReady(Module.AUTO_ARMA, slot)) autoArmaBoots = items.equip(Module.AUTO_ARMA, slot, 0);
         }
     }
 
@@ -815,7 +836,7 @@ final class PitCombat {
                     }
                 } else {
                     boolean arma = PitItems.armaBoots(player().getCurrentArmor(0));
-                    boots = items.equip(items.find(36, stack -> PitItems.armor(stack, 0)
+                    boots = items.equip(module, items.find(36, stack -> PitItems.armor(stack, 0)
                         && (arma ? stack.getItem() == Items.diamond_boots && !PitItems.armaBoots(stack)
                         : PitItems.armaBoots(stack))), 0);
                 }
@@ -825,7 +846,7 @@ final class PitCombat {
                     return true;
                 }
                 if (manualPants == null) {
-                    manualPants = items.equip(value(Option.PANT_SLOT) - 1, 1);
+                    manualPants = items.equip(module, value(Option.PANT_SLOT) - 1, 1);
                 } else if (items.restore(manualPants)) {
                     manualPants = null;
                 }
@@ -844,7 +865,7 @@ final class PitCombat {
                         darkReturn = -1;
                     }
                 } else if (pants == null) {
-                    pants = items.equip(items.find(36, PitItems::nonVenomDarks), 1);
+                    pants = items.equip(module, items.find(36, PitItems::nonVenomDarks), 1);
                     if (pants != null) {
                         pantsOwner = Module.DARK_SWAP;
                         darkSlot = items.find(9, PitItems::combatSpade);
@@ -859,12 +880,11 @@ final class PitCombat {
                 int sword = value(Option.SWORD_SLOT) - 1;
                 ItemStack weapon = player().inventory.getStackInSlot(sword);
                 if (player().inventory.currentItem == sword && swordReturn >= 0 && !items.locked(swordReturn)) {
-                    player().inventory.currentItem = swordReturn;
-                    swordReturn = -1;
+                    if (items.selectHotbar(module, swordReturn)) swordReturn = -1;
                 } else if (player().inventory.currentItem != sword && !items.locked(sword)
                     && weapon != null && weapon.getItem() instanceof ItemSword) {
-                    swordReturn = player().inventory.currentItem;
-                    player().inventory.currentItem = sword;
+                    int previous = player().inventory.currentItem;
+                    if (items.selectHotbar(module, sword)) swordReturn = previous;
                 }
                 return true;
             default: return false;
