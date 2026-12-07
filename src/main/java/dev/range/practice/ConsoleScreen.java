@@ -66,6 +66,7 @@ final class ConsoleScreen extends GuiScreen {
     private Module detail;
     private Module detailGroup;
     private Module binding;
+    private boolean bindingVenomPanic;
     private String bindError;
     private GuiTextField search;
     private GuiTextField profileName;
@@ -480,7 +481,8 @@ final class ConsoleScreen extends GuiScreen {
         }
         boolean scriptActions = module == Module.SCRIPTS;
         boolean manageScripts = scriptActions && (page != Page.SCRIPTS || searching());
-        int content = module.options.size() * SETTING_ROW + (scriptActions ? (manageScripts ? 58 : 30) : 0);
+        int content = module.options.size() * SETTING_ROW + (scriptActions ? (manageScripts ? 58 : 30) : 0)
+            + (module == Module.VENOM_SWAP ? SETTING_ROW : 0);
         detailScroll = MathHelper.clamp_int(detailScroll, 0, Math.max(0, content - (BOTTOM - top)));
         beginClip(top, BOTTOM);
         options(module, top - detailScroll);
@@ -492,6 +494,16 @@ final class ConsoleScreen extends GuiScreen {
         int x = LEFT + 12;
         int right = RIGHT - 12;
         boolean locked = controls.locked.get(module);
+        if (module == Module.VENOM_SWAP) {
+            rounded(LEFT, y + 1, RIGHT - LEFT - 9, SETTING_ROW - 6, 5, CARD);
+            text("Panic restore", x, y + 7, locked ? FAINT : TEXT);
+            button(x, y + 23, 116, 22, "Key: " + keyName(controls.venomPanicKey),
+                locked ? null : () -> {
+                    beginBind(module);
+                    bindingVenomPanic = binding != null;
+                });
+            y += SETTING_ROW;
+        }
         for (Option option : module.options) {
             rounded(LEFT, y + 1, RIGHT - LEFT - 9, SETTING_ROW - 6, 5, CARD);
             text(option.label, x, y + 7, locked ? FAINT : TEXT);
@@ -904,9 +916,14 @@ final class ConsoleScreen extends GuiScreen {
     private void beginBind(Module module) {
         if (!controls.locked.get(module)) {
             binding = module;
+            bindingVenomPanic = false;
             bindError = null;
             search.setFocused(false);
         }
+    }
+
+    private String bindingLabel() {
+        return bindingVenomPanic ? "Venom Panic Restore" : binding.label;
     }
 
     private void bindDialog() {
@@ -914,7 +931,7 @@ final class ConsoleScreen extends GuiScreen {
         rounded(BIND_X, BIND_Y, 324, 132, 9, INK);
         RangeUi.outline(BIND_X, BIND_Y, 324, 132, 9, 1, BORDER);
         title("Keybind", BIND_X + 17, BIND_Y + 9, .63f);
-        text("Press a key or mouse button for " + binding.label + ".", BIND_X + 17, BIND_Y + 49, MUTED);
+        text("Press a key or mouse button for " + bindingLabel() + ".", BIND_X + 17, BIND_Y + 49, MUTED);
         text(bindError == null ? "Delete clears   ·   Esc cancels" : fit(bindError, 290), BIND_X + 17, BIND_Y + 70,
             bindError == null ? MUTED : AMBER);
         hits.clear();
@@ -935,7 +952,7 @@ final class ConsoleScreen extends GuiScreen {
             binding = null;
             return;
         }
-        String reserved = mod.reservedKey(key);
+        String reserved = mod.reservedKey(key, bindingVenomPanic);
         if (key == 0 || reserved != null) {
             bindError = key == 0 ? "Choose a keyboard key or mouse button." : keyName(key) + " is assigned to " + reserved;
             return;
@@ -944,13 +961,14 @@ final class ConsoleScreen extends GuiScreen {
             key = 0;
         }
         for (Module module : Module.values()) {
-            if (key != 0 && module.included() && module != binding && controls.keys.get(module) == key) {
+            if (key != 0 && module.included() && (bindingVenomPanic || module != binding) && controls.keys.get(module) == key) {
                 bindError = keyName(key) + " is assigned to " + module.label;
                 return;
             }
         }
-        controls.keys.put(binding, key);
-        mod.notice(binding.label + "  |  " + keyName(key));
+        if (bindingVenomPanic) controls.venomPanicKey = key;
+        else controls.keys.put(binding, key);
+        mod.notice(bindingLabel() + "  |  " + keyName(key));
         binding = null;
         mod.save();
     }

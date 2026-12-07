@@ -126,6 +126,7 @@ final class SettingsStore {
     private static Properties snapshot(Controls controls) {
         Properties data = new Properties();
         data.setProperty("chat", Boolean.toString(controls.chat));
+        data.setProperty("venom_swap.panic_key", Integer.toString(controls.venomPanicKey));
         data.setProperty("scripts.independent", "true");
         for (String key : controls.pitPreferences.stringPropertyNames()) {
             data.setProperty("pit.preference." + key, controls.pitPreferences.getProperty(key));
@@ -163,6 +164,7 @@ final class SettingsStore {
 
     private static void apply(Properties data, Controls controls) {
         controls.chat = bool(data, "chat", true);
+        controls.venomPanicKey = number(data, "venom_swap.panic_key", 0, -100, 255);
         controls.pitPreferences.clear();
         for (String key : data.stringPropertyNames()) {
             if (key.startsWith("pit.preference.")) {

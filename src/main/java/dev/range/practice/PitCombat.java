@@ -18,12 +18,15 @@ import net.minecraft.item.ItemBow;
 import net.minecraft.item.ItemSpade;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemSword;
+import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 
-import java.util.EnumMap;
 import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -37,6 +40,9 @@ final class PitCombat {
     private static final int FIRST_AID_COOLDOWN_TICKS = 30 * 20;
     private static final int MOOSHROOM_SPAWN_EGG = 96;
     private static final int SKELETON_SPAWN_EGG = 51;
+    private static final double MELEE_REACH = 4.5;
+    private static final double ARMA_COMBAT_RANGE = 8;
+    private static final int HIT_SWING_WINDOW = 3;
     private static final String PERUN = "Combo: Perun's Wrath";
     private static final String VENOM = "Combo: Venom";
     private static final Item[] DIAMOND_ARMOR = {
@@ -55,6 +61,11 @@ final class PitCombat {
     private EntityPlayerSP owner;
     private final PitItems.Swap[] venomArmor = new PitItems.Swap[4];
     private PitItems.Swap pants, boots, manualPants, venomWeapon;
+    private PitItems.Swap manualVenomPants, venomDefensePants, autoArmaBoots;
+    private VenomStage venomStage = VenomStage.READY;
+    private final Map<EntityPlayer, Integer> recentSwings = new HashMap<>();
+    private final Map<EntityPlayer, Integer> darkHits = new HashMap<>();
+    private int selfHurtTime, revengeTimer, pendingHitTick = -1;
     private int venomSlot = -1, venomReturn = -1;
     private boolean paused, venomRestored, restoreRequested;
     private Module pantsOwner;
@@ -79,6 +90,8 @@ final class PitCombat {
     private boolean podTriggered, phoenixTriggered, podDamaged;
     private boolean eggOffered;
     private int eggSlot = -1, eggReturn, eggCount;
+
+    private enum VenomStage { READY, VENOM, DEFENSE }
 
     enum Consumable {
         GOLDEN_HEAD(Module.AUTO_GHEAD, Option.CONSUMABLE_HEALTH, Items.skull, "Golden Head"),
@@ -154,6 +167,10 @@ final class PitCombat {
             world = mc.theWorld;
             owner = player();
             pants = boots = manualPants = venomWeapon = null;
+            manualVenomPants = venomDefensePants = autoArmaBoots = null;
+            venomStage = VenomStage.READY;
+            clearDarkHits();
+            selfHurtTime = revengeTimer = 0;
             Arrays.fill(venomArmor, null);
             venomSlot = venomReturn = -1;
             venomRestored = restoreRequested = false;
@@ -186,10 +203,14 @@ final class PitCombat {
             if (mod.pit.venomUntil <= now()) {
                 venomRestored = false;
             }
-            if (restoreRequested || (hasVenomGear() && !venomActive() && (value(Option.VENOM_RESTORE) == 1
-                || !on(Module.VENOM_SWAP)))) {
+            if (!on(Module.VENOM_SWAP) || !controls.manualVenom()) {
+                restoreRequested |= venomStage != VenomStage.READY;
+            }
+            if (restoreRequested || hasVenomGear() && !venomActive() && (value(Option.VENOM_RESTORE) == 1
+                || !on(Module.VENOM_SWAP) || controls.manualVenom())) {
                 restoreVenom();
             }
+            updateAutoArma();
         }
         boolean ready = mod.engine.canPlay() && (inPit ? !paused : autoUse != null && autoConsumable == null)
             && mc.currentScreen == null && mc.inGameHasFocus && player().isEntityAlive() && !player().isSpectator()
@@ -470,7 +491,7 @@ final class PitCombat {
             equipVenom();
             return;
         }
-        if (venomArmor[1] != null || manualPants != null || pantsOwner == Module.DARK_SWAP) {
+        if (venomArmor[1] != null || venomStage != VenomStage.READY || manualPants != null || pantsOwner == Module.DARK_SWAP) {
             return;
         }
         float health = player().getHealth();
@@ -526,8 +547,10 @@ final class PitCombat {
             case AUTO_POD: slot = podSlot(); break;
             case AUTO_PHOENIX: slot = pantsWith("Phoenix"); break;
             case PAPARAZZI: slot = pantsWith("Paparazzi"); break;
-            case AUTO_MISERY: slot = items.find(36, stack -> PitItems.darkPants(stack) && PitItems.hasEnchant(stack, "Misery")); break;
-            default: slot = pantsWith("Somber"); break;
+            case AUTO_MISERY:
+                slot = items.find(36, stack -> PitItems.nonVenomDarks(stack) && PitItems.hasEnchant(stack, "Misery"));
+                break;
+            default: slot = items.find(36, PitItems::nonVenomDarks); break;
         }
         if (slot < 0 || !items.swapReady(wanted, slot)) return;
         pants = items.equip(slot, 1);
@@ -552,11 +575,13 @@ final class PitCombat {
     }
 
     boolean venomActive() {
-        return world != null && !venomRestored && on(Module.VENOM_SWAP) && mod.pit.venomUntil > now();
+        return world != null && !venomRestored && !restoreRequested && !controls.manualVenom()
+            && on(Module.VENOM_SWAP) && mod.pit.venomUntil > now();
     }
 
     private void equipVenom() {
         for (int armor = 0; armor < venomArmor.length; armor++) {
+            if (armor == 0 && (boots != null || autoArmaBoots != null)) continue;
             Item item = DIAMOND_ARMOR[armor];
             ItemStack worn = player().getCurrentArmor(armor);
             if (venomArmor[armor] == null && (worn == null || worn.getItem() != item)) {
@@ -595,8 +620,56 @@ final class PitCombat {
         return false;
     }
 
+    boolean cycleVenom() {
+        if (restoreRequested || hasVenomGear() || !items.canSwap() || player().isUsingItem()) return false;
+        if (pantsOwner == Module.DARK_SWAP || manualPants != null) {
+            mod.chat("Restore your other manual pants swap before starting Venom Swap");
+            return false;
+        }
+        if (venomStage == VenomStage.DEFENSE) {
+            requestVenomRestore();
+            return true;
+        }
+        ItemStack worn = player().getCurrentArmor(1);
+        if (venomStage == VenomStage.READY) {
+            if (pants != null) {
+                if (!items.restore(pants)) {
+                    mod.chat("Unlock the original pants slot before starting Venom Swap");
+                    return false;
+                }
+                pants = null;
+                pantsOwner = null;
+                worn = player().getCurrentArmor(1);
+            }
+            if (!PitItems.venomPants(worn)) {
+                manualVenomPants = items.equip(items.find(36, PitItems::venomPants), 1);
+                if (manualVenomPants == null) {
+                    mod.chat("No available Combo: Venom pants");
+                    return false;
+                }
+            }
+            venomStage = VenomStage.VENOM;
+            return true;
+        }
+        if (!PitItems.venomPants(worn) || manualVenomPants != null && !PitItems.sameGear(worn, manualVenomPants.equipped)) {
+            requestVenomRestore();
+            return false;
+        }
+        boolean protection = value(Option.VENOM_LEGGINGS) == 1;
+        int slot = items.find(36, stack -> PitItems.venomDefense(stack, protection));
+        if (slot < 0) slot = items.find(36, stack -> PitItems.venomDefense(stack, !protection));
+        venomDefensePants = items.equip(slot, 1);
+        if (venomDefensePants == null) {
+            mod.chat("No available diamond or Protection I leggings");
+            return false;
+        }
+        venomStage = VenomStage.DEFENSE;
+        return true;
+    }
+
     void requestVenomRestore() {
-        if (!hasVenomGear()) {
+        items.cancelScheduledSwap(Module.VENOM_SWAP);
+        if (!hasVenomGear() && venomStage == VenomStage.READY) {
             mod.chat("No Venom gear to restore");
             return;
         }
@@ -608,10 +681,14 @@ final class PitCombat {
     }
 
     private void restoreVenom() {
-        if (mc.currentScreen != null || player().isUsingItem() || !items.canSwap()) {
-            return;
+        if (player().isUsingItem() || !items.canSwap()) return;
+        if (items.restore(venomDefensePants)) {
+            venomDefensePants = null;
+            if (items.restore(manualVenomPants)) {
+                manualVenomPants = null;
+                venomStage = VenomStage.READY;
+            }
         }
-        boolean pending = false;
         if (venomSlot >= 0 && items.restore(venomWeapon)) {
             if (player().inventory.currentItem == venomSlot) {
                 player().inventory.currentItem = venomReturn;
@@ -622,11 +699,99 @@ final class PitCombat {
         for (int armor = 0; armor < venomArmor.length; armor++) {
             if (items.restore(venomArmor[armor])) {
                 venomArmor[armor] = null;
-            } else {
-                pending = true;
             }
         }
-        restoreRequested &= pending || venomSlot >= 0;
+        restoreRequested &= hasVenomGear() || venomStage != VenomStage.READY;
+    }
+
+    private void updateAutoArma() {
+        EntityPlayerSP self = player();
+        boolean enabled = on(Module.AUTO_ARMA) && !paused && !self.isSpectator() && !mod.pit.inSpawn();
+        if (enabled) {
+            trackDarkHits(self);
+        } else {
+            clearDarkHits();
+            selfHurtTime = self.hurtTime;
+            revengeTimer = self.getRevengeTimer();
+        }
+        boolean needed = !darkHits.isEmpty() && !venomActive() && venomArmor[0] == null;
+        if (self.isUsingItem() || !items.canSwap()) return;
+        if (autoArmaBoots != null) {
+            if (!needed && (!enabled || venomActive() || items.swapReady(Module.AUTO_ARMA, Boolean.FALSE))
+                && items.restore(autoArmaBoots)) {
+                autoArmaBoots = null;
+            }
+        } else if (needed && boots == null && !PitItems.armaBoots(self.getCurrentArmor(0))) {
+            int slot = items.find(36, PitItems::armaBoots);
+            if (slot >= 0 && items.swapReady(Module.AUTO_ARMA, slot)) autoArmaBoots = items.equip(slot, 0);
+        }
+    }
+
+    private void clearDarkHits() {
+        recentSwings.clear();
+        darkHits.clear();
+        pendingHitTick = -1;
+    }
+
+    private void trackDarkHits(EntityPlayerSP self) {
+        int tick = self.ticksExisted;
+        int timeout = value(Option.AUTO_ARMA_TIMEOUT) * 20;
+        darkHits.entrySet().removeIf(hit -> tick - hit.getValue() >= timeout
+            || !nearbyPlayer(self, hit.getKey(), ARMA_COMBAT_RANGE) || !PitItems.nonVenomDarks(hit.getKey().getCurrentArmor(1)));
+        recentSwings.entrySet().removeIf(swing -> tick - swing.getValue() > HIT_SWING_WINDOW + 1
+            || !nearbyPlayer(self, swing.getKey(), MELEE_REACH));
+        AxisAlignedBB hitbox = self.getEntityBoundingBox().expand(.55, .4, .55);
+        for (EntityPlayer other : world.getEntitiesWithinAABB(EntityPlayer.class,
+            self.getEntityBoundingBox().expand(MELEE_REACH, MELEE_REACH, MELEE_REACH))) {
+            if (!nearbyPlayer(self, other, MELEE_REACH) || !other.isSwingInProgress || other.swingProgressInt > 1) continue;
+            Vec3 eyes = other.getPositionEyes(1);
+            Vec3 look = other.getLook(1);
+            Vec3 end = eyes.addVector(look.xCoord * MELEE_REACH, look.yCoord * MELEE_REACH, look.zCoord * MELEE_REACH);
+            if ((hitbox.isVecInside(eyes) || hitbox.calculateIntercept(eyes, end) != null) && other.canEntityBeSeen(self)) {
+                recentSwings.put(other, tick);
+            }
+        }
+        int latestRevenge = self.getRevengeTimer();
+        if (self.hurtTime > selfHurtTime) {
+            // A remote hurt animation usually has no source. Allow one tick for adjacent swing packets.
+            EntityLivingBase source = self.getAITarget();
+            if (source != null && latestRevenge != revengeTimer) {
+                if (source instanceof EntityPlayer) recordDarkHit(self, (EntityPlayer) source, tick);
+                pendingHitTick = -1;
+                recentSwings.clear();
+            } else {
+                pendingHitTick = tick;
+            }
+        }
+        selfHurtTime = self.hurtTime;
+        revengeTimer = latestRevenge;
+        if (pendingHitTick >= 0 && tick > pendingHitTick) {
+            EntityPlayer attacker = uniqueSwing(recentSwings, pendingHitTick);
+            if (attacker != null) recordDarkHit(self, attacker, tick);
+            pendingHitTick = -1;
+            recentSwings.clear();
+        }
+    }
+
+    static <T> T uniqueSwing(Map<T, Integer> recentSwings, int hitTick) {
+        T attacker = null;
+        for (Map.Entry<T, Integer> swing : recentSwings.entrySet()) {
+            if (swing.getValue() < hitTick - HIT_SWING_WINDOW || swing.getValue() > hitTick + 1) continue;
+            if (attacker != null) return null;
+            attacker = swing.getKey();
+        }
+        return attacker;
+    }
+
+    private void recordDarkHit(EntityPlayerSP self, EntityPlayer attacker, int tick) {
+        if (nearbyPlayer(self, attacker, ARMA_COMBAT_RANGE) && PitItems.nonVenomDarks(attacker.getCurrentArmor(1))) {
+            darkHits.put(attacker, tick);
+        }
+    }
+
+    private boolean nearbyPlayer(EntityPlayerSP self, EntityPlayer other, double range) {
+        return other != self && other.isEntityAlive() && !other.isSpectator()
+            && world.getEntityByID(other.getEntityId()) == other && self.getDistanceSqToEntity(other) <= range * range;
     }
 
     private int podSlot() {
@@ -641,7 +806,7 @@ final class PitCombat {
     boolean action(Module module) {
         switch (module) {
             case ARMA_SWAP:
-                if (venomArmor[0] != null) {
+                if (venomArmor[0] != null || autoArmaBoots != null) {
                     return true;
                 }
                 if (boots != null) {
@@ -649,14 +814,14 @@ final class PitCombat {
                         boots = null;
                     }
                 } else {
-                    boolean arma = PitItems.named(player().getCurrentArmor(0), "Armageddon Boots");
+                    boolean arma = PitItems.armaBoots(player().getCurrentArmor(0));
                     boots = items.equip(items.find(36, stack -> PitItems.armor(stack, 0)
-                        && (arma ? stack.getItem() == Items.diamond_boots && !PitItems.named(stack, "Armageddon Boots")
-                        : PitItems.named(stack, "Armageddon Boots"))), 0);
+                        && (arma ? stack.getItem() == Items.diamond_boots && !PitItems.armaBoots(stack)
+                        : PitItems.armaBoots(stack))), 0);
                 }
                 return true;
             case PANT_SWAP:
-                if (venomArmor[1] != null || pants != null) {
+                if (venomArmor[1] != null || venomStage != VenomStage.READY || pants != null) {
                     return true;
                 }
                 if (manualPants == null) {
@@ -666,7 +831,7 @@ final class PitCombat {
                 }
                 return true;
             case DARK_SWAP:
-                if (venomArmor[1] != null || manualPants != null) {
+                if (venomArmor[1] != null || venomStage != VenomStage.READY || manualPants != null) {
                     return true;
                 }
                 if (pantsOwner == Module.DARK_SWAP) {
@@ -679,7 +844,7 @@ final class PitCombat {
                         darkReturn = -1;
                     }
                 } else if (pants == null) {
-                    pants = items.equip(items.find(36, PitItems::darkPants), 1);
+                    pants = items.equip(items.find(36, PitItems::nonVenomDarks), 1);
                     if (pants != null) {
                         pantsOwner = Module.DARK_SWAP;
                         darkSlot = items.find(9, PitItems::combatSpade);

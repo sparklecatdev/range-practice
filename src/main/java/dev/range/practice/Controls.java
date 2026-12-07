@@ -127,7 +127,7 @@ final class Controls {
         INVENTORY_SWAP(Page.COMBAT, "Inventory Swap", "Swap items between the same column in your hotbar and inventory.", SWAPS),
         FEATHER_SWAP(Page.PLAYER, "Feather Swap", "Move a Funky Feather into hotbar slot 9 until your megastreak activates."),
         AUTO_MISERY(Page.COMBAT, "AutoMisery", "Equip Misery pants against leather leggings in Pit. Choose an opening slot in practice.", SWAPS),
-        VENOM_SWAP(Page.COMBAT, "VenomSwap", "Equip diamond gear when you are venomed in Pit. Use the finisher slot in practice.", SWAPS),
+        VENOM_SWAP(Page.COMBAT, "Venom Swap", "Respond to incoming venom or bind a cycle for Venom pants, defensive leggings, and your original gear.", SWAPS),
         SCRIPTS(Page.SCRIPTS, "Scripts", "Run saved rules when a target, kill, or low health triggers them."),
         KEEP_SPRINT(Page.MOVEMENT, "Keepsprint", "Retain horizontal movement after a sprint hit."),
         AUTO_CLICKER(Page.PLAYER, "Auto Clicker", "Repeat Attack input."),
@@ -144,9 +144,10 @@ final class Controls {
         KILLAURA(Page.COMBAT, "Killaura", "Rank eligible targets and swing or attack within the configured range."),
         AUTO_BOW(Page.COMBAT, "Auto Bow Streak", "Draw, aim, and release your selected bow at visible targets."),
         ARMA_SWAP(Page.COMBAT, "Arma Swap", "Toggle Armageddon and diamond boots. Bind a key or mouse button."),
+        AUTO_ARMA(Page.COMBAT, "Auto Arma", "Equip Armageddon Boots after a hit from a player wearing non-Venom dark pants."),
         PANT_SWAP(Page.COMBAT, "Pant Swap", "Toggle the equipped pants and configured inventory slot."),
         SWORD_SWAP(Page.COMBAT, "Sword Swap", "Toggle back and forth from a configured sword slot."),
-        DARK_SWAP(Page.COMBAT, "Dark Swap", "Toggle dark pants and select your spade."),
+        DARK_SWAP(Page.COMBAT, "Dark Swap", "Toggle non-Venom dark pants and select your spade."),
         AUTO_DARK(Page.COMBAT, "Auto Dark Swap", "Equip dark pants against weak targets with Pods or Phoenix."),
         AUTO_POD(Page.COMBAT, "Auto Pod", "Equip Escape Pod pants at low health in Pit and restore your pants after activation."),
         AUTO_PHOENIX(Page.COMBAT, "Auto Phoenix", "Equip Phoenix pants at low health and restore your pants on proc."),
@@ -391,9 +392,9 @@ final class Controls {
         POD_TRIGGER(Module.AUTO_POD, "Trigger", 0, 1, 0, "Low health", "Damage"),
         MISERY_SLOT(Module.AUTO_MISERY, "Practice opener slot", 1, 9, 2),
         MISERY_TRIGGER(Module.AUTO_MISERY, "Trigger", 0, 1, 0, "New target", "Attacking"),
-        VENOM_SLOT(Module.VENOM_SWAP, "Weapon slot", 1, 9, 3),
-        VENOM_HEALTH(Module.VENOM_SWAP, "Practice target hearts", 1, 10, 3),
-        VENOM_TRIGGER(Module.VENOM_SWAP, "Practice trigger", 0, 1, 0, "Low health", "Attacking"),
+        VENOM_MODE(Module.VENOM_SWAP, "Mode", 0, 1, 0, "Automatic", "Manual cycle"),
+        VENOM_LEGGINGS(Module.VENOM_SWAP, "Preferred leggings on second press", 0, 1, 0, "Diamond", "Protection I"),
+        VENOM_SLOT(Module.VENOM_SWAP, "Automatic weapon slot", 1, 9, 3),
         SCRIPT_MODE(Module.SCRIPTS, "Mode", 0, 1, 0, "Simple", "Advanced"),
         FILTER_BOTS(Module.ANTI_BOT, "AntiBot", 0, 1, 1, "Off", "On"),
         TEAMS_BY_SERVER(Module.ANTI_BOT, "Teams by server", 0, 1, 0, "Off", "On"),
@@ -453,7 +454,7 @@ final class Controls {
         DARK_HEALTH(Module.AUTO_DARK, "Target health (% of max)", 1, 10, 4, true),
         PHOENIX_HEALTH(Module.AUTO_PHOENIX, "Switch at (% max health)", 1, 9, 4, true),
         PHOENIX_RESTORE_HEALTH(Module.AUTO_PHOENIX, "Restore at (% max health, 0 = above switch)", 0, 10, 0, true),
-        VENOM_RESTORE(Module.VENOM_SWAP, "Restore when clear", 0, 1, 1, "Off", "On"),
+        VENOM_RESTORE(Module.VENOM_SWAP, "Automatic restore after venom", 0, 1, 1, "Off", "On"),
         WTAP_DISTANCE(Module.W_TAP, "Max hit distance", 1, 6, 3),
         WTAP_CHANCE(Module.W_TAP, "Chance (%)", 0, 100, 100),
         WTAP_RELEASE(Module.W_TAP, "Release delay (ms)", 0, 500, 20),
@@ -505,9 +506,12 @@ final class Controls {
         FEATHER_SWAP_DELAY(Module.FEATHER_SWAP),
         FEATHER_PAUSE_BEAST(Module.FEATHER_SWAP, "Pause during Beast", 0, 1, 0, "Off", "On"),
         ARMA_SWAP_DELAY(Module.ARMA_SWAP),
+        AUTO_ARMA_TIMEOUT(Module.AUTO_ARMA, "Restore after last hit (seconds)", 1, 20, 6),
+        AUTO_ARMA_SWAP_DELAY(Module.AUTO_ARMA),
         PANT_SWAP_DELAY(Module.PANT_SWAP),
         SWORD_SWAP_DELAY(Module.SWORD_SWAP),
         DARK_SWAP_DELAY(Module.DARK_SWAP),
+        VENOM_SWAP_DELAY(Module.VENOM_SWAP),
         RIGHT_SWAP_DELAY(Module.RIGHT_SWAP),
         HOTBAR_SWAP_DELAY(Module.HOTBAR_SWAP),
         AUTO_PHOENIX_SWAP_DELAY(Module.AUTO_PHOENIX),
@@ -571,6 +575,7 @@ final class Controls {
     final EnumMap<Option, Integer> values = new EnumMap<>(Option.class);
     final EnumMap<Widget, HudLayout> hudLayouts = new EnumMap<>(Widget.class);
     final List<ScriptRule> scripts = new ArrayList<>();
+    int venomPanicKey;
     final EnumSet<Module> favorites = EnumSet.noneOf(Module.class);
     final EnumSet<Module> hiddenHudEntries = EnumSet.noneOf(Module.class);
     MenuSize menuSize = MenuSize.STANDARD;
@@ -609,6 +614,10 @@ final class Controls {
 
     float decimalValue(Option option) {
         return value(option) / (float) option.scale;
+    }
+
+    boolean manualVenom() {
+        return value(Option.VENOM_MODE) == 1;
     }
 
     boolean configuredOn(Module module) {

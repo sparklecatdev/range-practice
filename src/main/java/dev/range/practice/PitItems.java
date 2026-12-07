@@ -15,6 +15,8 @@ import net.minecraft.inventory.Container;
 import net.minecraft.inventory.ContainerPlayer;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
+import net.minecraft.enchantment.Enchantment;
+import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.item.ItemArmor;
 import net.minecraft.item.ItemBow;
 import net.minecraft.item.ItemPotion;
@@ -127,8 +129,41 @@ public final class PitItems {
     }
 
     static boolean darkPants(ItemStack stack) {
-        return armor(stack, 1) && (hasEnchant(stack, "Somber") || named(stack, "Dark Pants")
-            || named(stack, "Fresh Dark Pants"));
+        return armor(stack, 1) && (hasEnchant(stack, "Somber") || hasArmorEnchantKey(stack, "somber")
+            || named(stack, "Dark Pants") || named(stack, "Fresh Dark Pants"));
+    }
+
+    static boolean nonVenomDarks(ItemStack stack) {
+        return darkPants(stack) && !venomPants(stack);
+    }
+
+    static boolean armaBoots(ItemStack stack) {
+        return armor(stack, 0) && named(stack, "Armageddon Boots");
+    }
+
+    static boolean venomPants(ItemStack stack) {
+        return armor(stack, 1) && (hasEnchant(stack, "Combo: Venom") || hasArmorEnchantKey(stack, "venom")
+            || hasArmorEnchantKey(stack, "combo_venom"));
+    }
+
+    private static boolean hasArmorEnchantKey(ItemStack stack, String key) {
+        NBTTagCompound tag = stack.getTagCompound();
+        if (tag == null) return false;
+        return hasArmorEnchantKey(tag.getTagList("CustomEnchants", 10), key)
+            || hasArmorEnchantKey(tag.getCompoundTag("ExtraAttributes").getTagList("CustomEnchants", 10), key);
+    }
+
+    private static boolean hasArmorEnchantKey(NBTTagList enchants, String key) {
+        for (int i = 0; i < enchants.tagCount(); i++) {
+            if (enchants.getCompoundTagAt(i).getString("Key").equals(key)) return true;
+        }
+        return false;
+    }
+
+    static boolean venomDefense(ItemStack stack, boolean protection) {
+        if (!armor(stack, 1) || mystic(stack)) return false;
+        return protection ? EnchantmentHelper.getEnchantmentLevel(Enchantment.protection.effectId, stack) == 1
+            : stack.getItem() == Items.diamond_leggings;
     }
 
     static boolean combatSpade(ItemStack stack) {
@@ -254,7 +289,7 @@ public final class PitItems {
             return false;
         }
         String name = name(stack).toLowerCase(Locale.ROOT);
-        return lives(stack) >= 0 || darkPants(stack) || name.startsWith("mystic ")
+        return lives(stack) >= 0 || darkPants(stack) || venomPants(stack) || name.startsWith("mystic ")
             || name.matches("fresh (?:mystic sword|mystic bow|[a-z]+ pants)");
     }
 
@@ -420,6 +455,10 @@ public final class PitItems {
         if (!window.ready(reason, clientTick, delay)) return false;
         swapWindows.remove(module);
         return true;
+    }
+
+    void cancelScheduledSwap(Module module) {
+        pendingSwaps.remove(module);
     }
 
     boolean scheduleSwap(Module module, BooleanSupplier action) {
@@ -591,6 +630,7 @@ public final class PitItems {
             return one == two;
         }
         return one.getItem() == two.getItem() && (!one.getHasSubtypes() || one.getMetadata() == two.getMetadata())
+            && Objects.equals(one.getEnchantmentTagList(), two.getEnchantmentTagList())
             && itemId(one).equals(itemId(two)) && name(one).equals(name(two)) && enchants(one).equals(enchants(two));
     }
 

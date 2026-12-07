@@ -4,6 +4,7 @@ import dev.range.practice.Controls.HudAccent;
 import dev.range.practice.Controls.HudLayout;
 import dev.range.practice.Controls.TargetPart;
 import dev.range.practice.PracticeHud.Widget;
+import net.minecraft.enchantment.Enchantment;
 import net.minecraft.init.Bootstrap;
 import net.minecraft.init.Items;
 import net.minecraft.event.ClickEvent;
@@ -52,6 +53,8 @@ public final class PitItemChecks {
         foxtrotMath();
         enchantments();
         gearIdentity();
+        venomAndArmageddonGear();
+        incomingHitAttribution();
         itemAliases();
         confirmedClears();
         pitCommands();
@@ -132,6 +135,48 @@ public final class PitItemChecks {
             "server Telebow lore overrides estimate");
         require(PitCombat.telebowSeconds(item(Items.bow, 0, "Mystic Bow", "Better against Telebow III"), 12) == 0,
             "ordinary bow never gets a Telebow timer");
+    }
+
+    private static void venomAndArmageddonGear() {
+        ItemStack darks = item(Items.leather_leggings, 0, "Tier II Pants", "Somber", "Misery II");
+        ItemStack venom = item(Items.leather_leggings, 0, "Tier III Pants", "Somber", "RARE! Combo: Venom III");
+        require(PitItems.nonVenomDarks(darks) && !PitItems.venomPants(darks), "Dark Swap selects ordinary darks");
+        require(!PitItems.nonVenomDarks(venom) && PitItems.venomPants(venom), "Venom is excluded from Dark Swap and Auto Arma");
+
+        ItemStack structuredVenom = item(Items.leather_leggings, 0, "Tier II Pants");
+        NBTTagList enchants = new NBTTagList();
+        NBTTagCompound combo = new NBTTagCompound();
+        combo.setString("Key", "combo_venom");
+        enchants.appendTag(combo);
+        structuredVenom.getTagCompound().setTag("CustomEnchants", enchants);
+        require(PitItems.venomPants(structuredVenom), "structured Venom enchant works without lore");
+
+        ItemStack diamond = new ItemStack(Items.diamond_leggings);
+        ItemStack protection = item(Items.iron_leggings, 0, "Protection Fixture");
+        protection.addEnchantment(Enchantment.protection, 1);
+        require(PitItems.venomDefense(diamond, false) && !PitItems.venomDefense(diamond, true), "plain diamond leggings");
+        require(PitItems.venomDefense(protection, true) && !PitItems.venomDefense(protection, false), "Protection I leggings");
+        ItemStack higherProtection = new ItemStack(Items.iron_leggings);
+        higherProtection.addEnchantment(Enchantment.protection, 2);
+        require(!PitItems.venomDefense(higherProtection, true) && !PitItems.venomDefense(venom, true),
+            "Protection I does not include higher levels or mystics");
+        ItemStack enchantedDiamond = diamond.copy();
+        enchantedDiamond.addEnchantment(Enchantment.protection, 1);
+        require(!PitItems.sameGear(diamond, enchantedDiamond), "armor restore distinguishes vanilla enchantments");
+        require(PitItems.armaBoots(item(Items.diamond_boots, 0, "§cArmageddon Boots"))
+            && !PitItems.armaBoots(item(Items.paper, 0, "Armageddon Boots")), "Armageddon identification requires boots");
+    }
+
+    private static void incomingHitAttribution() {
+        Map<String, Integer> swings = new HashMap<>();
+        require(PitCombat.uniqueSwing(swings, 10) == null, "hurt alone does not implicate nearby darks");
+        swings.put("stale", 6);
+        swings.put("dark", 7);
+        require("dark".equals(PitCombat.uniqueSwing(swings, 10)), "a recent aimed swing can identify the attacker");
+        swings.put("other", 11);
+        require(PitCombat.uniqueSwing(swings, 10) == null, "a second plausible melee swing makes attribution ambiguous");
+        swings.put("other", 12);
+        require("dark".equals(PitCombat.uniqueSwing(swings, 10)), "swings outside the hit window are ignored");
     }
 
     private static void gearIdentity() {
@@ -480,6 +525,8 @@ public final class PitItemChecks {
             Files.write(settings, ("keep_sprint.enabled=true\nkeep_sprint.key=19\n"
                 + "keep_sprint.implementation=RANGE_PRACTICE\nauto_pod.enabled=true\npod_health=5\n"
                 + "swaps.enabled=true\ninventory_swap.enabled=true\nscripts.enabled=true\nscripts.count=1\n"
+                + "auto_arma.enabled=true\nauto_arma_timeout=8\nvenom_swap.enabled=true\nvenom_mode=1\n"
+                + "venom_leggings=1\nvenom_swap.key=47\nvenom_swap.panic_key=48\n"
                 + "menu.favorites=KEEP_SPRINT,INVENTORY_SWAP\nmenu.accent=MINT\nupdates.auto_check=false\n")
                 .getBytes(StandardCharsets.UTF_8));
             SettingsStore store = new SettingsStore(directory);
@@ -494,6 +541,11 @@ public final class PitItemChecks {
                 "Auto Pod retains saved settings");
             require(Controls.Module.AUTO_POD.parent == null, "Auto Pod appears on its own in Combat");
             require(reloaded.active(Controls.Module.INVENTORY_SWAP), "unique swap remains active");
+            require(reloaded.active(Controls.Module.AUTO_ARMA) && reloaded.value(Controls.Option.AUTO_ARMA_TIMEOUT) == 8,
+                "Auto Arma remains enabled with its configured timeout");
+            require(reloaded.manualVenom() && reloaded.value(Controls.Option.VENOM_LEGGINGS) == 1
+                && reloaded.keys.get(Controls.Module.VENOM_SWAP) == 47 && reloaded.venomPanicKey == 48,
+                "Venom mode, leggings, and both bindings survive saving");
             require(reloaded.active(Controls.Module.SCRIPTS) && reloaded.scripts.size() == 1, "scripts survive upgrade");
             require(reloaded.favorites.contains(Controls.Module.INVENTORY_SWAP)
                 && !reloaded.favorites.contains(Controls.Module.KEEP_SPRINT), "legacy favorites are filtered");
@@ -504,6 +556,7 @@ public final class PitItemChecks {
             store.load(controls);
             require(controls.active(Controls.Module.SCRIPTS), "Scripts runs independently of Swaps");
             require(controls.active(Controls.Module.AUTO_POD), "Auto Pod runs independently of Swaps");
+            require(controls.active(Controls.Module.AUTO_ARMA), "Auto Arma runs independently of manual Swaps");
             Files.write(settings, "swaps.enabled=false\nscripts.enabled=true\nscripts.count=1\n"
                 .getBytes(StandardCharsets.UTF_8));
             store.load(controls);

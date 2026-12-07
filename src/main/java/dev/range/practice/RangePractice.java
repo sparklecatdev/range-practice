@@ -276,6 +276,10 @@ public final class RangePractice {
 
     private void handleBind(int key) {
         if (key != 0 && engine.inPitWorld() && mc.thePlayer.isEntityAlive() && !overlay.cameraActive()) {
+            if (key == controls.venomPanicKey) {
+                combat.requestVenomRestore();
+                return;
+            }
             if (key == lockTarget.getKeyCode()) {
                 engine.toggleTargetLock();
                 return;
@@ -293,6 +297,11 @@ public final class RangePractice {
             }
             if (module == Module.INVENTORY_SWAP) {
                 engine.inventorySwap();
+            } else if (module == Module.VENOM_SWAP && controls.manualVenom()) {
+                if (engine.inPitWorld() && !overlay.cameraActive() && controls.active(module) && !controls.locked.get(module)) {
+                    items.scheduleSwap(module, () -> engine.inPitWorld() && !controls.locked.get(module)
+                        && controls.manualVenom() && combat.cycleVenom());
+                }
             } else if (module == Module.ARMA_SWAP || module == Module.PANT_SWAP || module == Module.SWORD_SWAP
                 || module == Module.DARK_SWAP) {
                 if (engine.inPitWorld() && !overlay.cameraActive() && controls.active(module) && !controls.locked.get(module)) {
@@ -406,11 +415,12 @@ public final class RangePractice {
         return key == menuKey();
     }
 
-    String reservedKey(int key) {
+    String reservedKey(int key, boolean bindingVenomPanic) {
         if (isMenuKey(key)) return "Open Range Practice";
         if (key == pickPlayer.getKeyCode()) return "Pick Player";
         if (key == lockTarget.getKeyCode()) return "Lock Combat Target";
         if (key == pauseCombat.getKeyCode()) return "Pause Combat Automation";
+        if (!bindingVenomPanic && key != 0 && key == controls.venomPanicKey) return "Venom Panic Restore";
         return null;
     }
 
