@@ -73,6 +73,7 @@ public final class PitItemChecks {
         hudVisibilitySettings();
         hudLayoutSettings();
         appearanceAccents();
+        playerEspSettings();
         hudVisibilityAndOpacity();
         standaloneSettingsRoundTrip();
         releaseVersions();
@@ -696,6 +697,39 @@ public final class PitItemChecks {
             Files.deleteIfExists(directory.resolve("profiles").resolve("Accent.properties"));
             Files.deleteIfExists(directory.resolve("profiles"));
             Files.deleteIfExists(settings);
+            Files.delete(directory);
+        }
+    }
+
+    private static void playerEspSettings() throws IOException {
+        Controls controls = new Controls();
+        require(!controls.active(Controls.Module.PLAYER_ESP) && controls.value(Controls.Option.ESP_OTHERS) == 1,
+            "white outlines are available when Player ESP is enabled");
+        require(controls.espColor(Controls.EspGroup.OTHERS) == 0xffffffff, "other players default to white");
+        require(PlayerEsp.classify(true, false, true) == Controls.EspGroup.FRIENDS
+            && PlayerEsp.classify(false, true, true) == Controls.EspGroup.ENEMIES
+            && PlayerEsp.classify(false, false, true) == Controls.EspGroup.TEAMMATES
+            && PlayerEsp.classify(false, false, false) == Controls.EspGroup.OTHERS,
+            "each player has one ESP group and named relationships override scoreboard teams");
+        Path directory = Files.createTempDirectory("range-player-esp-");
+        try {
+            SettingsStore store = new SettingsStore(directory);
+            controls.espColors.put(Controls.EspGroup.FRIENDS, 0xff007744);
+            controls.espColors.put(Controls.EspGroup.ENEMIES, 0xfff00040);
+            controls.espColors.put(Controls.EspGroup.OTHERS, 0xff44bbcc);
+            store.save(controls);
+            Controls reloaded = new Controls();
+            store.load(reloaded);
+            require(reloaded.espColors.equals(controls.espColors), "ESP colors persist independently");
+            store.saveProfile("ESP", reloaded);
+            reloaded.espColors.clear();
+            require(reloaded.espColor(Controls.EspGroup.OTHERS) == 0xffffffff, "clearing a color restores its default");
+            store.loadProfile("ESP", reloaded);
+            require(reloaded.espColors.equals(controls.espColors), "ESP colors follow the loaded profile");
+        } finally {
+            Files.deleteIfExists(directory.resolve("profiles").resolve("ESP.properties"));
+            Files.deleteIfExists(directory.resolve("profiles"));
+            Files.deleteIfExists(directory.resolve("settings.properties"));
             Files.delete(directory);
         }
     }

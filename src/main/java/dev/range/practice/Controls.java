@@ -46,6 +46,30 @@ final class Controls {
         }
     }
 
+    enum EspGroup {
+        FRIENDS(Option.ESP_FRIENDS, 0xff4dff4d),
+        ENEMIES(Option.ESP_ENEMIES, 0xffff4d4d),
+        TEAMMATES(Option.ESP_TEAMMATES, 0xff00ffff),
+        OTHERS(Option.ESP_OTHERS, 0xffffffff);
+
+        final Option toggle;
+        final int defaultColor;
+
+        EspGroup(Option toggle, int defaultColor) {
+            this.toggle = toggle;
+            this.defaultColor = defaultColor;
+        }
+
+        static EspGroup forOption(Option option) {
+            switch (option) {
+                case ESP_FRIENDS: return FRIENDS;
+                case ESP_ENEMIES: return ENEMIES;
+                case ESP_OTHERS: return OTHERS;
+                default: return null;
+            }
+        }
+    }
+
     enum HudAccent {
         DEFAULT("Default", 0), WHITE("White", RangeUi.TEXT), MINT("Mint", 0xff8bdfbf),
         LILAC("Lilac", 0xffd6b4ff), AMBER("Amber", RangeUi.WARNING);
@@ -205,7 +229,7 @@ final class Controls {
         BLOCK_ESP(Page.RENDER, "Block ESP", "Outline nearby chests and dragon eggs."),
         CHERRY_ESP(Page.RENDER, "Cherry ESP", "Outline dropped items named Cherry."),
         ITEM_ESP(Page.RENDER, "Pit Object ESP", "Highlight sewer chests, dragon eggs, raffle tickets, and mystic drops."),
-        PLAYER_ESP(Page.RENDER, "Player ESP", "Outline tracked player boxes with category colors."),
+        PLAYER_ESP(Page.RENDER, "Player ESP", "Outline friends, enemies, teammates, and other players with category colors."),
         BOUNTY_HUNTERS(Page.RENDER, "Bounty Hunters", "Highlight players marked as bounty hunters by the server."),
         CHAMS(Page.RENDER, "Chams", "Show translucent silhouettes over tracked player positions."),
         NAMETAGS(Page.RENDER, "Nametags", "Show player health and equipped mystic enchants."),
@@ -365,6 +389,7 @@ final class Controls {
         ESP_FRIENDS(Module.PLAYER_ESP, "Friends", 0, 1, 1, "Off", "On"),
         ESP_ENEMIES(Module.PLAYER_ESP, "Enemies", 0, 1, 1, "Off", "On"),
         ESP_TEAMMATES(Module.PLAYER_ESP, "Scoreboard teammates", 0, 1, 1, "Off", "On"),
+        ESP_OTHERS(Module.PLAYER_ESP, "Other players", 0, 1, 1, "Off", "On"),
         ESP_SEWER(Module.ITEM_ESP, "Sewer chests", 0, 1, 1, "Off", "On"),
         ESP_EGGS(Module.ITEM_ESP, "Dragon eggs", 0, 1, 1, "Off", "On"),
         ESP_TICKETS(Module.ITEM_ESP, "Raffle tickets", 0, 1, 1, "Off", "On"),
@@ -602,6 +627,7 @@ final class Controls {
     final EnumMap<Module, Boolean> locked = new EnumMap<>(Module.class);
     final EnumMap<Module, Integer> keys = new EnumMap<>(Module.class);
     final EnumMap<Option, Integer> values = new EnumMap<>(Option.class);
+    final EnumMap<EspGroup, Integer> espColors = new EnumMap<>(EspGroup.class);
     final EnumMap<Widget, HudLayout> hudLayouts = new EnumMap<>(Widget.class);
     final List<ScriptRule> scripts = new ArrayList<>();
     int venomPanicKey;
@@ -629,6 +655,10 @@ final class Controls {
             values.put(option, option.initial);
         }
         resetHudLayouts();
+    }
+
+    int espColor(EspGroup group) {
+        return espColors.getOrDefault(group, group.defaultColor);
     }
 
     int accentColor() {

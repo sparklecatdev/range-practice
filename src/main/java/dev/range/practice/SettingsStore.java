@@ -1,5 +1,6 @@
 package dev.range.practice;
 
+import dev.range.practice.Controls.EspGroup;
 import dev.range.practice.Controls.HudAccent;
 import dev.range.practice.Controls.HudLayout;
 import dev.range.practice.Controls.Module;
@@ -169,6 +170,9 @@ final class SettingsStore {
         for (Option option : Option.values()) {
             data.setProperty(option.name().toLowerCase(Locale.ROOT), option.displayValue(controls.value(option)));
         }
+        for (EspGroup group : controls.espColors.keySet()) {
+            data.setProperty(espColorKey(group), RangeUi.hexColor(controls.espColor(group)));
+        }
         recordScripts(controls, data);
         return data;
     }
@@ -220,7 +224,16 @@ final class SettingsStore {
                 : decimal(data.getProperty(key), option);
             controls.values.put(option, value);
         }
+        controls.espColors.clear();
+        for (EspGroup group : EspGroup.values()) {
+            Integer color = RangeUi.parseHexColor(data.getProperty(espColorKey(group)));
+            if (color != null) controls.espColors.put(group, color);
+        }
         applyScripts(data, controls);
+    }
+
+    private static String espColorKey(EspGroup group) {
+        return group.toggle.name().toLowerCase(Locale.ROOT) + "_color";
     }
 
     private static void recordScripts(Controls controls, Properties data) {

@@ -6,7 +6,6 @@ import dev.range.practice.PracticeHud.Widget;
 import dev.range.practice.foxtrot.Combat.AutoClicker;
 import dev.range.practice.foxtrot.Combat.Wtap;
 import dev.range.practice.foxtrot.Denick.NickedManager;
-import dev.range.practice.foxtrot.Enemy.EnemyESP;
 import dev.range.practice.foxtrot.Handler.MapDetectionHandler;
 import dev.range.practice.foxtrot.Handler.PitDataHandler;
 import dev.range.practice.foxtrot.Handler.PlayerTrackerHandler;
@@ -17,10 +16,8 @@ import dev.range.practice.foxtrot.Misc.EnchantNames;
 import dev.range.practice.foxtrot.Misc.NonHighlighter;
 import dev.range.practice.foxtrot.Misc.RingHelper;
 import dev.range.practice.foxtrot.RangePracticeHooks;
-import dev.range.practice.foxtrot.Render.FriendsESP;
 import dev.range.practice.foxtrot.Render.LowLifeMystic;
 import dev.range.practice.foxtrot.Render.PitESP;
-import dev.range.practice.foxtrot.Render.TeammateESP;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.boss.BossStatus;
 import net.minecraft.entity.player.EntityPlayer;
@@ -82,7 +79,7 @@ final class FoxtrotPort {
         refreshRelationships();
         for (Object listener : Arrays.asList(this, AutoClicker.instance, Wtap.instance, AutoBulletTime.instance,
             AutoQuickMath.instance, EnchantNames.instance, NonHighlighter.instance, RingHelper.instance,
-            PitESP.instance, new EnemyESP(), new FriendsESP(), new TeammateESP(), NameTags.instance,
+            PitESP.instance, new PlayerEsp(mc, mod), NameTags.instance,
             MapDetectionHandler.instance, PlayerTrackerHandler.instance, EventHUD.instance,
             SessionStatsHUD.instance, VenomTimer.instance, TelebowHUD.instance, CPSModule.instance,
             ToggleSprintModule.instance, PlayerCounterHUD.instance)) {
@@ -173,10 +170,6 @@ final class FoxtrotPort {
         NameTags.enabled = controls.active(Module.NAMETAGS);
         NameTags.showHealth = selected(Option.NAMETAG_HEALTH);
         NameTags.showItems = selected(Option.NAMETAG_ITEMS);
-        boolean esp = controls.active(Module.PLAYER_ESP) && !mc.gameSettings.hideGUI;
-        EnemyESP.enabled = esp && selected(Option.ESP_ENEMIES);
-        FriendsESP.enabled = esp && selected(Option.ESP_FRIENDS);
-        TeammateESP.enabled = esp && selected(Option.ESP_TEAMMATES);
         boolean pitEsp = pit && controls.active(Module.ITEM_ESP);
         PitESP.espChests = pitEsp && selected(Option.ESP_SEWER);
         PitESP.espDragonEggs = pitEsp && selected(Option.ESP_EGGS);

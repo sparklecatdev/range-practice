@@ -1,5 +1,6 @@
 package dev.range.practice;
 
+import dev.range.practice.Controls.EspGroup;
 import dev.range.practice.Controls.MenuAccent;
 import dev.range.practice.Controls.MenuSize;
 import dev.range.practice.Controls.Module;
@@ -550,6 +551,8 @@ final class ConsoleScreen extends GuiScreen {
                         locked ? null : () -> changeOption(option, choice));
                     nextX += w + 5;
                 }
+                EspGroup group = EspGroup.forOption(option);
+                if (group != null) espColorButtons(group, nextX + 8, y + 25, locked);
             }
             y += SETTING_ROW;
         }
@@ -559,6 +562,22 @@ final class ConsoleScreen extends GuiScreen {
                 y += 28;
             }
             button(LEFT + 10, y + 4, 114, 23, "Reload scripts", this::reloadScripts);
+        }
+    }
+
+    private void espColorButtons(EspGroup group, int x, int y, boolean locked) {
+        int color = controls.espColor(group);
+        button(x, y, 112, 20, "    " + RangeUi.hexColor(color), locked ? null : () ->
+            mc.displayGuiScreen(new AccentPickerScreen(this, controls, group.toggle.label + " colour", color, value -> {
+                controls.espColors.put(group, value);
+                mod.save();
+            })));
+        rounded(x + 10, y + 6, 9, 8, 2, color);
+        if (controls.espColors.containsKey(group)) {
+            button(x + 118, y, 63, 20, "Reset", locked ? null : () -> {
+                controls.espColors.remove(group);
+                mod.save();
+            });
         }
     }
 

@@ -334,13 +334,21 @@ final class PracticeEngine {
     }
 
     boolean hideBot(EntityPlayer target) {
-        if (!hideBots()) return false;
+        return inPitWorld() && filteredBot(target);
+    }
+
+    boolean filteredBot(EntityPlayer target) {
+        if (!botFilterEnabled()) return false;
         NetworkPlayerInfo info = playerInfo(target);
         return simulatedPlayer(target, scoreboardTeam(target, info), info);
     }
 
     boolean hideBots() {
-        return inPitWorld() && controls.active(Module.ANTI_BOT) && controls.value(Option.FILTER_BOTS) == 1;
+        return inPitWorld() && botFilterEnabled();
+    }
+
+    private boolean botFilterEnabled() {
+        return controls.active(Module.ANTI_BOT) && controls.value(Option.FILTER_BOTS) == 1;
     }
 
     static boolean simulatedPlayer(NetworkPlayerInfo info) {

@@ -20,6 +20,7 @@ Foxtrot and OpenVape Linux run as separate mods. Use `/fx hud` for Foxtrot and *
 - AutoStreak, Streak Info, streak history, kill-triggered scripts, and First-Aid Egg cooldown estimates read your streak from the sidebar or tab display when available. The displayed streak retains decimals. Whole-point increases feed kill-triggered actions. Practice Stats and Paparazzi use the sidebar's active event and remaining time when available. Chat notices remain a fallback.
 - Enable **Target HUD** in Render to see the health, armor, and distance reported by the client for the player under your crosshair.
 - **World → Anti Bot** filters players with version 2 UUIDs, as Foxtrot’s NameTags does, and players labeled `[NPC]` or `[Simulated]`. The bot filter applies to targeting, the Target HUD, and the player lists. You can also filter teammates by server team or name color. Use **Auto-Detect color** to read your name color, or turn it off and select **Your team color**. **Recolor visuals** applies team colors to the Target HUD and the player lists when **Teams by color** is on.
+- **Render → Player ESP** outlines other players in white by default, alongside friends, enemies, and scoreboard teammates. Use each row’s toggle and the color swatches for **Friends**, **Enemies**, and **Other players** to customize the view. Anti Bot filters all four categories.
 
 ### Pit setup
 
