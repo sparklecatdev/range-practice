@@ -2,6 +2,7 @@ package dev.range.practice;
 
 import dev.range.practice.Controls.EspGroup;
 import dev.range.practice.Controls.HudAccent;
+import dev.range.practice.Controls.HudFont;
 import dev.range.practice.Controls.HudLayout;
 import dev.range.practice.Controls.Module;
 import dev.range.practice.Controls.MenuAccent;
@@ -150,6 +151,8 @@ final class SettingsStore {
             data.setProperty(widget.key + ".y", Integer.toString(layout.y));
             data.setProperty(widget.key + ".size", Integer.toString(layout.size));
             data.setProperty(widget.key + ".background", Integer.toString(layout.background));
+            data.setProperty(widget.key + ".visible", Boolean.toString(layout.visible));
+            data.setProperty(widget.key + ".font", layout.font.name());
             data.setProperty(widget.key + ".show_border", Boolean.toString(layout.showBorder));
             data.setProperty(widget.key + ".show_icon", Boolean.toString(layout.showIcon));
             data.setProperty(widget.key + ".show_title", Boolean.toString(layout.showTitle));
@@ -200,6 +203,8 @@ final class SettingsStore {
             layout.y = number(data, widget.key + ".y", widget.defaultY, 0, 1000);
             layout.size = number(data, widget.key + ".size", 100, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE);
             layout.background = number(data, widget.key + ".background", defaults.background, 0, 100);
+            layout.visible = bool(data, widget.key + ".visible", true);
+            layout.font = choice(HudFont.class, data.getProperty(widget.key + ".font"), HudFont.DEFAULT);
             layout.showBorder = bool(data, widget.key + ".show_border", true);
             layout.showIcon = bool(data, widget.key + ".show_icon", defaults.showIcon);
             layout.showTitle = bool(data, widget.key + ".show_title", defaults.showTitle);

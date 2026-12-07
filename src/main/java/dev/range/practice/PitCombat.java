@@ -533,7 +533,7 @@ final class PitCombat {
         boolean podEligible = on(Module.AUTO_POD) && usePod && !podTriggered
             && (pantsOwner == Module.AUTO_POD || podSlot() >= 0);
         podDamaged = podEligible && pantsOwner != Module.AUTO_POD
-            && (damaged || podDamaged && (controls.swapDelay(Module.AUTO_POD) > 0 || controls.swapSpeed(Module.AUTO_POD) > 0));
+            && (damaged || podDamaged);
         ItemStack worn = player().getCurrentArmor(1);
         boolean spentPhoenix = pantsOwner == Module.AUTO_PHOENIX && pants != null
             && PitItems.lives(pants.equipped) == 1 && worn == null;
@@ -563,11 +563,13 @@ final class PitCombat {
             wanted = Module.PAPARAZZI;
         }
         if (pants != null && wanted != pantsOwner) {
-            if (!items.swapReady(pantsOwner, Boolean.FALSE) || !items.restore(pants, spentPhoenix)) {
-                return;
+            if (items.swapReady(pantsOwner, Boolean.FALSE)) {
+                items.restore(pants, spentPhoenix, () -> {
+                    pants = null;
+                    pantsOwner = null;
+                });
             }
-            pants = null;
-            pantsOwner = null;
+            return;
         }
         if (wanted == null || pants != null) {
             return;
@@ -583,10 +585,11 @@ final class PitCombat {
             default: slot = items.find(36, PitItems::nonVenomDarks); break;
         }
         if (slot < 0 || !items.swapReady(wanted, slot)) return;
-        pants = items.equip(wanted, slot, 1);
-        if (pants != null) {
-            pantsOwner = wanted;
-        }
+        Module owner = wanted;
+        items.equip(owner, slot, 1, swapped -> {
+            pants = swapped;
+            pantsOwner = owner;
+        });
     }
 
     static boolean atHealth(EntityLivingBase player, int tenths) {
@@ -610,22 +613,27 @@ final class PitCombat {
     }
 
     private void equipVenom() {
-        for (int armor = 0; armor < venomArmor.length && items.speedReady(Module.VENOM_SWAP); armor++) {
+        for (int armor = 0; armor < venomArmor.length; armor++) {
             if (armor == 0 && (boots != null || autoArmaBoots != null)) continue;
             Item item = DIAMOND_ARMOR[armor];
             ItemStack worn = player().getCurrentArmor(armor);
             if (venomArmor[armor] == null && (worn == null || worn.getItem() != item)) {
-                venomArmor[armor] = items.equip(Module.VENOM_SWAP, items.find(36, stack -> stack.getItem() == item), armor);
+                int piece = armor;
+                if (items.equip(Module.VENOM_SWAP, items.find(36, stack -> stack.getItem() == item), piece,
+                    swapped -> venomArmor[piece] = swapped)) return;
             }
         }
-        if (venomSlot < 0 && bowStack == null && items.speedReady(Module.VENOM_SWAP)) {
+        if (venomSlot < 0 && bowStack == null) {
             int destination = venomWeapon == null ? value(Option.VENOM_SLOT) - 1 : venomWeapon.destination - 36;
             if (items.locked(destination)) {
                 return;
             }
             ItemStack stored = player().inventory.getStackInSlot(destination);
             int slot = venomWeapon(stored) ? destination : items.find(36, PitCombat::venomWeapon);
-            if (venomWeapon == null) venomWeapon = items.weapon(Module.VENOM_SWAP, slot, destination);
+            if (venomWeapon == null && slot != destination) {
+                items.weapon(Module.VENOM_SWAP, slot, destination, swapped -> venomWeapon = swapped);
+                return;
+            }
             if (venomWeapon != null && PitItems.sameGear(venomWeapon.equipped, player().inventory.getStackInSlot(destination))
                 || slot == destination) {
                 int previous = player().inventory.currentItem;
@@ -665,24 +673,14 @@ final class PitCombat {
         }
         ItemStack worn = player().getCurrentArmor(1);
         if (venomStage == VenomStage.READY) {
-            if (pants != null) {
-                if (!items.restore(pants)) {
-                    mod.chat("Unlock the original pants slot before starting Venom Swap");
-                    return false;
-                }
+            if (pants == null) return equipManualVenom();
+            if (items.restore(pants, () -> {
                 pants = null;
                 pantsOwner = null;
-                worn = player().getCurrentArmor(1);
-            }
-            if (!PitItems.venomPants(worn)) {
-                manualVenomPants = items.equip(Module.VENOM_SWAP, items.find(36, PitItems::venomPants), 1);
-                if (manualVenomPants == null) {
-                    mod.chat("No available Combo: Venom pants");
-                    return false;
-                }
-            }
-            venomStage = VenomStage.VENOM;
-            return true;
+                if (!restoreRequested && on(Module.VENOM_SWAP) && controls.manualVenom()) equipManualVenom();
+            })) return true;
+            mod.chat("Unlock the original pants slot before starting Venom Swap");
+            return false;
         }
         if (!PitItems.venomPants(worn) || manualVenomPants != null && !PitItems.sameGear(worn, manualVenomPants.equipped)) {
             requestVenomRestore();
@@ -691,18 +689,30 @@ final class PitCombat {
         boolean protection = value(Option.VENOM_LEGGINGS) == 1;
         int slot = items.find(36, stack -> PitItems.venomDefense(stack, protection));
         if (slot < 0) slot = items.find(36, stack -> PitItems.venomDefense(stack, !protection));
-        venomDefensePants = items.equip(Module.VENOM_SWAP, slot, 1);
-        if (venomDefensePants == null) {
-            mod.chat("No available diamond or Protection I leggings");
-            return false;
+        if (items.equip(Module.VENOM_SWAP, slot, 1, swapped -> {
+            venomDefensePants = swapped;
+            venomStage = VenomStage.DEFENSE;
+        })) return true;
+        mod.chat("No available diamond or Protection I leggings");
+        return false;
+    }
+
+    private boolean equipManualVenom() {
+        if (PitItems.venomPants(player().getCurrentArmor(1))) {
+            venomStage = VenomStage.VENOM;
+            return true;
         }
-        venomStage = VenomStage.DEFENSE;
-        return true;
+        if (items.equip(Module.VENOM_SWAP, items.find(36, PitItems::venomPants), 1, swapped -> {
+            manualVenomPants = swapped;
+            venomStage = VenomStage.VENOM;
+        })) return true;
+        mod.chat("No available Combo: Venom pants");
+        return false;
     }
 
     void requestVenomRestore() {
         items.cancelScheduledSwap(Module.VENOM_SWAP);
-        if (!hasVenomGear() && venomStage == VenomStage.READY) {
+        if (!hasVenomGear() && venomStage == VenomStage.READY && !items.movingGear(Module.VENOM_SWAP)) {
             mod.chat("No Venom gear to restore");
             return;
         }
@@ -715,26 +725,31 @@ final class PitCombat {
 
     private void restoreVenom() {
         if (player().isUsingItem() || !items.canSwap()) return;
-        if (items.restore(venomDefensePants)) {
-            venomDefensePants = null;
-            if (items.restore(manualVenomPants)) {
-                manualVenomPants = null;
-                venomStage = VenomStage.READY;
-            }
+        if (venomDefensePants != null) {
+            items.restore(venomDefensePants, () -> venomDefensePants = null);
+            return;
         }
-        if (items.restore(venomWeapon)) {
-            venomWeapon = null;
-            if (venomSlot >= 0 && (player().inventory.currentItem != venomSlot || venomSlot == venomReturn
-                || items.selectHotbar(Module.VENOM_SWAP, venomReturn))) {
-                venomSlot = venomReturn = -1;
-            }
+        if (manualVenomPants != null) {
+            items.restore(manualVenomPants, () -> manualVenomPants = null);
+            return;
+        }
+        venomStage = VenomStage.READY;
+        if (venomWeapon != null) {
+            items.restore(venomWeapon, () -> venomWeapon = null);
+            return;
+        }
+        if (venomSlot >= 0 && (player().inventory.currentItem != venomSlot || venomSlot == venomReturn
+            || items.selectHotbar(Module.VENOM_SWAP, venomReturn))) {
+            venomSlot = venomReturn = -1;
         }
         for (int armor = 0; armor < venomArmor.length; armor++) {
-            if (items.restore(venomArmor[armor])) {
-                venomArmor[armor] = null;
+            if (venomArmor[armor] != null) {
+                int piece = armor;
+                items.restore(venomArmor[piece], () -> venomArmor[piece] = null);
+                return;
             }
         }
-        restoreRequested &= hasVenomGear() || venomStage != VenomStage.READY;
+        restoreRequested = hasVenomGear();
     }
 
     private void updateAutoArma() {
@@ -752,13 +767,14 @@ final class PitCombat {
         boolean needed = !darkHits.isEmpty() && !venomActive() && venomArmor[0] == null;
         if (self.isUsingItem() || !items.canSwap()) return;
         if (autoArmaBoots != null) {
-            if (!needed && (!enabled || venomActive() || items.swapReady(Module.AUTO_ARMA, Boolean.FALSE))
-                && items.restore(autoArmaBoots)) {
-                autoArmaBoots = null;
+            if (!needed && (!enabled || venomActive() || items.swapReady(Module.AUTO_ARMA, Boolean.FALSE))) {
+                items.restore(autoArmaBoots, () -> autoArmaBoots = null);
             }
         } else if (needed && boots == null && !PitItems.armaBoots(self.getCurrentArmor(0))) {
             int slot = items.find(36, PitItems::armaBoots);
-            if (slot >= 0 && items.swapReady(Module.AUTO_ARMA, slot)) autoArmaBoots = items.equip(Module.AUTO_ARMA, slot, 0);
+            if (slot >= 0 && items.swapReady(Module.AUTO_ARMA, slot)) {
+                items.equip(Module.AUTO_ARMA, slot, 0, swapped -> autoArmaBoots = swapped);
+            }
         }
     }
 
@@ -845,14 +861,12 @@ final class PitCombat {
                     return true;
                 }
                 if (boots != null) {
-                    if (items.restore(boots)) {
-                        boots = null;
-                    }
+                    items.restore(boots, () -> boots = null);
                 } else {
                     boolean arma = PitItems.armaBoots(player().getCurrentArmor(0));
-                    boots = items.equip(module, items.find(36, stack -> PitItems.armor(stack, 0)
+                    items.equip(module, items.find(36, stack -> PitItems.armor(stack, 0)
                         && (arma ? stack.getItem() == Items.diamond_boots && !PitItems.armaBoots(stack)
-                        : PitItems.armaBoots(stack))), 0);
+                        : PitItems.armaBoots(stack))), 0, swapped -> boots = swapped);
                 }
                 return true;
             case PANT_SWAP:
@@ -860,9 +874,9 @@ final class PitCombat {
                     return true;
                 }
                 if (manualPants == null) {
-                    manualPants = items.equip(module, value(Option.PANT_SLOT) - 1, 1);
-                } else if (items.restore(manualPants)) {
-                    manualPants = null;
+                    items.equip(module, value(Option.PANT_SLOT) - 1, 1, swapped -> manualPants = swapped);
+                } else {
+                    items.restore(manualPants, () -> manualPants = null);
                 }
                 return true;
             case DARK_SWAP:
@@ -870,24 +884,24 @@ final class PitCombat {
                     return true;
                 }
                 if (pantsOwner == Module.DARK_SWAP) {
-                    if (items.restore(pants)) {
+                    items.restore(pants, () -> {
                         pants = null;
                         pantsOwner = null;
                         if (darkReturn >= 0 && player().inventory.currentItem == darkSlot) {
                             player().inventory.currentItem = darkReturn;
                         }
                         darkReturn = -1;
-                    }
+                    });
                 } else if (pants == null) {
-                    pants = items.equip(module, items.find(36, PitItems::nonVenomDarks), 1);
-                    if (pants != null) {
+                    items.equip(module, items.find(36, PitItems::nonVenomDarks), 1, swapped -> {
+                        pants = swapped;
                         pantsOwner = Module.DARK_SWAP;
                         darkSlot = items.find(9, PitItems::combatSpade);
                         if (darkSlot >= 0) {
                             darkReturn = player().inventory.currentItem;
                             player().inventory.currentItem = darkSlot;
                         }
-                    }
+                    });
                 }
                 return true;
             case SWORD_SWAP:

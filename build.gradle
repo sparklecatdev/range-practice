@@ -11,7 +11,7 @@ buildscript {
 apply plugin: 'net.minecraftforge.gradle.forge'
 
 group = 'dev.range'
-version = '1.6.12'
+version = '1.6.13'
 archivesBaseName = 'range-practice'
 sourceCompatibility = targetCompatibility = '1.8'
 

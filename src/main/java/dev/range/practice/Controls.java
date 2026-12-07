@@ -100,6 +100,20 @@ final class Controls {
         }
     }
 
+    enum HudFont {
+        DEFAULT("Appearance"), MINECRAFT("Minecraft"), OUTFIT("Outfit");
+
+        final String label;
+
+        HudFont(String label) {
+            this.label = label;
+        }
+
+        boolean minecraft(boolean appearanceUsesMinecraft) {
+            return this == MINECRAFT || this == DEFAULT && appearanceUsesMinecraft;
+        }
+    }
+
     static final class HudLayout {
         static final int MIN_SIZE = 50;
         static final int MAX_SIZE = 200;
@@ -107,6 +121,8 @@ final class Controls {
         int y;
         int size = 100;
         int background = 100;
+        boolean visible = true;
+        HudFont font = HudFont.DEFAULT;
         boolean showBorder = true;
         boolean showIcon = true;
         boolean showTitle = true;
@@ -586,14 +602,16 @@ final class Controls {
         final int scale;
         final String[] choices;
         private boolean healthFraction;
+        private boolean swapStep;
 
         Option(Module module) {
             this(module, false);
         }
 
         Option(Module module, boolean speed) {
-            this(module, speed ? "Swap speed (ticks between swaps)" : "Swap delay (ticks)", 0, speed ? 20 : 40, 0);
+            this(module, speed ? "Swap speed (ticks per step)" : "Swap delay (ticks)", 0, speed ? 20 : 40, 0);
             if (speed) {
+                swapStep = true;
                 module.swapSpeed = this;
             } else {
                 module.swapDelay = this;
@@ -625,7 +643,9 @@ final class Controls {
         }
 
         String sliderValue(int value) {
-            return healthFraction ? value * 10 + "%" : displayValue(value);
+            if (healthFraction) return value * 10 + "%";
+            if (swapStep && value == 0) return "Default";
+            return displayValue(value);
         }
     }
 

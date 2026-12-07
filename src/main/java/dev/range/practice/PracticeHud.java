@@ -124,6 +124,7 @@ final class PracticeHud {
     private float labeledHealth = Float.NaN;
     private String healthLabel;
     private int healthLabelWidth;
+    private FontRenderer healthLabelFont;
 
     PracticeHud(Minecraft mc, RangePractice mod) {
         this.mc = mc;
@@ -140,7 +141,7 @@ final class PracticeHud {
         return widget.enabled(controls, mod.engine.inPitWorld(), mod.combat.paused());
     }
 
-    void draw(int width, int height, Box[] previewBoxes) {
+    void draw(int width, int height, Box[] previewBoxes, Widget selected) {
         boolean edit = previewBoxes != null;
         if (!edit && (liveWidth != width || liveHeight != height)) {
             invalidate();
@@ -150,9 +151,10 @@ final class PracticeHud {
         if (edit) Arrays.fill(previewBoxes, null);
         boolean pit = mod.engine.inPitWorld();
         boolean paused = mod.combat.paused();
-        FontRenderer font = null;
         for (Widget widget : WIDGETS) {
             if (!widget.enabled(controls, pit, paused)) continue;
+            HudLayout layout = controls.hudLayouts.get(widget);
+            if (!layout.visible && widget != selected) continue;
             DraggableHUD imported = mod.foxtrot.widget(widget);
             if (imported != null) {
                 Box box = drawImported(widget, imported, width, height, edit);
@@ -162,8 +164,7 @@ final class PracticeHud {
             Box box = box(widget, width, height, edit);
             if (edit) previewBoxes[widget.ordinal()] = box;
             if (box == null) continue;
-            HudLayout layout = controls.hudLayouts.get(widget);
-            if (font == null) font = RangeUi.font(mc);
+            FontRenderer font = font(layout);
             boolean scaled = box.scale != 1f;
             if (scaled) GlStateManager.pushMatrix();
             try {
@@ -188,15 +189,19 @@ final class PracticeHud {
         }
     }
 
+    private FontRenderer font(HudLayout layout) {
+        return layout.font.minecraft(controls.minecraftGuiFont) ? mc.fontRendererObj : RangeUi.font(mc);
+    }
+
     private Box drawImported(Widget widget, DraggableHUD imported, int width, int height, boolean edit) {
         HudLayout layout = controls.hudLayouts.get(widget);
-        FontRenderer font = RangeUi.font(mc);
+        FontRenderer font = font(layout);
         applyImportedColors(widget);
         imported.prepare(font, RangeUi.accentText(layout.accentColor(controls)));
         boolean hasContent = imported.height() > 0;
         if (!edit && !hasContent) return null;
 
-        Box box = importedBox(widget, imported, width, height);
+        Box box = importedBox(widget, imported, font, width, height);
         GlStateManager.pushMatrix();
         try {
             GlStateManager.translate(box.x, box.y, 0);
@@ -234,12 +239,11 @@ final class PracticeHud {
         }
     }
 
-    private Box importedBox(Widget widget, DraggableHUD imported,
-                            int width, int height) {
+    private Box importedBox(Widget widget, DraggableHUD imported, FontRenderer font, int width, int height) {
         HudLayout layout = controls.hudLayouts.get(widget);
-        int heading = layout.showTitle ? RangeUi.font(mc).getStringWidth(widget.label()) + (layout.showIcon ? 36 : 16)
+        int heading = layout.showTitle ? font.getStringWidth(widget.label()) + (layout.showIcon ? 36 : 16)
             : layout.showIcon ? 28 : 0;
-        int bodyWidth = imported.height() > 0 ? imported.width() : RangeUi.font(mc).getStringWidth(widget.idleText());
+        int bodyWidth = imported.height() > 0 ? imported.width() : font.getStringWidth(widget.idleText());
         int contentWidth = Math.max(heading, bodyWidth + 16);
         int contentHeight = (layout.hasHeader() ? BODY_WITH_HEADER : BODY_WITHOUT_HEADER)
             + Math.max(BODY_ROW_HEIGHT, imported.height()) + 4;
@@ -346,7 +350,8 @@ final class PracticeHud {
         int end = box.x + box.contentWidth - TARGET_PADDING;
         int nameEnd = end;
         if (readout.healthValue) {
-            if (animatedHealth != labeledHealth) {
+            if (animatedHealth != labeledHealth || healthLabelFont != font) {
+                healthLabelFont = font;
                 labeledHealth = animatedHealth;
                 healthLabel = String.format(Locale.ROOT, "%.1f HP", animatedHealth);
                 healthLabelWidth = font.getStringWidth(healthLabel) + 8;
@@ -428,7 +433,8 @@ final class PracticeHud {
 
     Box editBox(Widget widget, int width, int height) {
         DraggableHUD imported = mod.foxtrot.widget(widget);
-        return imported == null ? box(widget, width, height, true) : importedBox(widget, imported, width, height);
+        return imported == null ? box(widget, width, height, true)
+            : importedBox(widget, imported, font(controls.hudLayouts.get(widget)), width, height);
     }
 
     private Box box(Widget widget, int width, int height, boolean edit) {
@@ -455,8 +461,8 @@ final class PracticeHud {
         Box cached = edit ? null : liveBoxes[widget.ordinal()];
         if (cached != null && cached.target == displayedTarget && cached.locked == locked) return cached;
 
-        FontRenderer font = RangeUi.font(mc);
         HudLayout layout = controls.hudLayouts.get(widget);
+        FontRenderer font = font(layout);
         float requestedScale = layout.size / 100f;
         int availableWidth = (int) (width / requestedScale);
         int availableHeight = (int) (height / requestedScale);

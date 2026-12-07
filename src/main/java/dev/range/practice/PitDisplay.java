@@ -59,7 +59,8 @@ final class PitDisplay {
         if (display.streak < 0) display.streak = tab.streak;
         if (display.streakGold < 0) display.streakGold = tab.streakGold;
         if (display.nick.isEmpty()) display.nick = tab.nick;
-        if (display.megastreak == null) display.megastreak = tab.megastreak;
+        if (display.megastreak == null || display.megastreak.isEmpty() && tab.megastreak != null
+            && !tab.megastreak.isEmpty()) display.megastreak = tab.megastreak;
         if (!display.eventKnown && tab.eventKnown) {
             display.eventKnown = true;
             display.event = tab.event;

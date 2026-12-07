@@ -1,6 +1,7 @@
 package dev.range.practice;
 
 import dev.range.practice.Controls.HudAccent;
+import dev.range.practice.Controls.HudFont;
 import dev.range.practice.Controls.HudLayout;
 import dev.range.practice.Controls.TargetPart;
 import dev.range.practice.PracticeHud.Widget;
@@ -61,6 +62,7 @@ public final class PitItemChecks {
         pitCommands();
         pitIdentity();
         defensiveRecovery();
+        gemmedMystics();
         swapTiming();
         statusNotices();
         featherSwapSignals();
@@ -340,6 +342,21 @@ public final class PitItemChecks {
             "40% equals 4.8 and 8 hearts with 12 and 20 hearts of max health");
     }
 
+    private static void gemmedMystics() {
+        ItemStack sword = item(Items.golden_sword, 0, "Legendary Tier III Sword", "§7Lives: §c3§7/32 §a♦");
+        require(PitItems.mystic(sword) && PitItems.lives(sword) == 3, "gemmed sword with an inline gem marker");
+        ItemStack pants = item(Items.leather_leggings, 0, "Tier III Dyed Pants", "§a◆ §7Lives: §c1/16");
+        require(PitItems.mystic(pants) && PitItems.lowLife(pants, 1), "gemmed pants still report low lives");
+        ItemStack bow = item(Items.bow, 0, "Tier III Bow");
+        NBTTagCompound extra = new NBTTagCompound();
+        extra.setInteger("UpgradeGemsUses", 1);
+        bow.getTagCompound().setTag("ExtraAttributes", extra);
+        require(PitItems.mystic(bow), "gem metadata also identifies a mystic with no lives in its lore");
+        extra.setInteger("UpgradeGemsUses", 0);
+        require(!PitItems.mystic(bow), "a zero gem counter alone does not identify a mystic");
+        require(!PitItems.mystic(item(Items.diamond_sword, 0, "♦ Diamond Sword")), "a decorative gem does not protect ordinary gear");
+    }
+
     private static void swapTiming() {
         PitItems.SwapWindow window = new PitItems.SwapWindow();
         require(!window.ready(9, 8, 2), "delayed swap starts on the first eligible tick");
@@ -356,6 +373,12 @@ public final class PitItemChecks {
                     module.label + " preserves default timing");
             }
         }
+        require(PitItems.clickInterval(0, 0) == 2 && PitItems.clickInterval(0, 4) == 5,
+            "default inventory step interval adapts to latency");
+        require(PitItems.clickInterval(8, 4) == 8 && PitItems.clickInterval(1, 4) == 1,
+            "explicit speed controls the interval between clicks");
+        require(Controls.Option.FEATHER_SWAP_SPEED.sliderValue(0).equals("Default"),
+            "zero displays as the default inventory step interval");
         PitItems.SwapPacing pacing = new PitItems.SwapPacing();
         require(pacing.ready(Controls.Module.VENOM_SWAP, 8, 4), "speed allows the first exchange immediately");
         pacing.record(Controls.Module.VENOM_SWAP, 8);
@@ -383,6 +406,18 @@ public final class PitItemChecks {
             "a local streak count is not an activation");
         require("Beastmode".equals(PitGameplay.ownMegastreak("MEGASTREAK! Beastmode", "Tester", true)),
             "known personal shorthand during an active streak");
+        PitGameplay.MegastreakState state = new PitGameplay.MegastreakState();
+        state.activate("Overdrive");
+        state.updateDisplay("", 2);
+        state.updateDisplay("", 20);
+        require(state.active(), "stale inactive rows cannot undo a personal activation");
+        state.updateDisplay("Overdrive", 21);
+        state.updateDisplay("", 22);
+        state.updateDisplay(null, 23);
+        state.updateDisplay("", 33);
+        require(state.active(), "briefly missing or inactive rows do not reset a known active streak");
+        state.updateDisplay("", 43);
+        require(!state.active(), "sustained inactive rows reset after the display has confirmed the activation");
     }
 
     private static void featherBeastPause() {
@@ -644,6 +679,9 @@ public final class PitItemChecks {
             require(stats.size == 100 && stats.background == 100 && stats.accent == HudAccent.DEFAULT,
                 "older HUD settings use default appearance");
             require(stats.showIcon && stats.showTitle, "older HUD settings show the icon and title");
+            require(stats.visible && stats.font == HudFont.DEFAULT, "older HUD layouts are visible and inherit the font");
+            require(HudFont.MINECRAFT.minecraft(false) && !HudFont.OUTFIT.minecraft(true)
+                && HudFont.DEFAULT.minecraft(true), "widget fonts can override or follow Appearance");
             HudLayout modules = controls.hudLayouts.get(Widget.MODULES);
             require(modules.size == HudLayout.MAX_SIZE && modules.accent == HudAccent.DEFAULT,
                 "invalid appearance falls back or clamps to the supported range");
@@ -652,6 +690,8 @@ public final class PitItemChecks {
             stats.background = 0;
             stats.accent = HudAccent.MINT;
             stats.showIcon = false;
+            stats.visible = false;
+            stats.font = HudFont.MINECRAFT;
             HudLayout target = controls.hudLayouts.get(Widget.TARGET);
             require(target.avatarFrame == 100 && target.targetParts.size() == TargetPart.values().length,
                 "previous profiles show all target parts and the full avatar frame");
@@ -664,6 +704,8 @@ public final class PitItemChecks {
             require(!stats.showIcon && stats.showTitle && target.showIcon && !target.showTitle
                 && target.avatarFrame == 25 && !target.targetParts.contains(TargetPart.ARMOR_BAR),
                 "HUD visibility settings save independently for each widget");
+            require(!stats.visible && stats.font == HudFont.MINECRAFT && target.visible && target.font == HudFont.DEFAULT,
+                "widget visibility and font save independently");
             store.saveProfile("Scaled HUD", controls);
             controls.resetHudLayouts();
             require(controls.hudLayouts.get(Widget.STATS).size == 100, "reset restores the widget size");
@@ -680,6 +722,8 @@ public final class PitItemChecks {
                 && target.avatarFrame == 25 && !target.targetParts.contains(TargetPart.ARMOR_BAR)
                 && target.targetParts.contains(TargetPart.HEALTH_BAR),
                 "profile restores independent HUD visibility settings");
+            require(!stats.visible && stats.font == HudFont.MINECRAFT && target.visible && target.font == HudFont.DEFAULT,
+                "profile restores widget visibility and font");
         } finally {
             Files.deleteIfExists(directory.resolve("profiles").resolve("Scaled HUD.properties"));
             Files.deleteIfExists(directory.resolve("profiles"));

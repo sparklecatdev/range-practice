@@ -53,7 +53,7 @@ import java.util.UUID;
 @Mod(modid = "rangepractice", name = "Range Practice", version = RangePractice.VERSION,
     acceptedMinecraftVersions = "[1.8.9]", clientSideOnly = true)
 public final class RangePractice {
-    static final String VERSION = "1.6.12";
+    static final String VERSION = "1.6.13";
     final Controls controls = new Controls();
     final UpdateChecker updates = new UpdateChecker();
     SettingsStore store;
@@ -306,6 +306,10 @@ public final class RangePractice {
         if (mc.currentScreen != null || mc.thePlayer == null || !mc.inGameHasFocus) {
             return;
         }
+        if (engine.inPitWorld() && Keyboard.getEventKeyState()
+            && Keyboard.getEventKey() == mc.gameSettings.keyBindDrop.getKeyCode()) {
+            suppressInput(Keyboard.getEventKey());
+        }
         if (menu.isPressed()) {
             mc.displayGuiScreen(new ConsoleScreen(this));
             return;
@@ -514,7 +518,7 @@ public final class RangePractice {
             && (mc.currentScreen == null || mc.currentScreen instanceof GuiChat
                 || mc.currentScreen instanceof ConsoleScreen || mc.currentScreen instanceof AccentPickerScreen)
             && !mc.gameSettings.hideGUI) {
-            hud.draw(event.resolution.getScaledWidth(), event.resolution.getScaledHeight(), null);
+            hud.draw(event.resolution.getScaledWidth(), event.resolution.getScaledHeight(), null, null);
         }
     }
 
