@@ -181,7 +181,6 @@ final class Controls {
         AUTO_SPRINT(Page.MOVEMENT, "Sprint", "Sprint automatically when moving forward."),
         NO_JUMP_DELAY(Page.MOVEMENT, "No Jump Delay", "Remove the client delay between held jumps."),
         FREE_CAM(Page.MOVEMENT, "Free Cam", "Move the local camera with movement, jump, and sneak controls."),
-        LAUNCHER(Page.MOVEMENT, "Launcher Disabler", "Crouch briefly on gold-backed pressure plates."),
         TELEBOW_ROTATION(Page.MOVEMENT, "Telebow No Rotate", "Restore facing on a recent Telebow landing."),
         FAST_PLACE(Page.WORLD, "Fast Place", "Shorten the use delay while placing blocks."),
         CAKE_CLICKER(Page.WORLD, "Cake Clicker", "Use a cake under the crosshair every tick while Use is held."),
@@ -237,7 +236,6 @@ final class Controls {
         NEAR_FOCUS(Page.RENDER, "Near Focus", "Do not render players outside the chosen distance."),
         FPS_BOOSTER(Page.RENDER, "FPS Booster", "Use minimal particles, fast graphics, and shorter render distance."),
         DAMAGE_COUNTER(Page.RENDER, "Damage Counter", "Show observed hit damage and enchant damage reported by the server."),
-        KILL_EFFECTS(Page.RENDER, "Kill Effects", "Play local sounds and particles on hits and confirmed kills."),
         LOBBY_COUNT(Page.RENDER, "Lobby Count", "Display the number of players in tab."),
         MID_COUNT(Page.RENDER, "Mid Player Count", "Count players inside the ring marked with /pittools ring."),
         PLAYER_GROUPS(Page.RENDER, "Player Lists", "List visible friends, enemies, Regularity, Venom, and Dark users."),
@@ -397,11 +395,15 @@ final class Controls {
         BULLET_MAX_DELAY(Module.BULLET_TIME, "Max restore delay (ms)", 0, 1500, 250),
         BULLET_MIN_DELAY(Module.BULLET_TIME, "Min restore delay (ms)", 0, 1500, 100),
         MYSTIC_LIVES(Module.LOW_LIFE, "Highlight at or below (lives)", 0, 20, 5),
+        POTION_DIRECTION(Module.POTION_HUD, "Layout", 0, 1, 0, "Vertical", "Horizontal"),
         ARMOR_DIRECTION(Module.HUD_ARMOR, "Layout", 0, 1, 0, "Vertical", "Horizontal"),
         COORDS_DIRECTION(Module.HUD_COORDS, "Layout", 0, 1, 0, "Vertical", "Horizontal"),
         SESSION_API(Module.STAT_TRACKER, "PitPanda and PitMart lookup", 0, 1, 0, "Off", "On"),
         FOX_LOBBY_CAPACITY(Module.LOBBY_COUNT, "Lobby capacity", 1, 150, 81),
         EVENT_FEED(Module.EVENT_LIST, "Foxtrot event feed", 0, 1, 0, "Off", "On"),
+        SPRINT_TOGGLE(Module.AUTO_SPRINT, "Toggle sprint", 0, 1, 1, "Off", "On"),
+        SPRINT_WTAP_FIX(Module.AUTO_SPRINT, "W-Tap compatibility", 0, 1, 1, "Off", "On"),
+        SPRINT_FLY_MULTIPLIER(Module.AUTO_SPRINT, "Creative flight multiplier", 1, 10, 4, 2),
         SPRINT_SNEAK(Module.AUTO_SPRINT, "Toggle sneak in singleplayer or as operator", 0, 1, 0, "Off", "On"),
         SPRINT_FLY(Module.AUTO_SPRINT, "Creative flight boost", 0, 1, 0, "Off", "On"),
         AURA_HEALTH(Module.AUTO_AURA_ITEM, "Use at (% max health)", 1, 9, 7, true),
@@ -514,6 +516,8 @@ final class Controls {
         LOCK_SLOT_9(Module.SLOT_LOCK, "Lock slot 9", 0, 1, 0, "Off", "On"),
         CONSUMABLE_HEALTH(Module.AUTO_GHEAD, "Use at (% max health)", 1, 9, 5, true),
         STEAK_HEALTH(Module.AUTO_STEAK, "Use at (% max health)", 1, 9, 5, true),
+        EGG_PAUSE_BEAST(Module.AUTO_HEAL_EGG, "Pause during Beast", 0, 1, 0, "Off", "On"),
+        NON_HIGHLIGHTER_BYPASS(Module.NON_HIGHLIGHTER, "Bypass Anti Bot", 0, 1, 0, "Off", "On"),
         HEAL_EGG_HEALTH(Module.AUTO_HEAL_EGG, "Select at (% max health)", 1, 9, 5, true),
         POTATO_HEALTH(Module.AUTO_POTATO, "Use at (% max health)", 1, 9, 5, true),
         PROXIMITY_RANGE(Module.PROXIMITY, "Alert range", 4, 40, 12),
@@ -636,6 +640,7 @@ final class Controls {
     MenuSize menuSize = MenuSize.STANDARD;
     MenuAccent menuAccent = MenuAccent.BLUE;
     Integer customMenuAccent;
+    String clickWhitelist = "swords,axes,pickaxes";
     boolean menuDescriptions;
     int panelOpacity = 100;
     int backdropOpacity = 54;
@@ -655,6 +660,11 @@ final class Controls {
             values.put(option, option.initial);
         }
         resetHudLayouts();
+    }
+
+    int foxtrotColor(String key, int fallback) {
+        Integer color = RangeUi.parseHexColor(pitPreferences.getProperty("foxtrot." + key));
+        return color == null ? fallback : color;
     }
 
     int espColor(EspGroup group) {

@@ -39,20 +39,9 @@ public class PotionHUD extends DraggableHUD {
         MapDetectionHandler.updateMap();
         FontRenderer fr = hudFont;
         int currentY = 5;
-        int maxWidth = 0;
-
-        // Calculate dimensions first
-        for (PotionEffect effect : effects) {
-            Potion potion = Potion.potionTypes[effect.getPotionID()];
-            String name = net.minecraft.client.resources.I18n.format(potion.getName());
-            if (effect.getAmplifier() == 1) name += " II";
-            else if (effect.getAmplifier() == 2) name += " III";
-            int w = 18 + fr.getStringWidth(name);
-            if (w > maxWidth) maxWidth = w;
-        }
-
-        this.width = Math.max(80, maxWidth + 10);
-        this.height = (effects.size() * 20) + 5;
+        int currentX = 0;
+        this.width = 0;
+        this.height = isHorizontal ? 25 : effects.size() * 20 + 5;
 
         for (PotionEffect effect : effects) {
             Potion potion = Potion.potionTypes[effect.getPotionID()];
@@ -75,14 +64,17 @@ public class PotionHUD extends DraggableHUD {
 
                 GlStateManager.scale(0.7f, 0.7f, 1.0f);
                 net.minecraft.client.gui.Gui gui = new net.minecraft.client.gui.Gui();
-                gui.drawTexturedModalRect((int)(5 / 0.7f), (int)(currentY / 0.7f) + 2, iconX, iconY, 18, 18);
+                gui.drawTexturedModalRect((int)((currentX + 5) / 0.7f), (int)(currentY / 0.7f) + 2, iconX, iconY, 18, 18);
                 GlStateManager.popMatrix();
             }
 
-            drawText(fr, name, 20, currentY, nameColor);
-            drawText(fr, duration, 20, currentY + 9, durationColor);
+            drawText(fr, name, currentX + 20, currentY, nameColor);
+            drawText(fr, duration, currentX + 20, currentY + 9, durationColor);
 
-            currentY += 20;
+            int cellWidth = Math.max(80, Math.max(fr.getStringWidth(name), fr.getStringWidth(duration)) + 28);
+            this.width = Math.max(this.width, currentX + cellWidth);
+            if (isHorizontal) currentX += cellWidth;
+            else currentY += 20;
         }
     }
 

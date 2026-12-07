@@ -377,7 +377,8 @@ final class PitCombat {
     }
 
     private boolean eggEligible() {
-        return on(Module.AUTO_HEAL_EGG) && player().getHealth() < player().getMaxHealth()
+        return on(Module.AUTO_HEAL_EGG) && !mod.pit.pauseDuringBeast(Option.EGG_PAUSE_BEAST)
+            && player().getHealth() < player().getMaxHealth()
             && atHealth(player(), value(Option.HEAL_EGG_HEALTH));
     }
 
@@ -1070,10 +1071,6 @@ final class PitCombat {
             if (pendingVenomCadence > 0) {
                 venomHits = ((venomCadence == pendingVenomCadence ? venomHits : 0) + 1) % pendingVenomCadence;
                 venomCadence = pendingVenomCadence;
-            }
-            if (on(Module.KILL_EFFECTS)) {
-                player().playSound("random.orb", .22f, 1.7f);
-                player().onCriticalHit(target);
             }
         }
         if (lost > 0) {

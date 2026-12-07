@@ -61,7 +61,8 @@ public final class PitItems {
     private static final int HOTBAR_SWAP = 2;
     private static final String[] ITEM_ID_FIELDS = {"item_uuid", "uuid", "UUID"};
     private static final Pattern ALIAS_FORMAT = Pattern.compile("(?i)&([0-9a-fk-or])");
-    private static final Pattern LIVES = Pattern.compile("^(?:lives?\\s*:\\s*(\\d{1,3})(?:\\s*/\\s*\\d{1,3})?|(\\d{1,3})\\s*/\\s*\\d{1,3}\\s+lives?)$",
+    private static final Pattern LIVES = Pattern.compile(
+        "^(?:(?:remaining lives?|lives?(?: remaining)?)\\s*[:：]\\s*(\\d{1,3})(?:\\s*/\\s*\\d{1,3})?|(\\d{1,3})\\s*/\\s*\\d{1,3}\\s+lives?(?: remaining)?)$",
         Pattern.CASE_INSENSITIVE);
     private static final Pattern LEGACY_ENCHANT = Pattern.compile("([A-Za-z][A-Za-z '’-]{1,26}) (I{1,3}|IV|V)");
     private static final Pattern ENCHANT = Pattern.compile("(?:RARE!\\s*)?[A-Za-z][A-Za-z '’!&:\\-]{1,36} (?:III|II|I|IV|V)");
@@ -187,7 +188,25 @@ public final class PitItems {
                 return Integer.parseInt(matcher.group(1) == null ? matcher.group(2) : matcher.group(1));
             }
         }
+        if (stack != null && stack.hasTagCompound()) {
+            NBTTagCompound tag = stack.getTagCompound();
+            int stored = storedLives(tag.getCompoundTag("ExtraAttributes"));
+            return stored < 0 ? storedLives(tag) : stored;
+        }
         return -1;
+    }
+
+    private static int storedLives(NBTTagCompound tag) {
+        if (tag.hasKey("Lives", 99)) return Math.max(-1, tag.getInteger("Lives"));
+        if (tag.hasKey("lives", 99)) return Math.max(-1, tag.getInteger("lives"));
+        return -1;
+    }
+
+    static boolean lowLife(ItemStack stack, int threshold) {
+        if (stack == null || !(stack.getItem() instanceof ItemArmor || stack.getItem() instanceof ItemSword
+            || stack.getItem() instanceof ItemBow)) return false;
+        int remaining = lives(stack);
+        return remaining >= 0 && remaining <= threshold;
     }
 
     static boolean hasEnchant(ItemStack stack, String enchant) {
@@ -935,7 +954,8 @@ public final class PitItems {
 
     @SubscribeEvent
     public void onInventoryRender(GuiScreenEvent.DrawScreenEvent.Post event) {
-        if (!(event.gui instanceof GuiContainer) || (!active(Module.LOW_LIFE) && !active(Module.SLOT_LOCK))) {
+        boolean highlight = active(Module.LOW_LIFE);
+        if (!(event.gui instanceof GuiContainer) || mc.thePlayer == null || (!highlight && !active(Module.SLOT_LOCK))) {
             return;
         }
         GuiContainer gui = (GuiContainer) event.gui;
@@ -949,14 +969,30 @@ public final class PitItems {
                 if (locked(slot)) {
                     Gui.drawRect(x, y, x + 16, y + 1, controls.accentColor());
                 }
-                if (slot != gui.getSlotUnderMouse()) {
-                    dev.range.practice.foxtrot.Render.LowLifeMystic.instance.checkAndDraw(slot.getStack(), x, y);
-                }
+                if (highlight && lowLife(slot.getStack(), controls.value(Option.MYSTIC_LIVES))) markLowLife(x, y);
             }
         } catch (ReflectiveOperationException | RuntimeException error) {
             mod.warn("Inventory highlights unavailable", error);
             controls.enabled.put(Module.LOW_LIFE, false);
         }
+    }
+
+    @SubscribeEvent
+    public void onHotbarRender(RenderGameOverlayEvent.Post event) {
+        if (event.type != RenderGameOverlayEvent.ElementType.HOTBAR || mc.thePlayer == null
+            || mc.thePlayer.isSpectator() || mc.gameSettings.hideGUI || mc.currentScreen instanceof GuiContainer
+            || !active(Module.LOW_LIFE)) return;
+        int x = event.resolution.getScaledWidth() / 2 - 90;
+        int y = event.resolution.getScaledHeight() - 19;
+        int threshold = controls.value(Option.MYSTIC_LIVES);
+        for (int slot = 0; slot < 9; slot++) {
+            if (lowLife(mc.thePlayer.inventory.getStackInSlot(slot), threshold)) markLowLife(x + 2 + slot * 20, y);
+        }
+    }
+
+    private static void markLowLife(int x, int y) {
+        Gui.drawRect(x, y, x + 16, y + 16, 0x36ff3636);
+        RangeUi.corners(x, y, 16, 16, 5, 1, 0xffff5555);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

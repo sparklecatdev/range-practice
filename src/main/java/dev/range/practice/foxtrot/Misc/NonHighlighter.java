@@ -1,6 +1,7 @@
 package dev.range.practice.foxtrot.Misc;
 
 import dev.range.practice.foxtrot.Handler.MapDetectionHandler;
+import dev.range.practice.foxtrot.RangePracticeHooks;
 import dev.range.practice.foxtrot.Render.RenderUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
@@ -32,7 +33,8 @@ public class NonHighlighter {
         if (!enabled || mc.thePlayer == null || mc.theWorld == null || !MapDetectionHandler.isInPit()) return;
 
         for (EntityPlayer player : mc.theWorld.playerEntities) {
-            if (player == mc.thePlayer || player.isDead || player.getHealth() <= 0 || player.isInvisible()) continue;
+            if (player == mc.thePlayer || !player.isEntityAlive() || player.isInvisible() || player.isSpectator()
+                || !RangePracticeHooks.nonHighlightAllowed.test(player)) continue;
             if (Math.abs(player.posX) > 25 || Math.abs(player.posZ) > 25) continue;
             float hp = player.getHealth();
             if (hp > HIGHLIGHT_HP_THRESHOLD) continue;

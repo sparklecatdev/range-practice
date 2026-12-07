@@ -30,7 +30,6 @@ import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.ChatComponentText;
-import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.util.MovingObjectPosition;
@@ -153,7 +152,7 @@ public final class PitGameplay {
     private boolean knowsStreakGold;
     private String streakServer = "", megastreak = "";
     private boolean reachedMilestone;
-    private boolean wasDead, paparazziNotified, reconnectTried, manualSneak;
+    private boolean wasDead, paparazziNotified, reconnectTried;
     private long pinUntil, nextCommand, nextWarp, nextIdle, activeUntil, nextFeatherSwap;
     long venomUntil;
     private float idleYaw, idlePitch;
@@ -218,7 +217,7 @@ public final class PitGameplay {
             nextWarp = 0;
             nextDenick = 0;
             partyInvite = null;
-            paparazziNotified = wasDead = manualSneak = false;
+            paparazziNotified = wasDead = false;
             events.clear();
             menuEvents.clear();
             eventMenu = null;
@@ -261,7 +260,6 @@ public final class PitGameplay {
             paparazziNotified = false;
         }
         if (dead || mc.thePlayer.isSpectator() || mc.currentScreen != null || mod.overlay.cameraActive() || !mc.inGameHasFocus) {
-            clearSneak();
             return;
         }
         if (featherSwap(now)) return;
@@ -321,18 +319,6 @@ public final class PitGameplay {
             && mc.playerController.onPlayerRightClick(mc.thePlayer, mc.theWorld, held, hit.getBlockPos(), hit.sideHit, hit.hitVec)) {
             mc.thePlayer.swingItem();
         }
-        BlockPos feet = new BlockPos(mc.thePlayer);
-        Block plate = world.getBlockState(feet).getBlock();
-        boolean launchpad = on(Module.LAUNCHER)
-            && (plate == Blocks.light_weighted_pressure_plate || plate == Blocks.heavy_weighted_pressure_plate
-                || plate == Blocks.stone_pressure_plate)
-            && world.getBlockState(feet.down()).getBlock() == Blocks.gold_block;
-        if (launchpad && !mc.gameSettings.keyBindSneak.isKeyDown()) {
-            net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), true);
-            manualSneak = true;
-        } else if (!launchpad) {
-            clearSneak();
-        }
     }
 
     private void fastPlace() {
@@ -353,14 +339,6 @@ public final class PitGameplay {
                 noUseField = true;
                 mod.warn("Place delay unavailable", error);
             }
-        }
-    }
-
-    private void clearSneak() {
-        if (manualSneak) {
-            int key = mc.gameSettings.keyBindSneak.getKeyCode();
-            net.minecraft.client.settings.KeyBinding.setKeyBindState(key, RangePractice.physical(mc.gameSettings.keyBindSneak));
-            manualSneak = false;
         }
     }
 
@@ -544,13 +522,6 @@ public final class PitGameplay {
                     chatKillGold += received;
                 }
             }
-            if (on(Module.KILL_EFFECTS)) {
-                mc.thePlayer.playSound("random.levelup", .55f, 1.25f);
-                for (int i = 0; i < 8; i++) {
-                    world.spawnParticle(EnumParticleTypes.VILLAGER_HAPPY, mc.thePlayer.posX + (i % 3 - 1) * .45,
-                        mc.thePlayer.posY + 1.5 + i * .07, mc.thePlayer.posZ + (i / 3 - 1) * .45, 0, .1, 0);
-                }
-            }
         }
         Matcher reported = LIFESTEAL.matcher(line);
         if (reported.matches()) {
@@ -703,7 +674,7 @@ public final class PitGameplay {
 
     private boolean featherSwap(long now) {
         if (!on(Module.FEATHER_SWAP) || mod.combat.paused() || mc.thePlayer.isUsingItem() || now < nextFeatherSwap
-            || value(Option.FEATHER_PAUSE_BEAST) == 1 && beastActive(display, events, now)) {
+            || pauseDuringBeast(Option.FEATHER_PAUSE_BEAST)) {
             return false;
         }
         ItemStack stored = mc.thePlayer.inventory.getStackInSlot(FEATHER_STORAGE);
@@ -717,6 +688,10 @@ public final class PitGameplay {
             return true;
         }
         return false;
+    }
+
+    boolean pauseDuringBeast(Option option) {
+        return value(option) == 1 && world != null && world == mc.theWorld && beastActive(display, events, now());
     }
 
     static boolean beastActive(PitDisplay display, Map<String, Long> events, long now) {

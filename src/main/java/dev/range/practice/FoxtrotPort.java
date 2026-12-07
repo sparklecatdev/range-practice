@@ -16,7 +16,6 @@ import dev.range.practice.foxtrot.Misc.EnchantNames;
 import dev.range.practice.foxtrot.Misc.NonHighlighter;
 import dev.range.practice.foxtrot.Misc.RingHelper;
 import dev.range.practice.foxtrot.RangePracticeHooks;
-import dev.range.practice.foxtrot.Render.LowLifeMystic;
 import dev.range.practice.foxtrot.Render.PitESP;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.boss.BossStatus;
@@ -38,6 +37,7 @@ final class FoxtrotPort {
     private final Controls controls;
     private final EnumMap<Widget, DraggableHUD> widgets = new EnumMap<>(Widget.class);
     private World world;
+    private String appliedClickWhitelist;
 
     FoxtrotPort(Minecraft mc, RangePractice mod) {
         this.mc = mc;
@@ -48,7 +48,8 @@ final class FoxtrotPort {
         RangePracticeHooks.realPlayer = player -> player != mc.thePlayer && !player.isSpectator() && player.getUniqueID().version() != 2
             && !mod.engine.hideBot(player);
         RangePracticeHooks.hotbarLocked = mod.items::locked;
-        RangePracticeHooks.lives = PitItems::lives;
+        RangePracticeHooks.nonHighlightAllowed = player -> selected(Option.NON_HIGHLIGHTER_BYPASS)
+            || !mod.engine.filteredBot(player);
         RangePracticeHooks.attackAllowed = entity -> !(entity instanceof EntityPlayer)
             || RangePracticeHooks.realPlayer.test((EntityPlayer) entity);
         RangePracticeHooks.featureEnabled = this::featureEnabled;
@@ -135,6 +136,10 @@ final class FoxtrotPort {
         AutoClicker.holdToClick = selected(Option.CLICK_HOLD);
         AutoClicker.breakBlocks = selected(Option.CLICK_BREAK_BLOCKS);
         AutoClicker.limitItems = selected(Option.CLICK_LIMIT_ITEMS);
+        if (!controls.clickWhitelist.equals(appliedClickWhitelist)) {
+            appliedClickWhitelist = controls.clickWhitelist;
+            AutoClicker.itemWhitelist = Arrays.asList(appliedClickWhitelist.split(","));
+        }
         AutoClicker.weaponOnly = selected(Option.CLICK_WEAPON);
         AutoClicker.targetOnly = selected(Option.CLICK_TRIGGER);
         AutoClicker.miningDelay = controls.value(Option.CLICK_BREAK_DELAY);
@@ -176,13 +181,12 @@ final class FoxtrotPort {
         PitESP.espRaffleTickets = pitEsp && selected(Option.ESP_TICKETS);
         PitESP.espMystics = pitEsp && selected(Option.ESP_MYSTICS);
         EnchantNames.enabled = pit && controls.active(Module.ENCHANT_NAMES);
-        LowLifeMystic.enabled = pit && controls.active(Module.LOW_LIFE);
-        LowLifeMystic.maxLives = controls.value(Option.MYSTIC_LIVES);
         NonHighlighter.enabled = pit && controls.active(Module.NON_HIGHLIGHTER);
         RingHelper.enabled = pit && controls.active(Module.RING_HELPER);
         RingHelper.preventMisplace = selected(Option.RING_GUARD);
         RingHelper.renderRing = RingHelper.enabled && mod.pit.ring() == null;
 
+        PotionHUD.instance.isHorizontal = selected(Option.POTION_DIRECTION);
         ArmorHUD.instance.isHorizontal = selected(Option.ARMOR_DIRECTION);
         CoordsHUD.instance.isHorizontal = selected(Option.COORDS_DIRECTION);
         BossBarModule.enabled = controls.active(Module.HUD_BOSS);
@@ -205,6 +209,9 @@ final class FoxtrotPort {
             if (!sprintInput && sprint.sneakToggled) resetBinding(mc.gameSettings.keyBindSneak);
         }
         sprint.enabled = sprintInput;
+        sprint.toggleSprint = selected(Option.SPRINT_TOGGLE);
+        sprint.wTapFix = selected(Option.SPRINT_WTAP_FIX);
+        sprint.flyBoostAmount = controls.decimalValue(Option.SPRINT_FLY_MULTIPLIER);
         sprint.toggleSneak = selected(Option.SPRINT_SNEAK);
         sprint.flyBoost = selected(Option.SPRINT_FLY);
         sprint.cancelInvisible = selected(Option.SPRINT_CANCEL_INVIS);

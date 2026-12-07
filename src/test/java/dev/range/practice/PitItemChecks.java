@@ -52,6 +52,7 @@ public final class PitItemChecks {
         consumables();
         foxtrotMath();
         enchantments();
+        lowLifeHighlight();
         gearIdentity();
         venomAndArmageddonGear();
         incomingHitAttribution();
@@ -180,6 +181,23 @@ public final class PitItemChecks {
         require(PitCombat.uniqueSwing(swings, 10) == null, "a second plausible melee swing makes attribution ambiguous");
         swings.put("other", 12);
         require("dark".equals(PitCombat.uniqueSwing(swings, 10)), "swings outside the hit window are ignored");
+    }
+
+    private static void lowLifeHighlight() {
+        ItemStack loreOnly = item(Items.leather_leggings, 0, "Mystic test pants", "§7Lives: §a3§7/§a10");
+        require(PitItems.lowLife(loreOnly, 3) && !PitItems.lowLife(loreOnly, 2),
+            "lore-only mystics highlight at the configured threshold without Foxtrot tags");
+        require(PitItems.lowLife(item(Items.bow, 0, "Mystic Bow", "Remaining lives: 2/10"), 2),
+            "alternate remaining-life headers work");
+        require(!PitItems.lowLife(item(Items.paper, 0, "Annotation", "Lives: 2/10"), 5),
+            "unrelated items are not highlighted");
+        ItemStack tagged = new ItemStack(Items.golden_sword);
+        NBTTagCompound extra = new NBTTagCompound();
+        extra.setInteger("MaxLives", 10);
+        tagged.setTagInfo("ExtraAttributes", extra);
+        require(!PitItems.lowLife(tagged, 10), "maximum lives alone are not remaining lives");
+        extra.setInteger("Lives", 4);
+        require(PitItems.lowLife(tagged, 4), "structured remaining lives work without lore");
     }
 
     private static void gearIdentity() {

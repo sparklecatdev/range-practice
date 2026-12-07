@@ -5,6 +5,9 @@ import dev.range.practice.Controls.Module;
 import dev.range.practice.Controls.Option;
 import dev.range.practice.Controls.TargetPart;
 import dev.range.practice.foxtrot.Hud.DraggableHUD;
+import dev.range.practice.foxtrot.Hud.CoordsHUD;
+import dev.range.practice.foxtrot.Hud.PlayerCounterHUD;
+import dev.range.practice.foxtrot.Hud.PotionHUD;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.gui.FontRenderer;
@@ -193,6 +196,7 @@ final class PracticeHud {
             drawInfo(font, widget, box, layout);
             int bodyY = layout.hasHeader() ? BODY_WITH_HEADER : BODY_WITHOUT_HEADER;
             GlStateManager.translate(box.x + 8, box.y + bodyY, 0);
+            applyImportedColors(widget);
             imported.render(font, RangeUi.accentText(layout.accentColor(controls)));
             GlStateManager.color(1, 1, 1, 1);
             if (imported.height() == 0) {
@@ -202,6 +206,21 @@ final class PracticeHud {
             GlStateManager.popMatrix();
         }
         return box;
+    }
+
+    private void applyImportedColors(Widget widget) {
+        switch (widget) {
+            case FOX_COORDS:
+                CoordsHUD.axisColor = controls.foxtrotColor("coordsAxisColor", 0xffff5555);
+                return;
+            case FOX_COUNT:
+                PlayerCounterHUD.countColor = controls.foxtrotColor("playerCounterCountColor", 0xffaaaaaa);
+                return;
+            case FOX_POTIONS:
+                PotionHUD.durationColor = controls.foxtrotColor("potionDurationColor", 0xffaaaaaa);
+                return;
+            default:
+        }
     }
 
     private Box importedBox(Widget widget, DraggableHUD imported,

@@ -43,7 +43,7 @@ import java.util.UUID;
 @Mod(modid = "rangepractice", name = "Range Practice", version = RangePractice.VERSION,
     acceptedMinecraftVersions = "[1.8.9]", clientSideOnly = true)
 public final class RangePractice {
-    static final String VERSION = "1.6.9";
+    static final String VERSION = "1.6.10";
     final Controls controls = new Controls();
     final UpdateChecker updates = new UpdateChecker();
     SettingsStore store;
@@ -59,6 +59,7 @@ public final class RangePractice {
     private Minecraft mc;
     private KeyBinding menu;
     private KeyBinding pickPlayer;
+    private KeyBinding editHud;
     private KeyBinding lockTarget, pauseCombat;
     private boolean openStreakSettings;
     private boolean updateNoticeShown;
@@ -89,6 +90,7 @@ public final class RangePractice {
         pickPlayer = new KeyBinding("Pick Player", Keyboard.KEY_P, "Range Practice");
         ClientRegistry.registerKeyBinding(menu);
         ClientRegistry.registerKeyBinding(pickPlayer);
+        editHud = pitKey("Edit Range Practice HUD", Keyboard.KEY_NONE);
         lockTarget = pitKey("Lock Combat Target", Keyboard.KEY_F7);
         pauseCombat = pitKey("Pause Combat Automation", Keyboard.KEY_F8);
         ClientCommandHandler.instance.registerCommand(new CommandBase() {
@@ -196,6 +198,10 @@ public final class RangePractice {
         }
         if (menu.isPressed()) {
             mc.displayGuiScreen(new ConsoleScreen(this));
+            return;
+        }
+        if (editHud.isPressed()) {
+            mc.displayGuiScreen(new HudScreen(this, new ConsoleScreen(this)));
             return;
         }
         if (pickPlayer.isPressed() && !Keyboard.isRepeatEvent()) {
@@ -419,6 +425,7 @@ public final class RangePractice {
     String reservedKey(int key, boolean bindingVenomPanic) {
         if (isMenuKey(key)) return "Open Range Practice";
         if (key == pickPlayer.getKeyCode()) return "Pick Player";
+        if (key != 0 && key == editHud.getKeyCode()) return "Edit Range Practice HUD";
         if (key == lockTarget.getKeyCode()) return "Lock Combat Target";
         if (key == pauseCombat.getKeyCode()) return "Pause Combat Automation";
         if (!bindingVenomPanic && key != 0 && key == controls.venomPanicKey) return "Venom Panic Restore";

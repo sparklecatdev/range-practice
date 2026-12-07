@@ -11,16 +11,18 @@ Use either of these Minecraft 1.8.9 profiles.
 
 Put the standalone Range Practice JAR in the profile's `mods` folder. Open it in a world with **Right Bracket** by default, or use your existing **Open Range Practice** binding in Minecraft Controls. [GitHub Releases](https://github.com/sparklecatdev/range-practice/releases/latest)
 
-Foxtrot and OpenVape Linux run as separate mods. Use `/fx hud` for Foxtrot and **Right Shift** for OpenVape, unless their bindings have been changed. Upgrading from the combined JAR requires replacing that JAR with the separate Range Practice and Foxtrot JARs. Existing settings and profiles still load. Only the remaining Range Practice modules can be enabled from its menu.
+Range Practice includes its Foxtrot HUDs and Pit modules in the standalone JAR. OpenVape Linux runs separately. Open the HUD editor from the Range Practice menu or bind **Edit Range Practice HUD** in Minecraft Controls.
 
 ## Pit multiplayer
 
 - On your Pit server, open Range Practice and choose **Settings → Pit Multiplayer → Enable**. The selected server is saved across restarts and profile changes. Enable the modules you want and close the menu to use them in game.
-- Auto Use matches named Pit consumables in the hotbar at the configured health thresholds. AutoEgg selects a ready First-Aid Egg once per low-health stretch for manual use. It returns to your previous slot after use or recovery, or leaves your selection in place if you switch slots yourself. The cooldown HUD estimates timers after the inventory reflects a use, and labels Aura of Protection’s duration as protection time. [Hypixel’s Tryhard Patch](https://hypixel.net/threads/the-pit-1-0-5-tryhard-patch.4667681/) · [Bonk Patch](https://hypixel.net/threads/the-pit-1-0-6-bonk-patch.4838497/)
+- Auto Use matches named Pit consumables in the hotbar at the configured health thresholds. AutoEgg selects a ready First-Aid Egg once per low-health stretch for manual use. Enable **Pause during Beast** to suspend selection during the Beast major event. It returns to your previous slot after use, recovery, or a Beast pause, or leaves your selection in place if you switch slots yourself. The cooldown HUD estimates timers after the inventory reflects a use, and labels Aura of Protection’s duration as protection time. [Hypixel’s Tryhard Patch](https://hypixel.net/threads/the-pit-1-0-5-tryhard-patch.4667681/) · [Bonk Patch](https://hypixel.net/threads/the-pit-1-0-6-bonk-patch.4838497/)
 - AutoStreak, Streak Info, streak history, kill-triggered scripts, and First-Aid Egg cooldown estimates read your streak from the sidebar or tab display when available. The displayed streak retains decimals. Whole-point increases feed kill-triggered actions. Practice Stats and Paparazzi use the sidebar's active event and remaining time when available. Chat notices remain a fallback.
 - Enable **Target HUD** in Render to see the health, armor, and distance reported by the client for the player under your crosshair.
 - **World → Anti Bot** filters players with version 2 UUIDs, as Foxtrot’s NameTags does, and players labeled `[NPC]` or `[Simulated]`. The bot filter applies to targeting, the Target HUD, and the player lists. You can also filter teammates by server team or name color. Use **Auto-Detect color** to read your name color, or turn it off and select **Your team color**. **Recolor visuals** applies team colors to the Target HUD and the player lists when **Teams by color** is on.
-- **Render → Player ESP** outlines other players in white by default, alongside friends, enemies, and scoreboard teammates. Use each row’s toggle and the color swatches for **Friends**, **Enemies**, and **Other players** to customize the view. Anti Bot filters all four categories.
+- **Render → Player ESP** outlines other players in white by default, alongside friends, enemies, and scoreboard teammates. Use each row’s toggle and the color swatches for **Friends**, **Enemies**, and **Other players** to customize the view. Anti Bot filters all four categories. **Non Highlighter → Bypass Anti Bot** applies only to Non Highlighter.
+
+- **Low-life Highlight** marks equipped or stored mystics at or below the configured lives threshold in the hotbar and inventory.
 
 ### Pit setup
 
