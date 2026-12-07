@@ -5,7 +5,9 @@ import dev.range.practice.Controls.Option;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiIngame;
+import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
@@ -30,6 +32,7 @@ import net.minecraft.potion.PotionEffect;
 import net.minecraft.util.StringUtils;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.world.World;
+import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
@@ -41,6 +44,7 @@ import org.lwjgl.input.Mouse;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
@@ -90,6 +94,8 @@ public final class PitItems {
     private final EnumMap<Module, SwapWindow> swapWindows = new EnumMap<>(Module.class);
     private final SwapPacing hotbarPacing = new SwapPacing();
     private InventoryMove inventoryMove;
+    private GuiContainer recoveryScreen;
+    private final BitSet blockedMouseButtons = new BitSet();
     private final EnumMap<Module, PendingSwap> pendingSwaps = new EnumMap<>(Module.class);
     private Field highlightedItem, highlightTicks;
     private GuiIngame aliasHud;
@@ -97,7 +103,8 @@ public final class PitItems {
     private ItemStack preparedSource, preparedHighlight;
     private boolean highlightUnavailable;
     private java.lang.reflect.Field guiLeft, guiTop, guiWidth, guiHeight;
-    private java.lang.reflect.Field dragSlots, dragging, doubleClick, lastClickTime, shiftClicked, touchSlot, ignoreMouseUp;
+    private Field dragSlots, dragging, doubleClick, lastClickTime, shiftClicked, touchSlot, ignoreMouseUp;
+    private Field eventButton, touchCount, draggedStack;
 
     PitItems(Minecraft mc, RangePractice mod) {
         this.mc = mc;
@@ -446,10 +453,15 @@ public final class PitItems {
             timingWorld = mc.theWorld;
             swapWindows.clear();
             hotbarPacing.clear();
+            if (inventoryMove != null) inventoryMove.releaseInput();
             inventoryMove = null;
+            recoveryScreen = null;
+            blockedMouseButtons.clear();
             openedInventory = null;
             inventoryOwner = null;
             pendingSwaps.clear();
+        } else if (recoveryScreen != null && !recoveringCursor(recoveryScreen)) {
+            recoveryScreen = null;
         }
     }
 
@@ -457,6 +469,9 @@ public final class PitItems {
         if (inventoryMove != null) {
             inventoryMove.tick();
             if (inventoryMove != null) return;
+        }
+        for (int button = blockedMouseButtons.nextSetBit(0); button >= 0; button = blockedMouseButtons.nextSetBit(button + 1)) {
+            if (!Mouse.isButtonDown(button)) blockedMouseButtons.clear(button);
         }
         if (openedInventory != null && clientTick >= closeInventoryAt) {
             if (mc.currentScreen == openedInventory && mc.thePlayer == inventoryOwner
@@ -494,6 +509,20 @@ public final class PitItems {
         if (!window.ready(reason, clientTick, delay)) return false;
         swapWindows.remove(module);
         return true;
+    }
+
+    boolean inventoryInputLocked() {
+        return inventoryMove != null && inventoryMove.ownsScreen();
+    }
+
+    boolean cursorNeedsPlacement() {
+        return recoveryScreen != null && recoveringCursor(recoveryScreen);
+    }
+
+    private boolean recoveringCursor(GuiContainer gui) {
+        EntityPlayerSP player = mc.thePlayer;
+        return gui == recoveryScreen && mc.currentScreen == gui && player != null && player.isEntityAlive()
+            && player.openContainer == gui.inventorySlots && player.inventory.getItemStack() != null;
     }
 
     boolean movingGear(Module module) {
@@ -620,9 +649,7 @@ public final class PitItems {
         if (inventoryMove != null || mc.thePlayer.inventory.getItemStack() != null || locked(hotbar)) return false;
         Slot target = gui.inventorySlots.getSlotFromInventory(mc.thePlayer.inventory, hotbar);
         if (target == null || slot == target || !slot.getHasStack() && !target.getHasStack()) return false;
-        inventoryMove = new InventoryMove(module, gui, slot, target, hotbar, completed);
-        inventoryMove.tick();
-        return inventoryMove != null;
+        return startMove(module, gui, slot, target, hotbar, completed);
     }
 
     boolean scheduleHotbarSwap(Module module, int source, int hotbar, BooleanSupplier swap) {
@@ -692,9 +719,38 @@ public final class PitItems {
             || replaced != null && (!to.canTakeStack(player) || !fits(from, replaced))) return false;
         GuiContainer gui = playerInventory();
         if (gui == null) return false;
-        inventoryMove = new InventoryMove(module, gui, from, to, -1, completed);
+        return startMove(module, gui, from, to, -1, completed);
+    }
+
+    private boolean startMove(Module module, GuiContainer gui, Slot source, Slot target, int hotbar, Runnable completed) {
+        if (!resetMouseGesture(gui)) return false;
+        blockedMouseButtons.clear();
+        for (int button = 0; button < Mouse.getButtonCount(); button++) {
+            blockedMouseButtons.set(button, Mouse.isButtonDown(button));
+        }
+        inventoryMove = new InventoryMove(module, gui, source, target, hotbar, completed);
         inventoryMove.tick();
         return inventoryMove != null;
+    }
+
+    private boolean resetMouseGesture(GuiContainer gui) {
+        try {
+            inventoryGestureFields();
+            if (eventButton == null) {
+                touchCount = ReflectionHelper.findField(GuiScreen.class, "touchValue", "field_146298_h");
+                draggedStack = guiField("draggedStack", "field_147012_x");
+                eventButton = ReflectionHelper.findField(GuiScreen.class, "eventButton", "field_146287_f");
+            }
+            clearInventoryGesture(gui, (Set<?>) dragSlots.get(gui));
+            eventButton.setInt(gui, -1);
+            touchCount.setInt(gui, 0);
+            draggedStack.set(gui, null);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            inventoryClickUnavailable = true;
+            mod.warn("Couldn't protect inventory swap input", error);
+            return false;
+        }
     }
 
     private static boolean fits(Slot slot, ItemStack item) {
@@ -724,6 +780,7 @@ public final class PitItems {
         private final ItemStack incoming, original;
         private final int hotbar, interval, settle;
         private final Runnable completed;
+        private final boolean allowedGameInput;
         private int step, nextClick = clientTick;
         private boolean recovering;
 
@@ -734,6 +791,8 @@ public final class PitItems {
             this.target = target;
             this.hotbar = hotbar;
             this.completed = completed;
+            allowedGameInput = gui.allowUserInput;
+            gui.allowUserInput = false;
             incoming = ItemStack.copyItemStack(source.getStack());
             original = ItemStack.copyItemStack(target.getStack());
             int pingTicks = pingTicks(player);
@@ -741,9 +800,13 @@ public final class PitItems {
             settle = Math.max(Math.max(3, interval), pingTicks + 2);
         }
 
+        private boolean ownsScreen() {
+            return player == mc.thePlayer && mc.currentScreen == gui && player.openContainer == gui.inventorySlots
+                && player.isEntityAlive();
+        }
+
         void tick() {
-            if (player != mc.thePlayer || mc.currentScreen != gui || player.openContainer != gui.inventorySlots
-                || !player.isEntityAlive()) {
+            if (!ownsScreen()) {
                 finish(false);
                 return;
             }
@@ -794,12 +857,18 @@ public final class PitItems {
             if (cursor != null) {
                 openedInventory = null;
                 inventoryOwner = null;
+                recoveryScreen = gui;
                 mod.notice("Swap interrupted. Place the item on your cursor in an empty slot.");
             }
             finish(false);
         }
 
+        private void releaseInput() {
+            gui.allowUserInput = allowedGameInput;
+        }
+
         private void finish(boolean success) {
+            releaseInput();
             inventoryMove = null;
             if (success) completed.run();
         }
@@ -829,13 +898,40 @@ public final class PitItems {
             && ItemStack.areItemStacksEqual(incoming, mc.thePlayer.inventory.getStackInSlot(slot)) && equip(Module.RIGHT_SWAP, slot, armor, ignored -> {}));
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void protectSwapScreen(GuiOpenEvent event) {
+        if (!inventoryInputLocked() && !cursorNeedsPlacement()) return;
+        GuiScreen next = event.gui;
+        // Other clients can request a local menu directly, bypassing GuiContainer.keyTyped.
+        // Let server containers, death screens and disconnects follow vanilla behavior.
+        if (next instanceof GuiIngameMenu || next instanceof GuiChat || next instanceof ConsoleScreen
+            || next instanceof HudScreen || next instanceof GuiInventory
+            || next == null && mc.thePlayer.inventory.getItemStack() != null) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onInventoryMouse(GuiScreenEvent.MouseInputEvent.Pre event) {
         if (!(event.gui instanceof GuiContainer)) return;
         GuiContainer gui = (GuiContainer) event.gui;
         int button = Mouse.getEventButton();
-        if (inventoryMove != null && gui == inventoryMove.gui) {
-            if (button >= 0 || Mouse.getEventDWheel() != 0) event.setCanceled(true);
+        boolean pressed = Mouse.getEventButtonState();
+        if (inventoryInputLocked() && gui == inventoryMove.gui) {
+            if (button >= 0) blockedMouseButtons.set(button, pressed);
+            event.setCanceled(true);
+            return;
+        }
+        if (button >= 0 && blockedMouseButtons.get(button)) {
+            blockedMouseButtons.clear(button);
+            if (!pressed) {
+                event.setCanceled(true);
+                return;
+            }
+        }
+        if (recoveringCursor(gui) && button >= 0 && mouseSlot(gui) == null && !insideContainer(gui)) {
+            if (!pressed) resetMouseGesture(gui);
+            event.setCanceled(true);
             return;
         }
         if (gui == openedInventory && (button >= 0 && Mouse.getEventButtonState() || Mouse.getEventDWheel() != 0)) {
@@ -889,6 +985,10 @@ public final class PitItems {
     private long ownerUntil;
 
     boolean allowsRepeatedShiftClick(GuiContainer gui, int mouseX, int mouseY) {
+        if (inventoryInputLocked() || blockedMouseButtons.get(0)) return false;
+        if (recoveringCursor(gui) && mouseSlot(gui, mouseX, mouseY) == null && !insideContainer(gui, mouseX, mouseY)) {
+            return false;
+        }
         if (!active(Module.SLOT_LOCK) && !active(Module.DROP_FIX)) {
             return true;
         }
@@ -927,15 +1027,7 @@ public final class PitItems {
             return false;
         }
         try {
-            if (dragSlots == null) {
-                doubleClick = guiField("doubleClick", "field_146993_M");
-                lastClickTime = guiField("lastClickTime", "field_146997_J");
-                shiftClicked = guiField("shiftClickedSlot", "field_146994_N");
-                touchSlot = guiField("clickedSlot", "field_147005_v");
-                ignoreMouseUp = guiField("ignoreMouseUp", "field_146995_H");
-                dragging = guiField("dragSplitting", "field_147007_t");
-                dragSlots = guiField("dragSplittingSlots", "field_147008_s");
-            }
+            inventoryGestureFields();
             Set<?> drag = (Set<?>) dragSlots.get(gui);
             drag.removeIf(candidate -> candidate instanceof Slot && locked((Slot) candidate));
             ItemStack cursor = mc.thePlayer.inventory.getItemStack();
@@ -943,12 +1035,7 @@ public final class PitItems {
             if ((lockedSlot && (drag.isEmpty() || touched != null))
                 || (outside && drag.isEmpty() && (protectedDrop(cursor) || touched != null && protectedDrop(touched.getStack())))
                 || GuiContainer.isShiftKeyDown() && shiftCouldFillLocked(gui, slot)) {
-                drag.clear();
-                dragging.setBoolean(gui, false);
-                doubleClick.setBoolean(gui, false);
-                lastClickTime.setLong(gui, 0);
-                touchSlot.set(gui, null);
-                ignoreMouseUp.setBoolean(gui, true);
+                clearInventoryGesture(gui, drag);
             }
             if (button == 0 && doubleClick.getBoolean(gui)) {
                 boolean shift = GuiContainer.isShiftKeyDown();
@@ -962,6 +1049,27 @@ public final class PitItems {
             return lockedSlot || outside && protectedDrop(mc.thePlayer.inventory.getItemStack());
         }
         return false;
+    }
+
+    private void inventoryGestureFields() {
+        if (dragSlots == null) {
+            doubleClick = guiField("doubleClick", "field_146993_M");
+            lastClickTime = guiField("lastClickTime", "field_146997_J");
+            shiftClicked = guiField("shiftClickedSlot", "field_146994_N");
+            touchSlot = guiField("clickedSlot", "field_147005_v");
+            ignoreMouseUp = guiField("ignoreMouseUp", "field_146995_H");
+            dragging = guiField("dragSplitting", "field_147007_t");
+            dragSlots = guiField("dragSplittingSlots", "field_147008_s");
+        }
+    }
+
+    private void clearInventoryGesture(GuiContainer gui, Set<?> drag) throws IllegalAccessException {
+        drag.clear();
+        dragging.setBoolean(gui, false);
+        doubleClick.setBoolean(gui, false);
+        lastClickTime.setLong(gui, 0);
+        touchSlot.set(gui, null);
+        ignoreMouseUp.setBoolean(gui, true);
     }
 
     private boolean wouldCollectLocked(GuiContainer gui, ItemStack stack, boolean shift) {
@@ -1027,14 +1135,22 @@ public final class PitItems {
         return net.minecraftforge.fml.relauncher.ReflectionHelper.findField(GuiContainer.class, name, mapped);
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onInventoryKey(GuiScreenEvent.KeyboardInputEvent.Pre event) {
-        if (!(event.gui instanceof GuiContainer) || !Keyboard.getEventKeyState()) return;
+        if (!(event.gui instanceof GuiContainer)) return;
         GuiContainer gui = (GuiContainer) event.gui;
-        if (inventoryMove != null && gui == inventoryMove.gui) {
-            if (active(Module.VENOM_SWAP) && Keyboard.getEventKey() == controls.venomPanicKey && !Keyboard.isRepeatEvent()) {
+        if (inventoryInputLocked() && gui == inventoryMove.gui) {
+            if (active(Module.VENOM_SWAP) && Keyboard.getEventKey() == controls.venomPanicKey
+                && Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent()) {
                 mod.combat.requestVenomRestore();
             }
+            event.setCanceled(true);
+            return;
+        }
+        if (!Keyboard.getEventKeyState()) return;
+        int key = Keyboard.getEventKey();
+        if (recoveringCursor(gui) && (key == Keyboard.KEY_ESCAPE || key == mc.gameSettings.keyBindInventory.getKeyCode()
+            || key == mc.gameSettings.keyBindDrop.getKeyCode())) {
             event.setCanceled(true);
             return;
         }
@@ -1043,7 +1159,6 @@ public final class PitItems {
             inventoryOwner = null;
         }
         Slot slot = gui.getSlotUnderMouse();
-        int key = Keyboard.getEventKey();
         if (inventorySwapBind(gui, key) && swapHoveredInventorySlot(slot, Keyboard.isRepeatEvent())) {
             event.setCanceled(true);
             return;
@@ -1084,6 +1199,12 @@ public final class PitItems {
 
     @SubscribeEvent
     public void onInventoryRender(GuiScreenEvent.DrawScreenEvent.Post event) {
+        GuiScreen screen = event.gui;
+        boolean swapping = inventoryInputLocked() && screen == inventoryMove.gui;
+        if (swapping || screen == recoveryScreen && cursorNeedsPlacement()) {
+            String message = swapping ? "Swapping items…" : "Place the item on your cursor in a slot";
+            screen.drawCenteredString(mc.fontRendererObj, message, screen.width / 2, screen.height / 2 - 100, 0xffffff);
+        }
         boolean highlight = active(Module.LOW_LIFE);
         if (!(event.gui instanceof GuiContainer) || mc.thePlayer == null || (!highlight && !active(Module.SLOT_LOCK))) {
             return;

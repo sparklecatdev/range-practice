@@ -51,7 +51,7 @@ Range Practice includes its Foxtrot HUDs and Pit modules in the standalone JAR. 
 - Health thresholds use a percentage of your current maximum health. For example, 40% is 4.8 hearts with a 12-heart cap and 8 hearts with a 20-heart cap. Absorption is tracked separately.
 - **Player → Feather Swap** uses the bottom-right inventory slot directly above hotbar slot 9. Put a Funky Feather there and the module puts it in slot 9 until your scoreboard, tab list, or personal activation notice shows an active megastreak, then swaps the two slots back.
 - Turn on **Pause during Beast** in Feather Swap settings to leave both slots alone during the Beast major event. Feather Swap resumes once the event ends.
-- Gear swaps and refills use the inventory's normal pickup, placement, and number-key actions. Range Practice briefly opens the survival inventory when needed. If you already have it open, it stays open.
+- Gear swaps and refills use the inventory's normal pickup, placement, and number-key actions. Range Practice briefly opens the survival inventory when needed. Inventory keys, mouse gestures, and Inventory Fill wait until the swap settles. An inventory you opened yourself stays open.
 - Automatic consumable use and bow draw and release use Minecraft's **Use Item** binding.
 - Run `/autostreak` to set the notice interval, timeout, and HUD visibility.
 - Enable Scripts from its sidebar page. Simple mode selects the Middle Hotbar slot when a target appears. Advanced mode runs saved rules in response to a target, low health, or a kill. Set the low-health threshold in Script settings. Reload Scripts reads the saved rules from `config/range-practice/settings.properties`.

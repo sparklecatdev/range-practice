@@ -53,7 +53,7 @@ import java.util.UUID;
 @Mod(modid = "rangepractice", name = "Range Practice", version = RangePractice.VERSION,
     acceptedMinecraftVersions = "[1.8.9]", clientSideOnly = true)
 public final class RangePractice {
-    static final String VERSION = "1.6.13";
+    static final String VERSION = "1.6.14";
     final Controls controls = new Controls();
     final UpdateChecker updates = new UpdateChecker();
     SettingsStore store;
@@ -454,7 +454,7 @@ public final class RangePractice {
             }
             combat.finishInput();
             items.finishTick();
-            if (openStreakSettings) {
+            if (openStreakSettings && !items.inventoryInputLocked() && !items.cursorNeedsPlacement()) {
                 openStreakSettings = false;
                 if (mc.thePlayer != null) {
                     mc.displayGuiScreen(new ConsoleScreen(this, Module.AUTO_STREAK));
