@@ -51,21 +51,11 @@ public class PotionHUD extends DraggableHUD {
 
             String duration = Potion.getDurationString(effect);
 
-            // Draw Icon
             if (potion.hasStatusIcon()) {
-                GlStateManager.pushMatrix();
-                GlStateManager.enableBlend();
-                GlStateManager.enableTexture2D();
-                GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-                mc.getTextureManager().bindTexture(new net.minecraft.util.ResourceLocation("textures/gui/container/inventory.png"));
-                int iconIndex = potion.getStatusIconIndex();
-                int iconX = (iconIndex % 8) * 18;
-                int iconY = 198 + (iconIndex / 8) * 18;
-
-                GlStateManager.scale(0.7f, 0.7f, 1.0f);
-                net.minecraft.client.gui.Gui gui = new net.minecraft.client.gui.Gui();
-                gui.drawTexturedModalRect((int)((currentX + 5) / 0.7f), (int)(currentY / 0.7f) + 2, iconX, iconY, 18, 18);
-                GlStateManager.popMatrix();
+                int icon = potion.getStatusIconIndex();
+                int x = currentX + 5;
+                int y = currentY;
+                drawContent(() -> drawIcon(icon, x, y));
             }
 
             drawText(fr, name, currentX + 20, currentY, nameColor);
@@ -95,23 +85,26 @@ public class PotionHUD extends DraggableHUD {
         this.height = (names.length * 20) + 5;
 
         for (int i = 0; i < names.length; i++) {
-            GlStateManager.pushMatrix();
-            GlStateManager.enableBlend();
-            GlStateManager.enableTexture2D();
-            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-            mc.getTextureManager().bindTexture(new net.minecraft.util.ResourceLocation("textures/gui/container/inventory.png"));
-            int iconX = (iconIndices[i] % 8) * 18;
-            int iconY = 198 + (iconIndices[i] / 8) * 18;
-
-            GlStateManager.scale(0.7f, 0.7f, 1.0f);
-            net.minecraft.client.gui.Gui gui = new net.minecraft.client.gui.Gui();
-            gui.drawTexturedModalRect((int)(5 / 0.7f), (int)(currentY / 0.7f) + 2, iconX, iconY, 18, 18);
-            GlStateManager.popMatrix();
+            int icon = iconIndices[i];
+            int y = currentY;
+            drawContent(() -> drawIcon(icon, 5, y));
 
             drawText(fr, names[i], 20, currentY, nameColor);
             drawText(fr, durations[i], 20, currentY + 9, durationColor);
 
             currentY += 20;
         }
+    }
+
+    private void drawIcon(int icon, int x, int y) {
+        GlStateManager.pushMatrix();
+        GlStateManager.enableBlend();
+        GlStateManager.enableTexture2D();
+        GlStateManager.color(1f, 1f, 1f, 1f);
+        mc.getTextureManager().bindTexture(new net.minecraft.util.ResourceLocation("textures/gui/container/inventory.png"));
+        GlStateManager.scale(.7f, .7f, 1f);
+        new net.minecraft.client.gui.Gui().drawTexturedModalRect((int) (x / .7f), (int) (y / .7f) + 2,
+            icon % 8 * 18, 198 + icon / 8 * 18, 18, 18);
+        GlStateManager.popMatrix();
     }
 }

@@ -129,12 +129,7 @@ public class EventHUD extends DraggableHUD {
                 if (displayedCount >= 6) break;
             }
 
-            if (displayedCount == 0 && !isEditing) {
-                String noneText = EnumChatFormatting.GRAY + "No events announced";
-                drawText(fr, noneText, 0, currentY, 0xFFFFFF);
-                maxWidth = Math.max(maxWidth, fr.getStringWidth(noneText));
-                currentY += fr.FONT_HEIGHT + 2;
-            } else if (displayedCount == 0 && isEditing) {
+            if (displayedCount == 0 && isEditing) {
                 String dummyText1 = EnumChatFormatting.DARK_PURPLE + "Dragon Egg" + EnumChatFormatting.GRAY + " in " + EnumChatFormatting.WHITE + "5m03s";
                 String dummyText2 = EnumChatFormatting.AQUA + "Squads" + EnumChatFormatting.GRAY + " in " + EnumChatFormatting.WHITE + "59s";
 

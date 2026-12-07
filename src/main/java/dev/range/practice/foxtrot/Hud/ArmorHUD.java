@@ -53,38 +53,26 @@ public class ArmorHUD extends DraggableHUD {
         int maxW = 0;
         int maxH = 0;
 
-        RenderHelper.enableGUIStandardItemLighting();
-
         for (ItemStack item : items) {
-            GlStateManager.pushMatrix();
-            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-            mc.getRenderItem().renderItemAndEffectIntoGUI(item, currentX, currentY);
+            int x = currentX;
+            int y = currentY;
+            drawContent(() -> {
+                RenderHelper.enableGUIStandardItemLighting();
+                GlStateManager.color(1f, 1f, 1f, 1f);
+                mc.getRenderItem().renderItemAndEffectIntoGUI(item, x, y);
+                RenderHelper.disableStandardItemLighting();
+            });
 
             if (item.isItemStackDamageable()) {
-                int max = item.getMaxDamage();
-                int dmg = max - item.getItemDamage();
-                String dmgStr = String.valueOf(dmg);
-
-                GlStateManager.disableDepth();
-                GlStateManager.disableLighting();
-
-                // Using the dynamic durabilityColor instead of standard hex overrides
-                if (isHorizontal) {
-                    drawText(fr, dmgStr, currentX + 8 - fr.getStringWidth(dmgStr) / 2, currentY + 18, durabilityColor);
-                } else {
-                    drawText(fr, dmgStr, currentX - fr.getStringWidth(dmgStr) - 4, currentY + 4, durabilityColor);
-                }
-
-                GlStateManager.enableLighting();
-                GlStateManager.enableDepth();
+                String durability = String.valueOf(item.getMaxDamage() - item.getItemDamage());
+                int textWidth = fr.getStringWidth(durability);
+                if (isHorizontal) drawText(fr, durability, x + 8 - textWidth / 2, y + 18, durabilityColor);
+                else drawText(fr, durability, x - textWidth - 4, y + 4, durabilityColor);
             }
-            GlStateManager.popMatrix();
 
             if (isHorizontal) { currentX += 24; maxH = 28; }
             else { currentY += 20; maxW = Math.max(maxW, currentX + 18); }
         }
-        RenderHelper.disableStandardItemLighting();
-
         this.width = isHorizontal ? currentX : maxW;
         this.height = isHorizontal ? maxH : currentY + 2;
     }

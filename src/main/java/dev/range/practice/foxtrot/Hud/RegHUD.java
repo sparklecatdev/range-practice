@@ -10,24 +10,17 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.EnumChatFormatting;
-import net.minecraftforge.event.world.WorldEvent;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class RegHUD extends DraggableHUD {
     public static final RegHUD instance = new RegHUD();
     private final Minecraft mc = Minecraft.getMinecraft();
 
     public static boolean enabled = true;
-    private final Map<String, String> regGearCache = new HashMap<>();
 
 
-    @SubscribeEvent
-    public void onWorldLoad(WorldEvent.Load event) { regGearCache.clear(); }
 
     @Override
     public void draw(boolean isEditing) {
@@ -37,25 +30,19 @@ public class RegHUD extends DraggableHUD {
         FontRenderer fr = hudFont;
         int currentY = 0;
         int maxWidth = 0;
-        boolean foundReg = false;
 
         List<HUDRow> rows = new ArrayList<>();
         for (PlayerTrackerHandler.TrackedPlayer player : PlayerTrackerHandler.activePlayers.values()) {
             if (player.name.equals(mc.thePlayer.getName())) continue;
             EntityOtherPlayerMP other = player.entity;
 
-            if (other != null && !other.isDead && other.getHealth() > 0.0F) {
-                String enchants = getRegEnchants(other);
-                if (enchants != null) regGearCache.put(player.name, enchants);
-                else regGearCache.remove(player.name);
-            }
-
-            if (!regGearCache.containsKey(player.name)) continue;
+            if (other == null || !other.isEntityAlive()) continue;
+            String gearPart = getRegEnchants(other);
+            if (gearPart == null) continue;
 
             String displayName = player.lastKnownNamePlate != null ? player.lastKnownNamePlate : (EnumChatFormatting.GRAY + "[?] " + EnumChatFormatting.RED + player.name);
             displayName = truncate(displayName, 32);
             String finalDisplayName = EnumChatFormatting.DARK_RED + "[" + EnumChatFormatting.RED + "R" + EnumChatFormatting.DARK_RED + "] " + EnumChatFormatting.RESET + displayName;
-            String gearPart = regGearCache.get(player.name);
 
             String locStr = "";
             if (other != null) {

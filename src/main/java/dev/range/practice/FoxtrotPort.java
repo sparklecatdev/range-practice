@@ -48,6 +48,7 @@ final class FoxtrotPort {
         RangePracticeHooks.realPlayer = player -> player != mc.thePlayer && !player.isSpectator() && player.getUniqueID().version() != 2
             && !mod.engine.hideBot(player);
         RangePracticeHooks.hotbarLocked = mod.items::locked;
+        RangePracticeHooks.darkPants = PitItems::darkPants;
         RangePracticeHooks.nonHighlightAllowed = player -> selected(Option.NON_HIGHLIGHTER_BYPASS)
             || !mod.engine.filteredBot(player);
         RangePracticeHooks.attackAllowed = entity -> !(entity instanceof EntityPlayer)

@@ -12,16 +12,13 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.EnumChatFormatting;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class DarksHUD extends DraggableHUD {
     public static final DarksHUD instance = new DarksHUD();
     private final Minecraft mc = Minecraft.getMinecraft();
 
     public static boolean enabled = true;
-    private final Map<String, String> darkGearCache = new HashMap<>();
 
     @Override
     public void draw(boolean isEditing) {
@@ -38,17 +35,12 @@ public class DarksHUD extends DraggableHUD {
             if (player.name.equals(mc.thePlayer.getName())) continue;
             EntityOtherPlayerMP other = player.entity;
 
-            if (other != null && !other.isDead && other.getHealth() > 0.0F) {
-                String enchants = getDarkEnchants(other);
-                if (enchants != null) darkGearCache.put(player.name, enchants);
-                else darkGearCache.remove(player.name);
-            }
-
-            if (!darkGearCache.containsKey(player.name)) continue;
+            if (other == null || !other.isEntityAlive()) continue;
+            String gearPart = getDarkEnchants(other);
+            if (gearPart == null) continue;
 
             String displayName = player.lastKnownNamePlate != null ? player.lastKnownNamePlate : (EnumChatFormatting.GRAY + "[?] " + EnumChatFormatting.DARK_PURPLE + player.name);
             displayName = truncate(displayName, 32);
-            String gearPart = darkGearCache.get(player.name);
 
             String locStr = "";
             if (other != null) {
@@ -109,7 +101,8 @@ public class DarksHUD extends DraggableHUD {
                 if (!darkNames.isEmpty()) return String.join(EnumChatFormatting.WHITE + "/", darkNames);
             }
         }
-        return null;
+        return dev.range.practice.foxtrot.RangePracticeHooks.darkPants.test(pants)
+            ? EnumChatFormatting.DARK_PURPLE + "DARKS" : null;
     }
 
     private boolean isDarkEnchant(String rawKey) {

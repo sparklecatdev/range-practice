@@ -29,30 +29,21 @@ public class BossBarModule extends DraggableHUD {
         String bossName = hasRealBoss ? BossStatus.bossName : EnumChatFormatting.YELLOW + "" + EnumChatFormatting.BOLD + "BOSS BAR";
         float bossHealth = hasRealBoss ? BossStatus.healthScale : 1.0f;
 
-        GlStateManager.pushMatrix();
-        GlStateManager.enableTexture2D();
-        GlStateManager.enableBlend();
-        GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
-
-        mc.getTextureManager().bindTexture(Gui.icons);
-        FontRenderer fr = hudFont;
-
         int barWidth = 182;
-        int filledWidth = (int)(bossHealth * (float)barWidth);
+        int filledWidth = (int) (bossHealth * barWidth);
         int barY = 10;
-
-        mc.ingameGUI.drawTexturedModalRect(0, barY, 0, 74, barWidth, 5);
-        mc.ingameGUI.drawTexturedModalRect(0, barY, 0, 74, barWidth, 5);
-
-        if (filledWidth > 0) {
-            mc.ingameGUI.drawTexturedModalRect(0, barY, 0, 79, filledWidth, 5);
-        }
-
-        drawText(fr, bossName, (barWidth / 2.0f) - (fr.getStringWidth(bossName) / 2.0f), 0, 0xFFFFFF);
-
-        GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
-        GlStateManager.disableBlend();
-        GlStateManager.popMatrix();
+        drawContent(() -> {
+            GlStateManager.enableTexture2D();
+            GlStateManager.enableBlend();
+            GlStateManager.color(1f, 1f, 1f, 1f);
+            mc.getTextureManager().bindTexture(Gui.icons);
+            mc.ingameGUI.drawTexturedModalRect(0, barY, 0, 74, barWidth, 5);
+            if (filledWidth > 0) {
+                mc.ingameGUI.drawTexturedModalRect(0, barY, 0, 79, filledWidth, 5);
+            }
+        });
+        FontRenderer fr = hudFont;
+        drawText(fr, bossName, (barWidth - fr.getStringWidth(bossName)) / 2f, 0, 0xFFFFFF);
 
         this.width = 182;
         this.height = 16;

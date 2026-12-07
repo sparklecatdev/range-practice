@@ -28,13 +28,13 @@ public class FPSModule extends DraggableHUD {
             this.height = 16;
 
             // Draw CheatBreaker style background
-            Gui.drawRect(0, 0, this.width, this.height, backgroundColor);
+            drawContent(() -> Gui.drawRect(0, 0, this.width, this.height, backgroundColor));
 
             String text = currentFPS + " FPS";
             int textWidth = fr.getStringWidth(text);
 
             // Draw centered string without shadow
-            fr.drawString(text, (this.width / 2) - (textWidth / 2), 4, textColor);
+            drawText(fr, text, (this.width - textWidth) / 2f, 4, textColor);
         } else {
             String text = currentFPS + " FPS";
             this.width = fr.getStringWidth(text);

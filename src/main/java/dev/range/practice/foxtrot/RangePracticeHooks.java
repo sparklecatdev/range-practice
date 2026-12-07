@@ -15,6 +15,7 @@ public final class RangePracticeHooks {
     public static java.util.function.Predicate<EntityPlayer> realPlayer = player -> true;
     public static java.util.function.IntPredicate hotbarLocked = slot -> false;
     public static java.util.function.Predicate<Entity> attackAllowed = entity -> true;
+    public static java.util.function.Predicate<net.minecraft.item.ItemStack> darkPants = stack -> false;
     public static java.util.function.Predicate<EntityPlayer> nonHighlightAllowed = player -> true;
 
     public static java.util.function.Function<EntityPlayer, String> realName = player -> "";
