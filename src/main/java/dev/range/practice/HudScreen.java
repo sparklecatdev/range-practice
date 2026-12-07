@@ -96,7 +96,7 @@ final class HudScreen extends GuiScreen {
                 RangeUi.corners(box.x, box.y, box.width, box.height, 5, 1, RangeUi.alpha(mod.controls.accentColor(), 145));
             }
         }
-        drawPanel(RangeUi.font(mc), mouseX, mouseY);
+        drawPanel(mod.controls.minecraftGuiFont ? mc.fontRendererObj : RangeUi.font(mc), mouseX, mouseY);
     }
 
     private void drawPanel(FontRenderer font, int mouseX, int mouseY) {

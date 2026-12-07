@@ -1,6 +1,7 @@
 package dev.range.practice.foxtrot.Hud;
 
 import dev.range.practice.foxtrot.Handler.MapDetectionHandler;
+import dev.range.practice.foxtrot.RangePracticeHooks;
 import dev.range.practice.foxtrot.Handler.PlayerTrackerHandler;
 import dev.range.practice.foxtrot.Util.SpawnRegions;
 import net.minecraft.client.Minecraft;
@@ -36,18 +37,22 @@ public class DarksHUD extends DraggableHUD {
             EntityOtherPlayerMP other = player.entity;
 
             if (other == null || !other.isEntityAlive()) continue;
-            String gearPart = getDarkEnchants(other);
-            if (gearPart == null) continue;
+            ItemStack pants = other.getCurrentArmor(1);
+            String enchants = getDarkEnchants(pants);
+            boolean venom = RangePracticeHooks.venomPants.test(pants);
+            if (enchants == null && !venom && !RangePracticeHooks.darkPants.test(pants)) continue;
+            String gearPart = EnumChatFormatting.DARK_PURPLE + "DARKS";
+            if (venom) gearPart += EnumChatFormatting.GREEN + " V";
+            if (enchants != null) gearPart += EnumChatFormatting.GRAY + " • " + enchants;
 
             String displayName = player.lastKnownNamePlate != null ? player.lastKnownNamePlate : (EnumChatFormatting.GRAY + "[?] " + EnumChatFormatting.DARK_PURPLE + player.name);
             displayName = truncate(displayName, 32);
 
-            String locStr = "";
-            if (other != null) {
-                int distance = Math.round(mc.thePlayer.getDistanceToEntity(other));
-                EnumChatFormatting distColor = (distance >= 100) ? EnumChatFormatting.GREEN : (distance >= 60) ? EnumChatFormatting.YELLOW : (distance >= 30) ? EnumChatFormatting.GOLD : EnumChatFormatting.RED;
-                locStr = SpawnRegions.getRegionString(other) + EnumChatFormatting.GRAY + " (" + distColor + distance + "m" + EnumChatFormatting.GRAY + ")";
-            }
+            int distance = Math.round(mc.thePlayer.getDistanceToEntity(other));
+            EnumChatFormatting distColor = distance >= 100 ? EnumChatFormatting.GREEN : distance >= 60
+                ? EnumChatFormatting.YELLOW : distance >= 30 ? EnumChatFormatting.GOLD : EnumChatFormatting.RED;
+            String locStr = SpawnRegions.getRegionString(other) + EnumChatFormatting.GRAY + " (" + distColor + distance
+                + "m" + EnumChatFormatting.GRAY + ")";
 
             rows.add(new HUDRow(displayName, gearPart, locStr));
         }
@@ -84,8 +89,7 @@ public class DarksHUD extends DraggableHUD {
         HUDRow(String n, String g, String l) { this.name = n; this.gear = g; this.loc = l; }
     }
 
-    private String getDarkEnchants(EntityOtherPlayerMP player) {
-        ItemStack pants = player.inventory.armorInventory[1];
+    private String getDarkEnchants(ItemStack pants) {
         if (pants != null && pants.hasTagCompound()) {
             NBTTagCompound extra = pants.getTagCompound().getCompoundTag("ExtraAttributes");
             if (extra != null && extra.hasKey("CustomEnchants")) {
@@ -101,8 +105,7 @@ public class DarksHUD extends DraggableHUD {
                 if (!darkNames.isEmpty()) return String.join(EnumChatFormatting.WHITE + "/", darkNames);
             }
         }
-        return dev.range.practice.foxtrot.RangePracticeHooks.darkPants.test(pants)
-            ? EnumChatFormatting.DARK_PURPLE + "DARKS" : null;
+        return null;
     }
 
     private boolean isDarkEnchant(String rawKey) {

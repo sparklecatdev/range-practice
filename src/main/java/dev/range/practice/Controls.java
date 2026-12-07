@@ -482,6 +482,8 @@ final class Controls {
         PHOENIX_HEALTH(Module.AUTO_PHOENIX, "Switch at (% max health)", 1, 9, 4, true),
         PHOENIX_RESTORE_HEALTH(Module.AUTO_PHOENIX, "Restore at (% max health, 0 = above switch)", 0, 10, 0, true),
         VENOM_RESTORE(Module.VENOM_SWAP, "Automatic restore after venom", 0, 1, 1, "Off", "On"),
+        TARGET_HUD_TIMEOUT(Module.HUD_TARGET, "Combat linger (seconds)", 0, 60, 5),
+        WTAP_ANTIBOT(Module.W_TAP, "Respect Anti Bot", 0, 1, 1, "Off", "On"),
         WTAP_DISTANCE(Module.W_TAP, "Max hit distance", 1, 6, 3),
         WTAP_CHANCE(Module.W_TAP, "Chance (%)", 0, 100, 100),
         WTAP_RELEASE(Module.W_TAP, "Release delay (ms)", 0, 500, 20),
@@ -636,12 +638,14 @@ final class Controls {
     final List<ScriptRule> scripts = new ArrayList<>();
     int venomPanicKey;
     final EnumSet<Module> favorites = EnumSet.noneOf(Module.class);
+    final EnumSet<Module> hiddenMenuEntries = EnumSet.noneOf(Module.class);
     final EnumSet<Module> hiddenHudEntries = EnumSet.noneOf(Module.class);
     MenuSize menuSize = MenuSize.STANDARD;
     MenuAccent menuAccent = MenuAccent.BLUE;
     Integer customMenuAccent;
     String clickWhitelist = "swords,axes,pickaxes";
     boolean menuDescriptions;
+    boolean minecraftGuiFont;
     int panelOpacity = 100;
     int backdropOpacity = 54;
     int hudBackgroundOpacity = 100;

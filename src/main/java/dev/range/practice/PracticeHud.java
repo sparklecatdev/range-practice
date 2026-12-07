@@ -116,6 +116,8 @@ final class PracticeHud {
     private int liveWidth, liveHeight;
     private EntityPlayer solitudeCenter;
     private World pickWorld;
+    private EntityPlayer combatTarget;
+    private long lastCombatTick;
     private EntityPlayer animatedTarget;
     private float animatedHealth, trailHealth, animatedArmor;
     private long targetFrame;
@@ -435,7 +437,10 @@ final class PracticeHud {
         if (widget == Widget.TARGET) {
             displayedTarget = mod.engine.lockedPlayer();
             locked = displayedTarget != null;
-            if (!locked) displayedTarget = aimedPlayer();
+            if (!locked) {
+                displayedTarget = recentCombatTarget();
+                if (displayedTarget == null) displayedTarget = aimedPlayer();
+            }
             if (edit && (displayedTarget == null || !displayedTarget.isEntityAlive())) displayedTarget = mc.thePlayer;
             if (displayedTarget != null && !displayedTarget.isEntityAlive()) displayedTarget = null;
             if (!edit && displayedTarget == null) return null;
@@ -590,6 +595,30 @@ final class PracticeHud {
         if (visible < players.size()) {
             lines.add("+" + (players.size() - visible) + " more");
         }
+    }
+
+    void recordCombat(EntityPlayer opponent) {
+        if (!controls.active(Module.HUD_TARGET) || opponent == mc.thePlayer || !opponent.isEntityAlive()
+            || opponent.isSpectator() || opponent.worldObj != mc.theWorld || mod.engine.filteredBot(opponent)) return;
+        combatTarget = opponent;
+        lastCombatTick = mc.theWorld.getTotalWorldTime();
+        liveBoxes[Widget.TARGET.ordinal()] = null;
+    }
+
+    private EntityPlayer recentCombatTarget() {
+        if (combatTarget == null) return null;
+        if (mc.theWorld == null || !mc.thePlayer.isEntityAlive() || combatTarget.worldObj != mc.theWorld
+            || mc.theWorld.getEntityByID(combatTarget.getEntityId()) != combatTarget || !combatTarget.isEntityAlive()
+            || combatTarget.isSpectator() || mod.engine.filteredBot(combatTarget)
+            || !combatTargetRecent(mc.theWorld.getTotalWorldTime(), lastCombatTick, controls.value(Option.TARGET_HUD_TIMEOUT))) {
+            combatTarget = null;
+        }
+        return combatTarget;
+    }
+
+    static boolean combatTargetRecent(long now, long lastHit, int timeoutSeconds) {
+        long elapsed = now - lastHit;
+        return elapsed >= 0 && elapsed < timeoutSeconds * 20L;
     }
 
     void toggleAimedPlayer() {

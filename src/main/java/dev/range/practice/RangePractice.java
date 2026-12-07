@@ -3,12 +3,15 @@ package dev.range.practice;
 import dev.range.practice.Controls.Module;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiChat;
+import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.monster.IMob;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
@@ -17,6 +20,7 @@ import net.minecraft.util.StringUtils;
 import net.minecraft.world.World;
 import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
+import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.client.event.MouseEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.common.MinecraftForge;
@@ -30,14 +34,20 @@ import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.relauncher.ReflectionHelper;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 @Mod(modid = "rangepractice", name = "Range Practice", version = RangePractice.VERSION,
@@ -60,6 +70,13 @@ public final class RangePractice {
     private KeyBinding menu;
     private KeyBinding pickPlayer;
     private KeyBinding editHud;
+    private PitToolsCommand pitToolsCommand;
+    private Field chatInput;
+    private boolean chatInputUnavailable;
+    private GuiChat completionScreen;
+    private String completionText;
+    private int completionCursor, completionStart, completionIndex;
+    private List<String> completions = Collections.emptyList();
     private KeyBinding lockTarget, pauseCombat;
     private boolean openStreakSettings;
     private boolean updateNoticeShown;
@@ -117,61 +134,154 @@ public final class RangePractice {
                 openStreakSettings = true;
             }
         });
-        ClientCommandHandler.instance.registerCommand(new CommandBase() {
-            @Override
-            public String getCommandName() {
-                return "pittools";
-            }
-
-            @Override
-            public String getCommandUsage(ICommandSender sender) {
-                return "/pittools <spawn|ring|party|follow|lobby|modchat|modchat-command|nick|alias|rank|level|prestige|name|chat|friend|enemy|scammers|protect|streaks|clear|confirm|cancel> [value]";
-            }
-
-            @Override
-            public int getRequiredPermissionLevel() {
-                return 0;
-            }
-
-            @Override
-            public void processCommand(ICommandSender sender, String[] args) throws WrongUsageException {
-                if (args.length > 0 && (args[0].equalsIgnoreCase("friend") || args[0].equalsIgnoreCase("enemy"))) {
-                    foxtrot.relationship(args[0].toLowerCase(java.util.Locale.ROOT), args);
-                } else if (!engine.inPitWorld()) {
-                    chat("Open the Range Practice menu and turn on Pit Multiplayer in Settings.");
-                } else if (!pit.configure(args)) {
-                    throw new WrongUsageException(getCommandUsage(sender));
-                }
-            }
-
-            @Override
-            public List<String> addTabCompletionOptions(ICommandSender sender, String[] args, BlockPos pos) {
-                if (args.length == 1) {
-                    List<String> commands = new ArrayList<>(PitGameplay.CLEARABLE);
-                    Collections.addAll(commands, "modchat", "chat", "streaks", "friend", "enemy", "nick", "pres", "clear", "confirm", "cancel");
-                    return getListOfStringsMatchingLastWord(args, commands);
-                }
-                if (args.length == 2 && (args[0].equalsIgnoreCase("friend") || args[0].equalsIgnoreCase("enemy"))) {
-                    return getListOfStringsMatchingLastWord(args, "add", "remove", "list");
-                }
-                if (args.length == 2 && args[0].equalsIgnoreCase("clear")) {
-                    return getListOfStringsMatchingLastWord(args, PitGameplay.CLEARABLE);
-                }
-                if (args.length == 2 && args[0].equalsIgnoreCase("name")) {
-                    return getListOfStringsMatchingLastWord(args, "--color", "clear");
-                }
-                if (args.length == 3 && args[0].equalsIgnoreCase("name") && args[1].equalsIgnoreCase("--color")) {
-                    return getListOfStringsMatchingLastWord(args, EnumChatFormatting.getValidValues(true, false));
-                }
-                return null;
-            }
-        });
+        pitToolsCommand = new PitToolsCommand();
+        ClientCommandHandler.instance.registerCommand(pitToolsCommand);
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(items);
         MinecraftForge.EVENT_BUS.register(pit);
         MinecraftForge.EVENT_BUS.register(overlay);
         if (controls.checkForUpdates) {
             updates.check();
+        }
+    }
+
+    private final class PitToolsCommand extends CommandBase {
+        @Override
+        public String getCommandName() {
+            return "pittools";
+        }
+
+        @Override
+        public String getCommandUsage(ICommandSender sender) {
+            return "/pittools <spawn|ring|party|follow|lobby|modchat|modchat-command|nick|alias|rank|level|prestige|name|chat|friend|enemy|scammers|protect|streaks|clear|confirm|cancel> [value]";
+        }
+
+        @Override
+        public int getRequiredPermissionLevel() {
+            return 0;
+        }
+
+        @Override
+        public void processCommand(ICommandSender sender, String[] args) throws WrongUsageException {
+            if (args.length > 0 && (args[0].equalsIgnoreCase("friend") || args[0].equalsIgnoreCase("enemy"))) {
+                foxtrot.relationship(args[0].toLowerCase(Locale.ROOT), args);
+            } else if (!engine.inPitWorld()) {
+                chat("Open the Range Practice menu and turn on Pit Multiplayer in Settings.");
+            } else if (!pit.configure(args)) {
+                throw new WrongUsageException(getCommandUsage(sender));
+            }
+        }
+
+        @Override
+        public List<String> addTabCompletionOptions(ICommandSender sender, String[] args, BlockPos pos) {
+            if (args.length == 1) {
+                List<String> commands = new ArrayList<>(PitGameplay.CLEARABLE);
+                Collections.addAll(commands, "modchat", "chat", "streaks", "friend", "enemy", "nick", "pres", "clear", "confirm", "cancel");
+                return getListOfStringsMatchingLastWord(args, commands);
+            }
+            String subcommand = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+            if (args.length == 2 && subcommand.equals("clear")) {
+                return getListOfStringsMatchingLastWord(args, PitGameplay.CLEARABLE);
+            }
+            if (args.length == 2 && subcommand.equals("name")) {
+                return getListOfStringsMatchingLastWord(args, "--color", "clear");
+            }
+            if (args.length == 3 && subcommand.equals("name") && args[1].equalsIgnoreCase("--color")) {
+                return getListOfStringsMatchingLastWord(args, EnumChatFormatting.getValidValues(true, false));
+            }
+            if (subcommand.equals("friend") || subcommand.equals("enemy")) {
+                Set<String> names = pitPlayerNames(controls.pitPreferences.getProperty(
+                    subcommand.equals("friend") ? "friends" : "enemies", ""));
+                if (args.length == 2) {
+                    Collections.addAll(names, "add", "remove", "list");
+                    return getListOfStringsMatchingLastWord(args, names);
+                }
+                if (args.length == 3 && (args[1].equalsIgnoreCase("add") || args[1].equalsIgnoreCase("remove"))) {
+                    return getListOfStringsMatchingLastWord(args, names);
+                }
+            }
+            if (args.length == 2 && (subcommand.equals("follow") || subcommand.equals("chat"))) {
+                return getListOfStringsMatchingLastWord(args, pitPlayerNames(controls.pitPreferences.getProperty("follow", "")));
+            }
+            if (args.length >= 2 && (subcommand.equals("party") || subcommand.equals("scammers"))) {
+                return completePlayerList(args[args.length - 1],
+                    pitPlayerNames(controls.pitPreferences.getProperty(subcommand, "")));
+            }
+            return null;
+        }
+    }
+
+    private Set<String> pitPlayerNames(String saved) {
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        if (mc.getNetHandler() != null) {
+            for (NetworkPlayerInfo player : mc.getNetHandler().getPlayerInfoMap()) {
+                if (!engine.hideBots() || !PracticeEngine.simulatedPlayer(player)) {
+                    addCompletionName(names, player.getGameProfile().getName());
+                }
+            }
+        }
+        for (String name : saved.split("[ ,]+")) addCompletionName(names, name);
+        return names;
+    }
+
+    private static void addCompletionName(Set<String> names, String name) {
+        if (name != null && name.matches("[A-Za-z0-9_]{1,16}")) names.add(name);
+    }
+
+    static List<String> completePlayerList(String token, Set<String> names) {
+        int start = token.lastIndexOf(',') + 1;
+        String prefix = token.substring(0, start);
+        String partial = token.substring(start);
+        List<String> previous = Arrays.asList(prefix.split(","));
+        List<String> suggestions = new ArrayList<>();
+        for (String name : names) {
+            if (name.regionMatches(true, 0, partial, 0, partial.length())
+                && previous.stream().noneMatch(name::equalsIgnoreCase)) {
+                suggestions.add(prefix + name);
+            }
+        }
+        return suggestions;
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void completePitToolsChat(GuiScreenEvent.KeyboardInputEvent.Pre event) {
+        if (!(event.gui instanceof GuiChat) || !Keyboard.getEventKeyState() || Keyboard.getEventKey() != Keyboard.KEY_TAB
+            || mc.thePlayer == null || chatInputUnavailable) return;
+
+        try {
+            if (chatInput == null) chatInput = ReflectionHelper.findField(GuiChat.class, "inputField", "field_146415_a");
+            GuiTextField input = (GuiTextField) chatInput.get(event.gui);
+            if (input == null) return;
+            String text = input.getText();
+            int cursor = input.getCursorPosition();
+            String before = text.substring(0, cursor);
+            if (!before.regionMatches(true, 0, "/pittools ", 0, 10)) return;
+            event.setCanceled(true);
+
+            if (completionScreen != event.gui || cursor != completionCursor || !text.equals(completionText)) {
+                String command = before.substring(10);
+                String[] args = command.trim().split(" +", -1);
+                if (command.endsWith(" ") && !command.trim().isEmpty()) {
+                    args = Arrays.copyOf(args, args.length + 1);
+                    args[args.length - 1] = "";
+                }
+                List<String> matches = pitToolsCommand.addTabCompletionOptions(mc.thePlayer, args, null);
+                completions = matches == null ? Collections.emptyList() : matches;
+                completionScreen = (GuiChat) event.gui;
+                completionStart = before.lastIndexOf(' ') + 1;
+                completionIndex = GuiChat.isShiftKeyDown() ? 0 : -1;
+            }
+            if (completions.isEmpty()) return;
+            completionIndex = Math.floorMod(completionIndex + (GuiChat.isShiftKeyDown() ? -1 : 1), completions.size());
+            int end = text.indexOf(' ', cursor);
+            String suggestion = completions.get(completionIndex);
+            input.setText(text.substring(0, completionStart) + suggestion + (end < 0 ? "" : text.substring(end)));
+            input.setCursorPosition(completionStart + suggestion.length());
+            completionText = input.getText();
+            completionCursor = input.getCursorPosition();
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            chatInputUnavailable = true;
+            warn("PitTools chat completion unavailable", error);
         }
     }
 
@@ -355,12 +465,19 @@ public final class RangePractice {
 
     @SubscribeEvent
     public void onAttack(AttackEntityEvent event) {
-        if (event.entityPlayer == mc.thePlayer && engine.inPitWorld()) {
-            if (overlay.cameraActive() || combat.blocks(event.target)) {
-                event.setCanceled(true);
-            } else if (!event.isCanceled()) {
-                combat.attack(event.target);
-            }
+        if (event.entityPlayer != mc.thePlayer || !engine.inPitWorld()) return;
+        if (overlay.cameraActive() || combat.blocks(event.target)) {
+            event.setCanceled(true);
+        } else if (!event.isCanceled()) {
+            combat.attack(event.target);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void recordHudAttack(AttackEntityEvent event) {
+        if (event.entityPlayer == mc.thePlayer && !event.isCanceled() && !overlay.cameraActive()
+            && event.target instanceof EntityPlayer) {
+            hud.recordCombat((EntityPlayer) event.target);
         }
     }
 

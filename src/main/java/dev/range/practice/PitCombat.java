@@ -201,6 +201,17 @@ final class PitCombat {
         boolean inPit = mod.engine.inPitWorld();
         restoreConsumableSlot();
         if (!venomActive()) venomStarted = false;
+        boolean trackForHud = on(Module.HUD_TARGET) && value(Option.TARGET_HUD_TIMEOUT) > 0;
+        boolean trackForArma = inPit && on(Module.AUTO_ARMA) && !paused && !mod.pit.inSpawn();
+        if ((trackForHud || trackForArma) && player() != null && player().isEntityAlive() && !player().isSpectator()
+            && !mod.overlay.cameraActive()) {
+            trackIncomingPlayerHit(player());
+        } else if (player() != null) {
+            recentSwings.clear();
+            pendingHitTick = -1;
+            selfHurtTime = player().hurtTime;
+            revengeTimer = player().getRevengeTimer();
+        }
         if (inPit && player().isEntityAlive() && !mod.overlay.cameraActive()) {
             updateConsumption();
             updateEggSelection();
@@ -730,11 +741,13 @@ final class PitCombat {
         EntityPlayerSP self = player();
         boolean enabled = on(Module.AUTO_ARMA) && !paused && !self.isSpectator() && !mod.pit.inSpawn();
         if (enabled) {
-            trackDarkHits(self);
+            int tick = self.ticksExisted;
+            int timeout = value(Option.AUTO_ARMA_TIMEOUT) * 20;
+            darkHits.entrySet().removeIf(hit -> tick - hit.getValue() >= timeout
+                || !nearbyPlayer(self, hit.getKey(), ARMA_COMBAT_RANGE)
+                || !PitItems.nonVenomDarks(hit.getKey().getCurrentArmor(1)));
         } else {
-            clearDarkHits();
-            selfHurtTime = self.hurtTime;
-            revengeTimer = self.getRevengeTimer();
+            darkHits.clear();
         }
         boolean needed = !darkHits.isEmpty() && !venomActive() && venomArmor[0] == null;
         if (self.isUsingItem() || !items.canSwap()) return;
@@ -755,11 +768,8 @@ final class PitCombat {
         pendingHitTick = -1;
     }
 
-    private void trackDarkHits(EntityPlayerSP self) {
+    private void trackIncomingPlayerHit(EntityPlayerSP self) {
         int tick = self.ticksExisted;
-        int timeout = value(Option.AUTO_ARMA_TIMEOUT) * 20;
-        darkHits.entrySet().removeIf(hit -> tick - hit.getValue() >= timeout
-            || !nearbyPlayer(self, hit.getKey(), ARMA_COMBAT_RANGE) || !PitItems.nonVenomDarks(hit.getKey().getCurrentArmor(1)));
         recentSwings.entrySet().removeIf(swing -> tick - swing.getValue() > HIT_SWING_WINDOW + 1
             || !nearbyPlayer(self, swing.getKey(), MELEE_REACH));
         AxisAlignedBB hitbox = self.getEntityBoundingBox().expand(.55, .4, .55);
@@ -778,7 +788,7 @@ final class PitCombat {
             // A remote hurt animation usually has no source. Allow one tick for adjacent swing packets.
             EntityLivingBase source = self.getAITarget();
             if (source != null && latestRevenge != revengeTimer) {
-                if (source instanceof EntityPlayer) recordDarkHit(self, (EntityPlayer) source, tick);
+                if (source instanceof EntityPlayer) recordIncomingPlayerHit(self, (EntityPlayer) source, tick);
                 pendingHitTick = -1;
                 recentSwings.clear();
             } else {
@@ -789,7 +799,7 @@ final class PitCombat {
         revengeTimer = latestRevenge;
         if (pendingHitTick >= 0 && tick > pendingHitTick) {
             EntityPlayer attacker = uniqueSwing(recentSwings, pendingHitTick);
-            if (attacker != null) recordDarkHit(self, attacker, tick);
+            if (attacker != null) recordIncomingPlayerHit(self, attacker, tick);
             pendingHitTick = -1;
             recentSwings.clear();
         }
@@ -805,8 +815,11 @@ final class PitCombat {
         return attacker;
     }
 
-    private void recordDarkHit(EntityPlayerSP self, EntityPlayer attacker, int tick) {
-        if (nearbyPlayer(self, attacker, ARMA_COMBAT_RANGE) && PitItems.nonVenomDarks(attacker.getCurrentArmor(1))) {
+    private void recordIncomingPlayerHit(EntityPlayerSP self, EntityPlayer attacker, int tick) {
+        if (!nearbyPlayer(self, attacker, ARMA_COMBAT_RANGE)) return;
+        mod.hud.recordCombat(attacker);
+        if (mod.engine.inPitWorld() && on(Module.AUTO_ARMA) && !paused && !mod.pit.inSpawn()
+            && PitItems.nonVenomDarks(attacker.getCurrentArmor(1))) {
             darkHits.put(attacker, tick);
         }
     }

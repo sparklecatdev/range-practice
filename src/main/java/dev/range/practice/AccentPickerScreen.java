@@ -50,7 +50,7 @@ final class AccentPickerScreen extends GuiScreen {
     @Override
     public void initGui() {
         String input = hex == null ? RangeUi.hexColor(color) : hex.getText();
-        FontRenderer font = RangeUi.font(mc);
+        FontRenderer font = controls.minecraftGuiFont ? mc.fontRendererObj : RangeUi.font(mc);
         hex = new GuiTextField(0, font, left() + 53, top() + FOOTER_Y + 4, 67, 12);
         hex.setEnableBackgroundDrawing(false);
         hex.setMaxStringLength(7);
@@ -74,7 +74,7 @@ final class AccentPickerScreen extends GuiScreen {
         int y = top();
         int fx = x + FIELD_X;
         int fy = y + FIELD_Y;
-        FontRenderer font = RangeUi.font(mc);
+        FontRenderer font = controls.minecraftGuiFont ? mc.fontRendererObj : RangeUi.font(mc);
         int border = 0xff424750;
         drawRect(0, 0, width, height, RangeUi.alpha(0x090a0e, controls.backdropOpacity * 255 / 100));
         RangeUi.rounded(x, y, WIDTH, HEIGHT, 9, RangeUi.alpha(0x1b1e25, controls.panelOpacity * 255 / 100));

@@ -72,6 +72,14 @@ public final class PitItemChecks {
         simulationUuids();
         teamColorSettings();
         hudVisibilitySettings();
+        require(PracticeHud.combatTargetRecent(119, 20, 5) && !PracticeHud.combatTargetRecent(120, 20, 5),
+            "combat HUD lasts until the configured timeout");
+        require(!PracticeHud.combatTargetRecent(20, 20, 0) && !PracticeHud.combatTargetRecent(19, 20, 5),
+            "zero disables combat linger and reset tick counts never carry it over");
+        require(RangePractice.completePlayerList("Alice,b", new java.util.LinkedHashSet<>(Arrays.asList("Alice", "Bob", "Carl")))
+            .equals(Collections.singletonList("Alice,Bob")), "comma-separated completion replaces only the last name");
+        require(RangePractice.completePlayerList("Alice,", new java.util.LinkedHashSet<>(Arrays.asList("alice", "Bob")))
+            .equals(Collections.singletonList("Alice,Bob")), "list completion avoids already entered names");
         hudLayoutSettings();
         appearanceAccents();
         playerEspSettings();
@@ -537,6 +545,11 @@ public final class PitItemChecks {
             store.load(controls);
             require(controls.activeHudModules().contains(Controls.Module.SCRIPTS), "older settings show HUD entries");
             controls.hiddenHudEntries.add(Controls.Module.SCRIPTS);
+            controls.hiddenMenuEntries.add(Controls.Module.INVENTORY_SWAP);
+            require(controls.value(Controls.Option.WTAP_ANTIBOT) == 1, "W-Tap respects Anti Bot by default");
+            controls.values.put(Controls.Option.WTAP_ANTIBOT, 0);
+            controls.values.put(Controls.Option.TARGET_HUD_TIMEOUT, 8);
+            controls.minecraftGuiFont = true;
             store.save(controls);
             store.saveProfile("Hidden Scripts", controls);
 
@@ -544,11 +557,18 @@ public final class PitItemChecks {
             store.load(reloaded);
             require(reloaded.active(Controls.Module.SCRIPTS), "hiding a HUD entry leaves its module enabled");
             require(!reloaded.activeHudModules().contains(Controls.Module.SCRIPTS), "HUD hides only the selected module");
-            require(reloaded.activeHudModules().contains(Controls.Module.INVENTORY_SWAP), "another entry remains visible");
+            require(reloaded.activeHudModules().contains(Controls.Module.INVENTORY_SWAP)
+                && reloaded.hiddenMenuEntries.contains(Controls.Module.INVENTORY_SWAP),
+                "hiding a module from menus leaves its in-game entry active");
+            require(reloaded.minecraftGuiFont && reloaded.value(Controls.Option.WTAP_ANTIBOT) == 0
+                && reloaded.value(Controls.Option.TARGET_HUD_TIMEOUT) == 8, "font, W-Tap filter, and combat linger persist");
+            reloaded.hiddenMenuEntries.clear();
             reloaded.hiddenHudEntries.clear();
             require(reloaded.activeHudModules().contains(Controls.Module.SCRIPTS), "HUD entry can be shown again");
             store.loadProfile("Hidden Scripts", reloaded);
-            require(!reloaded.activeHudModules().contains(Controls.Module.SCRIPTS), "profile restores hidden HUD entry");
+            require(!reloaded.activeHudModules().contains(Controls.Module.SCRIPTS)
+                && reloaded.hiddenMenuEntries.contains(Controls.Module.INVENTORY_SWAP),
+                "profile restores independent menu and HUD visibility");
         } finally {
             Files.deleteIfExists(directory.resolve("profiles").resolve("Hidden Scripts.properties"));
             Files.deleteIfExists(directory.resolve("profiles"));

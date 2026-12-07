@@ -162,8 +162,6 @@ public class AutoClicker {
 
             if (weaponOnly && (held == null || !(held.getItem() instanceof ItemSword || held.getItem() instanceof ItemAxe))
                 || targetOnly && (mc.objectMouseOver == null || !(mc.objectMouseOver.entityHit instanceof net.minecraft.entity.EntityLivingBase))
-                || mc.objectMouseOver != null && mc.objectMouseOver.entityHit != null
-                    && !RangePracticeHooks.attackAllowed.test(mc.objectMouseOver.entityHit)
                 || limitItems && !isHoldingWhitelistedItem()) {
                 shouldLeftClick = false;
             }

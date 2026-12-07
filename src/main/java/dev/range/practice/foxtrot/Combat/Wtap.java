@@ -67,7 +67,7 @@ public class Wtap {
     public void onAttack(AttackEntityEvent event) {
         if (RangePracticeHooks.featureEnabled.test("W_TAP", enabled) && !event.isCanceled() && event.entityPlayer == mc.thePlayer
             && event.target != null && mc.thePlayer.getDistanceToEntity(event.target) <= maxDistance
-            && RangePracticeHooks.attackAllowed.test(event.target)) {
+            && RangePracticeHooks.wTapTargetAllowed.test(event.target)) {
             if (active) return;
 
             if (selectHits && event.target instanceof EntityLivingBase) {

@@ -6,6 +6,7 @@ import dev.range.practice.Controls.MenuSize;
 import dev.range.practice.Controls.Module;
 import dev.range.practice.Controls.Option;
 import dev.range.practice.Controls.Page;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.renderer.GlStateManager;
@@ -101,6 +102,7 @@ final class ConsoleScreen extends GuiScreen {
     private float menuAmount;
     private boolean entered;
     private boolean closing;
+    private boolean showHidden;
 
     private enum Transparency {
         PANELS("Panel opacity"), BACKDROP("Screen dimming"), HUD("HUD backgrounds");
@@ -141,7 +143,7 @@ final class ConsoleScreen extends GuiScreen {
 
     @Override
     public void initGui() {
-        fontRendererObj = RangeUi.menuFont(mc);
+        refreshGuiFont();
         positionMenu();
         drawOriginY = originY;
         if (!entered) {
@@ -151,14 +153,17 @@ final class ConsoleScreen extends GuiScreen {
             closing = false;
             entered = true;
         }
+        Keyboard.enableRepeatEvents(true);
+        if (page == Page.PROFILES) refreshProfiles();
+    }
+
+    private void refreshGuiFont() {
+        FontRenderer menuFont = RangeUi.menuFont(mc);
+        fontRendererObj = controls.minecraftGuiFont ? mc.fontRendererObj : menuFont;
         String query = search == null ? "" : search.getText();
         String name = profileName == null ? "" : profileName.getText();
         search = field(0, SEARCH_X + 28, SEARCH_Y + 5, SEARCH_WIDTH - 58, 17, query, 60);
         profileName = field(1, LEFT + 10, BODY + 30, 251, 17, name, 24);
-        Keyboard.enableRepeatEvents(true);
-        if (page == Page.PROFILES) {
-            refreshProfiles();
-        }
     }
 
     private void positionMenu() {
@@ -323,6 +328,7 @@ final class ConsoleScreen extends GuiScreen {
     private void moduleList() {
         List<Module> modules = modules();
         heading(searching() ? "Search results" : page.label, "");
+        if (!controls.hiddenMenuEntries.isEmpty()) hiddenModulesButton(59);
         if (modules.isEmpty()) {
             String message = searching() ? "No matching modules."
                 : page == Page.FAVORITES ? "Add a favorite from any module's settings."
@@ -354,7 +360,7 @@ final class ConsoleScreen extends GuiScreen {
         if (!query.isEmpty()) {
             String[] words = query.split("\\s+");
             for (Module module : Module.values()) {
-                if (!module.included()) continue;
+                if (!module.included() || menuHidden(module)) continue;
                 String group = module.parent == null ? "" : module.parent.label;
                 String haystack = (module.label + " " + group + " " + module.description + " " + module.page.label)
                     .toLowerCase(Locale.ROOT);
@@ -366,11 +372,22 @@ final class ConsoleScreen extends GuiScreen {
             return modules;
         }
         for (Module module : Module.values()) {
-            if (!module.included()) continue;
+            if (!module.included() || menuHidden(module)) continue;
             if (visibleOnPage(module)) modules.add(module);
         }
         modules.sort(byName);
         return modules;
+    }
+
+    private boolean menuHidden(Module module) {
+        return !showHidden && controls.hiddenMenuEntries.contains(module);
+    }
+
+    private void hiddenModulesButton(int y) {
+        button(RIGHT - 113, y, 113, 21, showHidden ? "Hide hidden" : "Show hidden", () -> {
+            showHidden = !showHidden;
+            listScroll = detailScroll = 0;
+        });
     }
 
     private boolean visibleOnPage(Module module) {
@@ -407,7 +424,8 @@ final class ConsoleScreen extends GuiScreen {
         int x = LEFT + 10;
         int textWidth = POWER_COLUMN - x - 15;
         int labelY = y + (controls.menuDescriptions ? 4 : (height - fontRendererObj.FONT_HEIGHT) / 2);
-        text(fit(module.label, textWidth), x, labelY, TEXT);
+        boolean hidden = controls.hiddenMenuEntries.contains(module);
+        text(fit(module.label + (hidden ? " (hidden)" : ""), textWidth), x, labelY, hidden ? MUTED : TEXT);
         if (controls.menuDescriptions) {
             String description = module.parent == null ? module.description : module.parent.label + "  ·  " + module.description;
             text(fit(description, textWidth), x, y + 20, MUTED);
@@ -439,11 +457,17 @@ final class ConsoleScreen extends GuiScreen {
         if (backHover) rounded(LEFT, navY, 25, 24, 5, HOVER);
         RangeUi.icon('\uE5C4', LEFT + 12, navY + 12, backHover ? TEXT : MUTED);
         hit(LEFT, navY, 25, 24, this::backFromDetail);
-        pageTitle(module.label, LEFT + 33);
         boolean locked = controls.locked.get(module);
+        title(fit(module.label, 235), LEFT + 33, 51, .60f);
+        boolean hiddenInMenu = controls.hiddenMenuEntries.contains(module);
+        button(RIGHT - 113, navY, 113, 24, hiddenInMenu ? "Show in menu" : "Hide from menu", locked ? null : () -> {
+            if (hiddenInMenu) controls.hiddenMenuEntries.remove(module);
+            else controls.hiddenMenuEntries.add(module);
+            mod.save();
+        });
         if (module.hasHudEntry()) {
             boolean hidden = controls.hiddenHudEntries.contains(module);
-            button(RIGHT - 122, navY, 122, 24, hidden ? "Show in HUD" : "Hide from HUD", locked ? null : () -> {
+            button(RIGHT - 233, navY, 113, 24, hidden ? "Show in HUD" : "Hide from HUD", locked ? null : () -> {
                 if (hidden) controls.hiddenHudEntries.remove(module);
                 else controls.hiddenHudEntries.add(module);
                 mod.save();
@@ -478,19 +502,22 @@ final class ConsoleScreen extends GuiScreen {
         int top = y + 43;
         if (!module.parts.isEmpty()) {
             text("§lParts", LEFT, top, TEXT);
-            if (!controls.active(module)) right("Group is off", RIGHT - 10, top, AMBER);
+            if (module.parts.stream().anyMatch(controls.hiddenMenuEntries::contains)) hiddenModulesButton(top - 5);
+            else if (!controls.active(module)) right("Group is off", RIGHT - 10, top, AMBER);
             top += 21;
             int rowHeight = rowHeight();
-            int content = module.parts.size() * rowHeight;
+            int content = (int) module.parts.stream().filter(part -> !menuHidden(part)).count() * rowHeight;
             detailScroll = MathHelper.clamp_int(detailScroll, 0, Math.max(0, content - (BOTTOM - top)));
             beginClip(top, BOTTOM);
             int rowY = top - detailScroll;
             for (Module part : module.parts) {
+                if (menuHidden(part)) continue;
                 if (rowY + rowHeight > top && rowY < BOTTOM) {
                     moduleRow(part, rowY, false, () -> openDetail(part, module));
                 }
                 rowY += rowHeight;
             }
+            if (content == 0) text("All parts are hidden.", LEFT, top + 8, MUTED);
             endClip();
             scrollbar(top, BOTTOM, content, detailScroll, rowHeight);
             return;
@@ -639,7 +666,7 @@ final class ConsoleScreen extends GuiScreen {
     private void clientPage() {
         heading("Settings", "");
         int top = 86;
-        int contentHeight = 362;
+        int contentHeight = 390;
         auxiliaryScroll = MathHelper.clamp_int(auxiliaryScroll, 0, contentHeight - (BOTTOM - top));
         beginClip(top, BOTTOM);
         int offset = auxiliaryScroll;
@@ -681,36 +708,40 @@ final class ConsoleScreen extends GuiScreen {
         for (Transparency setting : Transparency.values()) {
             drawTransparency(setting, 202 + setting.ordinal() * 26 - offset);
         }
-        text("§lClient", LEFT, 284 - offset, TEXT);
-        preferenceLabel("Hotkey notifications", 301 - offset);
-        choice(LEFT + 252, 304 - offset, 79, "Chat", controls.chat, () -> setChat(true));
-        choice(LEFT + 337, 304 - offset, 79, "Hidden", !controls.chat, () -> setChat(false));
-        preferenceLabel("Menu key", 331 - offset);
-        right(keyName(mod.menuKey()) + "  ·  Change in Minecraft Controls", RIGHT - 10, 338 - offset, MUTED);
+        preferenceLabel("GUI font", 280 - offset);
+        choice(LEFT + 252, 283 - offset, 79, "Outfit", !controls.minecraftGuiFont, () -> setGuiFont(false));
+        choice(LEFT + 337, 283 - offset, 94, "Minecraft", controls.minecraftGuiFont, () -> setGuiFont(true));
+
+        text("§lClient", LEFT, 312 - offset, TEXT);
+        preferenceLabel("Hotkey notifications", 329 - offset);
+        choice(LEFT + 252, 332 - offset, 79, "Chat", controls.chat, () -> setChat(true));
+        choice(LEFT + 337, 332 - offset, 79, "Hidden", !controls.chat, () -> setChat(false));
+        preferenceLabel("Menu key", 359 - offset);
+        right(keyName(mod.menuKey()) + "  ·  Change in Minecraft Controls", RIGHT - 10, 366 - offset, MUTED);
 
         String server = mod.engine.currentPitServer();
         boolean enabled = mod.engine.inPitWorld();
-        rounded(LEFT, 361 - offset, RIGHT - LEFT, 37, 5, CARD);
-        text("Pit Multiplayer", LEFT + 10, 365 - offset, TEXT);
+        rounded(LEFT, 389 - offset, RIGHT - LEFT, 37, 5, CARD);
+        text("Pit Multiplayer", LEFT + 10, 393 - offset, TEXT);
         String state = server.isEmpty() ? "Join a multiplayer server to enable Pit modules."
             : (enabled ? "On for " : "Off for ") + server;
-        text(fit(state, RIGHT - LEFT - 108), LEFT + 10, 382 - offset, MUTED);
+        text(fit(state, RIGHT - LEFT - 108), LEFT + 10, 410 - offset, MUTED);
         if (!server.isEmpty()) {
-            button(RIGHT - 89, 368 - offset, 79, 23, enabled ? "Disable" : "Enable", mod::togglePitServer);
+            button(RIGHT - 89, 396 - offset, 79, 23, enabled ? "Disable" : "Enable", mod::togglePitServer);
         }
 
         UpdateChecker.Result update = mod.updates.result();
-        rounded(LEFT, 402 - offset, RIGHT - LEFT, 44, 5, CARD);
-        text("Updates", LEFT + 10, 408 - offset, TEXT);
-        text("Installed " + RangePractice.VERSION + "  ·  " + update.message, LEFT + 10, 428 - offset, MUTED);
-        button(RIGHT - 212, 405 - offset, 110, 18, controls.checkForUpdates ? "Auto check on" : "Auto check off", () -> {
+        rounded(LEFT, 430 - offset, RIGHT - LEFT, 44, 5, CARD);
+        text("Updates", LEFT + 10, 436 - offset, TEXT);
+        text("Installed " + RangePractice.VERSION + "  ·  " + update.message, LEFT + 10, 456 - offset, MUTED);
+        button(RIGHT - 212, 433 - offset, 110, 18, controls.checkForUpdates ? "Auto check on" : "Auto check off", () -> {
             controls.checkForUpdates = !controls.checkForUpdates;
             mod.save();
             if (controls.checkForUpdates) mod.updates.check();
         });
-        button(RIGHT - 96, 405 - offset, 86, 18, "Check now", update.checking() ? null : mod.updates::check);
+        button(RIGHT - 96, 433 - offset, 86, 18, "Check now", update.checking() ? null : mod.updates::check);
         if (update.tag != null) {
-            button(RIGHT - 114, 426 - offset, 104, 17, "View on GitHub", () -> {
+            button(RIGHT - 114, 454 - offset, 104, 17, "View on GitHub", () -> {
                 ChatComponentText link = new ChatComponentText(update.releaseUrl());
                 link.getChatStyle().setChatClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, update.releaseUrl()));
                 if (!handleComponentClick(link)) mod.notice("Enable Web Links in Minecraft Chat Settings to open the release");
@@ -745,6 +776,12 @@ final class ConsoleScreen extends GuiScreen {
     private void preferenceLabel(String label, int y) {
         rounded(LEFT, y, RIGHT - LEFT, 26, 5, CARD);
         text(label, LEFT + 10, y + 6, TEXT);
+    }
+
+    private void setGuiFont(boolean minecraftFont) {
+        controls.minecraftGuiFont = minecraftFont;
+        refreshGuiFont();
+        mod.save();
     }
 
     private void setDescriptions(boolean show) {

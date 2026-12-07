@@ -41,6 +41,7 @@ final class SettingsStore {
         controls.menuSize = choice(MenuSize.class, data.getProperty("menu.size"), MenuSize.STANDARD);
         controls.menuAccent = choice(MenuAccent.class, data.getProperty("menu.accent"), MenuAccent.BLUE);
         controls.customMenuAccent = RangeUi.parseHexColor(data.getProperty("menu.accent_custom"));
+        controls.minecraftGuiFont = bool(data, "menu.minecraft_font", false);
         controls.menuDescriptions = bool(data, "menu.descriptions", false);
         controls.panelOpacity = number(data, "menu.panel_opacity", 100, 0, 100);
         controls.backdropOpacity = number(data, "menu.backdrop_opacity", 54, 0, 100);
@@ -124,6 +125,7 @@ final class SettingsStore {
         data.setProperty("menu.accent", controls.menuAccent.name());
         if (controls.customMenuAccent == null) data.remove("menu.accent_custom");
         else data.setProperty("menu.accent_custom", RangeUi.hexColor(controls.customMenuAccent));
+        data.setProperty("menu.minecraft_font", Boolean.toString(controls.minecraftGuiFont));
         data.setProperty("menu.descriptions", Boolean.toString(controls.menuDescriptions));
         data.setProperty("menu.panel_opacity", Integer.toString(controls.panelOpacity));
         data.setProperty("menu.backdrop_opacity", Integer.toString(controls.backdropOpacity));
@@ -164,6 +166,9 @@ final class SettingsStore {
             data.setProperty(name + ".enabled", controls.enabled.get(module).toString());
             data.setProperty(name + ".locked", controls.locked.get(module).toString());
             data.setProperty(name + ".key", controls.keys.get(module).toString());
+            if (controls.hiddenMenuEntries.contains(module)) {
+                data.setProperty(name + ".show_in_menu", "false");
+            }
             if (controls.hiddenHudEntries.contains(module)) {
                 data.setProperty(name + ".show_in_hud", "false");
             }
@@ -208,11 +213,13 @@ final class SettingsStore {
             if (bool(data, "target.show_" + part.name().toLowerCase(Locale.ROOT), true)) target.targetParts.add(part);
         }
         controls.hiddenHudEntries.clear();
+        controls.hiddenMenuEntries.clear();
         for (Module module : Module.values()) {
             String name = module.name().toLowerCase(Locale.ROOT);
             controls.enabled.put(module, bool(data, name + ".enabled", module == Module.HUD_STATS));
             controls.locked.put(module, bool(data, name + ".locked", false));
             controls.keys.put(module, number(data, name + ".key", 0, -100, 255));
+            if (module.included() && !bool(data, name + ".show_in_menu", true)) controls.hiddenMenuEntries.add(module);
             if (module.hasHudEntry() && !bool(data, name + ".show_in_hud", true)) {
                 controls.hiddenHudEntries.add(module);
             }
