@@ -150,11 +150,12 @@ final class RangeUi {
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
     }
 
-    static void hudCard(float x, float y, float w, float h, float r, int accent) {
+    static void hudCard(float x, float y, float w, float h, float r, int accent, boolean border) {
         rounded(x - 2, y + 2, w + 4, h + 1, r + 2, alpha(0, 45));
         rounded(x, y, w, h, r, alpha(mix(CONTAINER, accent, .10f), 223));
-        outline(x, y, w, h, r, 1f, alpha(mix(OUTLINE, accent, .45f), 120));
-        outline(x + 1, y + 1, w - 2, h - 2, r - 1, 1f, alpha(mix(OUTLINE_VARIANT, accent, .35f), 100));
+        if (border) {
+            outline(x, y, w, h, r, 1f, alpha(mix(OUTLINE, accent, .45f), 120));
+        }
     }
 
     static void corners(float x, float y, float w, float h, float length, float stroke, int tint) {

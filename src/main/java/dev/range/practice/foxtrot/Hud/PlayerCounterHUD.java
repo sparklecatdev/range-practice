@@ -45,7 +45,7 @@ public class PlayerCounterHUD extends DraggableHUD {
         // Hides the HUD if you are NOT in the Pit (unless you are editing the HUD!)
         if (!isEditing && !isInPit()) return;
 
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = hudFont;
         String prefix = "Current Players: ";
         String countText;
 

@@ -2,6 +2,7 @@ package dev.range.practice;
 
 import dev.range.practice.Controls.Module;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
@@ -291,8 +292,7 @@ public final class RangePractice {
         }
         for (Module module : Module.values()) {
             if (key == 0 || !module.included() || controls.keys.get(module) != key
-                || (!engine.canPlay() && module != Module.HUD_PLAYERS && module != Module.HUD_PICKED
-                    && module != Module.HUD_TARGET)) {
+                || (!engine.canPlay() && module.page != Controls.Page.RENDER)) {
                 continue;
             }
             if (module == Module.INVENTORY_SWAP) {
@@ -388,9 +388,10 @@ public final class RangePractice {
     @SubscribeEvent
     public void onHud(RenderGameOverlayEvent.Post event) {
         if (event.type == RenderGameOverlayEvent.ElementType.ALL && mc.thePlayer != null
-            && mc.currentScreen == null && mc.inGameHasFocus && !mc.gameSettings.showDebugInfo
+            && (mc.currentScreen == null || mc.currentScreen instanceof GuiChat
+                || mc.currentScreen instanceof ConsoleScreen || mc.currentScreen instanceof AccentPickerScreen)
             && !mc.gameSettings.hideGUI) {
-            hud.draw(event.resolution.getScaledWidth(), event.resolution.getScaledHeight(), null, null);
+            hud.draw(event.resolution.getScaledWidth(), event.resolution.getScaledHeight(), null);
         }
     }
 

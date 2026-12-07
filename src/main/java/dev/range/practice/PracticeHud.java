@@ -63,6 +63,30 @@ final class PracticeHud {
             this.defaultY = defaultY;
         }
 
+        boolean enabled(Controls controls, boolean pit, boolean combatPaused) {
+            return this == PIT ? pit && (combatPaused || PitGameplay.hasHudModules(controls))
+                : controls.active(module) && (!module.pitOnly() || pit);
+        }
+
+        String idleText() {
+            switch (this) {
+                case TARGET: return "No target";
+                case FOX_ARMOR: return "No armor equipped";
+                case FOX_BOSS: return "No boss active";
+                case FOX_DARKS: return "No dark users tracked";
+                case FOX_ENEMIES: return "No enemies tracked";
+                case FOX_FRIENDS: return "No friends tracked";
+                case FOX_NICKED: return "No nicked players tracked";
+                case FOX_POTIONS: return "No active effects";
+                case FOX_REGS: return "No Regularity users tracked";
+                case FOX_TELEBOW: return "Ready";
+                case FOX_SPRINT: return "Not sprinting";
+                case FOX_VENOM: return "No venom effect";
+                case PIT: return "No active readouts";
+                default: return "No data yet";
+            }
+        }
+
         boolean imported() {
             return ordinal() > PIT.ordinal();
         }
@@ -105,41 +129,32 @@ final class PracticeHud {
         solitudeCenter = null;
     }
 
-    void draw(int width, int height, Box[] previewBoxes, Widget selected) {
+    boolean enabled(Widget widget) {
+        return widget.enabled(controls, mod.engine.inPitWorld(), mod.combat.paused());
+    }
+
+    void draw(int width, int height, Box[] previewBoxes) {
         boolean edit = previewBoxes != null;
         if (!edit && (liveWidth != width || liveHeight != height)) {
             invalidate();
             liveWidth = width;
             liveHeight = height;
         }
+        if (edit) Arrays.fill(previewBoxes, null);
+        boolean pit = mod.engine.inPitWorld();
+        boolean paused = mod.combat.paused();
         FontRenderer font = null;
         for (Widget widget : WIDGETS) {
-            boolean gameplay = widget == Widget.STATS || widget == Widget.MODULES;
-            boolean visible = widget == Widget.PIT ? mod.engine.inPitWorld() : controls.active(widget.module);
-            if (!edit && (!visible || (gameplay && !mod.engine.canPlay()))) {
-                continue;
-            }
+            if (!widget.enabled(controls, pit, paused)) continue;
             DraggableHUD imported = mod.foxtrot.widget(widget);
             if (imported != null) {
-                if (edit && widget != selected) {
-                    previewBoxes[widget.ordinal()] = null;
-                } else if (edit || mod.foxtrot.hudVisible(widget.module)) {
-                    Box box = drawImported(widget, imported, width, height, edit);
-                    if (edit) previewBoxes[widget.ordinal()] = box;
-                }
+                Box box = drawImported(widget, imported, width, height);
+                if (edit) previewBoxes[widget.ordinal()] = box;
                 continue;
             }
             Box box = box(widget, width, height, edit);
             if (edit) previewBoxes[widget.ordinal()] = box;
-            if (box == null) continue;
             HudLayout layout = controls.hudLayouts.get(widget);
-            if (!edit && widget == Widget.PIT && box.lines.size() == 1) {
-                continue;
-            }
-            if (!edit && widget == Widget.TARGET && box.targetReadout.height == 0) continue;
-            if (!edit && widget != Widget.MODULES && box.target == null && box.lines.size() == 1 && !layout.hasHeader()) {
-                continue;
-            }
             if (font == null) font = RangeUi.font(mc);
             boolean scaled = box.scale != 1f;
             if (scaled) GlStateManager.pushMatrix();
@@ -152,7 +167,7 @@ final class PracticeHud {
                 if (widget == Widget.MODULES) {
                     drawModules(font, box, layout);
                 } else {
-                    drawBackground(widget, box, layout);
+                    drawBackground(box, layout);
                     if (widget == Widget.TARGET && box.targetReadout != null && box.targetReadout.height > 0) {
                         drawTarget(font, box, layout);
                     } else {
@@ -165,8 +180,7 @@ final class PracticeHud {
         }
     }
 
-    private Box drawImported(Widget widget, DraggableHUD imported,
-                             int width, int height, boolean edit) {
+    private Box drawImported(Widget widget, DraggableHUD imported, int width, int height) {
         HudLayout layout = controls.hudLayouts.get(widget);
         Box box = importedBox(widget, imported, width, height);
         FontRenderer font = RangeUi.font(mc);
@@ -175,17 +189,19 @@ final class PracticeHud {
             GlStateManager.translate(box.x, box.y, 0);
             GlStateManager.scale(box.scale, box.scale, 1);
             GlStateManager.translate(-box.x, -box.y, 0);
-            if (edit || imported.height() > 0) {
-                drawBackground(widget, box, layout);
-                drawInfo(font, widget, box, layout);
-            }
-            GlStateManager.translate(box.x + 8, box.y + (layout.hasHeader() ? 27 : 5), 0);
-            imported.render(edit, RangeUi.accentText(layout.accentColor(controls)));
+            drawBackground(box, layout);
+            drawInfo(font, widget, box, layout);
+            int bodyY = layout.hasHeader() ? BODY_WITH_HEADER : BODY_WITHOUT_HEADER;
+            GlStateManager.translate(box.x + 8, box.y + bodyY, 0);
+            imported.render(font, RangeUi.accentText(layout.accentColor(controls)));
             GlStateManager.color(1, 1, 1, 1);
+            if (imported.height() == 0) {
+                hudText(font, widget.idleText(), 0, 0, RangeUi.MUTED, layout);
+            }
         } finally {
             GlStateManager.popMatrix();
         }
-        return importedBox(widget, imported, width, height);
+        return box;
     }
 
     private Box importedBox(Widget widget, DraggableHUD imported,
@@ -193,8 +209,10 @@ final class PracticeHud {
         HudLayout layout = controls.hudLayouts.get(widget);
         int heading = layout.showTitle ? RangeUi.font(mc).getStringWidth(widget.label()) + (layout.showIcon ? 36 : 16)
             : layout.showIcon ? 28 : 0;
-        int contentWidth = Math.max(heading, Math.max(40, imported.width() + 16));
-        int contentHeight = (layout.hasHeader() ? 27 : 5) + Math.max(9, imported.height()) + 5;
+        int bodyWidth = imported.height() > 0 ? imported.width() : RangeUi.font(mc).getStringWidth(widget.idleText());
+        int contentWidth = Math.max(heading, bodyWidth + 16);
+        int contentHeight = (layout.hasHeader() ? BODY_WITH_HEADER : BODY_WITHOUT_HEADER)
+            + Math.max(BODY_ROW_HEIGHT, imported.height()) + 4;
         float scale = Math.min(layout.size / 100f, Math.min(width / (float) contentWidth, height / (float) contentHeight));
         int scaledWidth = (int) Math.ceil(contentWidth * scale);
         int scaledHeight = (int) Math.ceil(contentHeight * scale);
@@ -203,22 +221,20 @@ final class PracticeHud {
             Collections.singletonList(widget.label()), null, false, null);
     }
 
-    private void drawBackground(Widget widget, Box box, HudLayout layout) {
-        if (layout.background == 0) return;
+    private void drawBackground(Box box, HudLayout layout) {
+        int background = layout.background * controls.hudBackgroundOpacity / 100;
+        if (background == 0) return;
         int accent = layout.accentColor(controls);
-        if (widget == Widget.TARGET) {
-            RangeUi.rounded(box.x, box.y, box.contentWidth, box.contentHeight, 7,
-                layout.backgroundTint(RangeUi.alpha(RangeUi.mix(RangeUi.LOW, accent, .10f), 235)));
-            RangeUi.outline(box.x, box.y, box.contentWidth, box.contentHeight, 7, 1,
-                layout.backgroundTint(RangeUi.alpha(RangeUi.mix(RangeUi.OUTLINE, accent, .55f), 110)));
-            return;
-        }
-        float previous = RangeUi.opacity(layout.background / 100f);
+        float previous = RangeUi.opacity(background / 100f);
         try {
-            RangeUi.hudCard(box.x, box.y, box.contentWidth, box.contentHeight, 9, accent);
+            RangeUi.hudCard(box.x, box.y, box.contentWidth, box.contentHeight, 7, accent, layout.showBorder);
         } finally {
             RangeUi.opacity(previous);
         }
+    }
+
+    private int hudFill(HudLayout layout, int tint) {
+        return layout.backgroundTint(tint, controls.hudBackgroundOpacity);
     }
 
     private void drawInfo(FontRenderer font, Widget widget, Box box, HudLayout layout) {
@@ -230,16 +246,15 @@ final class PracticeHud {
                 case TARGET: icon = '\uE55C'; break;
                 default: icon = '\uE8B5';
             }
-            RangeUi.rounded(box.x + 6, box.y + 5, 16, 16, 6, layout.backgroundTint(RangeUi.accentFill(RangeUi.CONTAINER, layout.accentColor(controls))));
+            RangeUi.rounded(box.x + 6, box.y + 5, 16, 16, 6, hudFill(layout, RangeUi.accentFill(RangeUi.CONTAINER, layout.accentColor(controls))));
             RangeUi.icon(icon, box.x + 14, box.y + 13, RangeUi.ON_PRIMARY_CONTAINER);
         }
         if (layout.showTitle) {
             hudText(font, "§l" + box.lines.get(0), box.x + (layout.showIcon ? 27 : 8), box.y + 7, RangeUi.accentText(layout.accentColor(controls)), layout);
         }
-        if (layout.hasHeader() && box.lines.size() > 1 && layout.background > 0) {
+        if (layout.hasHeader() && (box.lines.size() > 1 || widget.imported()) && layout.showBorder) {
             RangeUi.rounded(box.x + 7, box.y + 25, box.contentWidth - 14, .65f, 0,
-                RangeUi.alpha(RangeUi.mix(RangeUi.OUTLINE_VARIANT, layout.accentColor(controls), .5f),
-                    155 * layout.background / 100));
+                hudFill(layout, RangeUi.alpha(RangeUi.mix(RangeUi.OUTLINE_VARIANT, layout.accentColor(controls), .5f), 155)));
         }
         int y = box.y + (layout.hasHeader() ? BODY_WITH_HEADER : BODY_WITHOUT_HEADER);
         for (int i = 1; i < box.lines.size(); i++, y += BODY_ROW_HEIGHT) {
@@ -255,7 +270,10 @@ final class PracticeHud {
             String label = box.lines.get(i);
             int size = font.getStringWidth(label) + modulePadding(layout);
             int y = box.y + i * 14;
-            RangeUi.rounded(right - size, y, size, 13, 3, layout.backgroundTint(RangeUi.alpha(RangeUi.SURFACE, 205)));
+            RangeUi.rounded(right - size, y, size, 13, 4, hudFill(layout, RangeUi.alpha(RangeUi.mix(RangeUi.CONTAINER, accent, .10f), 223)));
+            if (layout.showBorder) {
+                RangeUi.outline(right - size, y, size, 13, 4, 1, hudFill(layout, RangeUi.alpha(accent, 115)));
+            }
             if (layout.showIcon) RangeUi.diamond(right - 3, y + 6.5f, 2, accent);
             int split = label.indexOf(" §7");
             if (split < 0) {
@@ -305,7 +323,7 @@ final class PracticeHud {
             }
             int hpX = layout.showTitle ? end - healthLabelWidth : start;
             int hpY = box.y + readout.heading;
-            RangeUi.rounded(hpX, hpY - 1, healthLabelWidth, 13, 4, layout.backgroundTint(RangeUi.accentFill(RangeUi.CONTAINER, layout.accentColor(controls))));
+            RangeUi.rounded(hpX, hpY - 1, healthLabelWidth, 13, 4, hudFill(layout, RangeUi.accentFill(RangeUi.CONTAINER, layout.accentColor(controls))));
             hudText(font, healthLabel, hpX + 4, hpY, RangeUi.ON_PRIMARY_CONTAINER, layout);
             nameEnd = hpX - 5;
         }
@@ -320,7 +338,7 @@ final class PracticeHud {
             int x = readout.distance == null ? start : end - readout.defenseWidth;
             hudText(font, readout.defense, x, box.y + readout.metadata, readout.defenseTint, layout);
         }
-        int track = layout.backgroundTint(RangeUi.HIGHEST);
+        int track = hudFill(layout, RangeUi.HIGHEST);
         if (readout.healthBar >= 0) {
             float maximum = Math.max(1, target.getMaxHealth());
             float healthFraction = unit(animatedHealth / maximum);
@@ -337,7 +355,7 @@ final class PracticeHud {
     }
 
     private void drawTargetAvatar(EntityPlayer target, int x, int y, HudLayout layout) {
-        int frame = layout.avatarFrame * layout.background / 100;
+        int frame = layout.avatarFrame * layout.background * controls.hudBackgroundOpacity / 10000;
         if (frame > 0) RangeUi.rounded(x, y, AVATAR_SIZE, AVATAR_SIZE, 5, RangeUi.alpha(RangeUi.HIGH, 255 * frame / 100));
         if (target instanceof AbstractClientPlayer) {
             mc.getTextureManager().bindTexture(((AbstractClientPlayer) target).getLocationSkin());
@@ -346,7 +364,9 @@ final class PracticeHud {
             Gui.drawScaledCustomSizeModalRect(x + 2, y + 2, 40, 8, 8, 8, AVATAR_SIZE - 4, AVATAR_SIZE - 4, 64, 64);
             GlStateManager.disableBlend();
         }
-        if (frame > 0) RangeUi.outline(x, y, AVATAR_SIZE, AVATAR_SIZE, 5, 1, RangeUi.alpha(layout.accentColor(controls), 150 * frame / 100));
+        if (frame > 0 && layout.showBorder) {
+            RangeUi.outline(x, y, AVATAR_SIZE, AVATAR_SIZE, 5, 1, RangeUi.alpha(layout.accentColor(controls), 150 * frame / 100));
+        }
     }
 
     private static void bar(int x, int y, int width, int height, float value, float trail, int tint, int track) {
@@ -361,8 +381,8 @@ final class PracticeHud {
         text(font, value, x, y, tint, false);
     }
 
-    private static void hudText(FontRenderer font, String value, int x, int y, int tint, HudLayout layout) {
-        text(font, value, x, y, tint, layout.background <= 15);
+    private void hudText(FontRenderer font, String value, int x, int y, int tint, HudLayout layout) {
+        text(font, value, x, y, tint, layout.background * controls.hudBackgroundOpacity <= 1500);
     }
 
     private static void text(FontRenderer font, String value, int x, int y, int tint, boolean shadow) {
@@ -390,10 +410,6 @@ final class PracticeHud {
             if (!locked) displayedTarget = aimedPlayer();
             if (edit && (displayedTarget == null || !displayedTarget.isEntityAlive())) displayedTarget = mc.thePlayer;
             if (displayedTarget != null && !displayedTarget.isEntityAlive()) displayedTarget = null;
-            if (!edit && displayedTarget == null) {
-                liveBoxes[widget.ordinal()] = null;
-                return null;
-            }
         }
         if (!edit && widget == Widget.PIT && controls.active(Module.SOLITUDE)) {
             EntityPlayer center = mod.pit.solitudeCenter();
@@ -441,10 +457,10 @@ final class PracticeHud {
             }
         } else if (widget == Widget.MODULES) {
             for (Module module : controls.activeHudModules()) {
-                lines.add(moduleLabel(module));
+                if (!module.pitOnly() || mod.engine.inPitWorld()) lines.add(moduleLabel(module));
             }
-            if (edit && lines.isEmpty()) {
-                lines.add("Active Modules");
+            if (lines.isEmpty()) {
+                lines.add("No active modules");
             }
             lines.sort(Comparator.comparingInt(font::getStringWidth).reversed());
             int limit = Math.max(1, availableHeight / 14);
@@ -468,15 +484,16 @@ final class PracticeHud {
                     if (!equipment.isEmpty()) lines.add(fit(font, equipment, textWidth));
                 }
                 readout = new TargetReadout(mc, mod, displayedTarget, layout, font, lines.size() - 1);
-                if (edit && readout.height == 0) lines.add("Empty widget");
             }
         } else {
             playerLines(widget, Math.max(1, availableHeight / 33), lines);
         }
         boolean modules = widget == Widget.MODULES;
-        if (edit && !modules && displayedTarget == null && lines.size() == 1 && !layout.hasHeader()) {
-            lines.add("Empty widget");
+        if (!modules && lines.size() == 1 && (widget == Widget.PIT || widget == Widget.TARGET
+            && displayedTarget == null || !layout.hasHeader() && displayedTarget == null)) {
+            lines.add(widget.idleText());
         }
+        if (readout != null && readout.height == 0 && lines.size() == 1) lines.add("No target details selected");
         int maxWidth = 0;
         for (int i = modules ? 0 : 1; i < lines.size(); i++) {
             maxWidth = Math.max(maxWidth, font.getStringWidth(lines.get(i)));

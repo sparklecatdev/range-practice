@@ -50,34 +50,34 @@ public class CoordsHUD extends DraggableHUD {
         if (isHorizontal) {
             // Horizontal format: (X, Y, Z) NW
             String text = String.format("(%s, %s, %s) ", strX, strY, strZ);
-            drawText(mc.fontRendererObj, text, 2, 2, numberColor);
-            int nextX = 2 + mc.fontRendererObj.getStringWidth(text);
-            drawText(mc.fontRendererObj, cardinal, nextX, 2, directionColor);
+            drawText(hudFont, text, 2, 2, numberColor);
+            int nextX = 2 + hudFont.getStringWidth(text);
+            drawText(hudFont, cardinal, nextX, 2, directionColor);
 
-            this.width = nextX + mc.fontRendererObj.getStringWidth(cardinal) + 2;
-            this.height = mc.fontRendererObj.FONT_HEIGHT + 4;
+            this.width = nextX + hudFont.getStringWidth(cardinal) + 2;
+            this.height = hudFont.FONT_HEIGHT + 4;
         } else {
             // Vertical format with right-aligned cardinal indicators
             int rightCol = 45; // Default distance to the right side
-            int maxValWidth = Math.max(mc.fontRendererObj.getStringWidth(strX), mc.fontRendererObj.getStringWidth(strZ));
+            int maxValWidth = Math.max(hudFont.getStringWidth(strX), hudFont.getStringWidth(strZ));
             if (maxValWidth > 20) rightCol = 25 + maxValWidth; // Prevents overlapping if coordinates hit 10,000+
 
             // Row 1: X
-            drawText(mc.fontRendererObj, "X: ", 2, 2, axisColor);
-            drawText(mc.fontRendererObj, strX, 2 + mc.fontRendererObj.getStringWidth("X: "), 2, numberColor);
-            drawText(mc.fontRendererObj, signX, rightCol, 2, directionColor); // Tied to directionColor
+            drawText(hudFont, "X: ", 2, 2, axisColor);
+            drawText(hudFont, strX, 2 + hudFont.getStringWidth("X: "), 2, numberColor);
+            drawText(hudFont, signX, rightCol, 2, directionColor); // Tied to directionColor
 
             // Row 2: Y
-            drawText(mc.fontRendererObj, "Y: ", 2, 12, axisColor);
-            drawText(mc.fontRendererObj, strY, 2 + mc.fontRendererObj.getStringWidth("Y: "), 12, numberColor);
-            drawText(mc.fontRendererObj, cardinal, rightCol, 12, directionColor); // Tied to directionColor
+            drawText(hudFont, "Y: ", 2, 12, axisColor);
+            drawText(hudFont, strY, 2 + hudFont.getStringWidth("Y: "), 12, numberColor);
+            drawText(hudFont, cardinal, rightCol, 12, directionColor); // Tied to directionColor
 
             // Row 3: Z
-            drawText(mc.fontRendererObj, "Z: ", 2, 22, axisColor);
-            drawText(mc.fontRendererObj, strZ, 2 + mc.fontRendererObj.getStringWidth("Z: "), 22, numberColor);
-            drawText(mc.fontRendererObj, signZ, rightCol, 22, directionColor); // Tied to directionColor
+            drawText(hudFont, "Z: ", 2, 22, axisColor);
+            drawText(hudFont, strZ, 2 + hudFont.getStringWidth("Z: "), 22, numberColor);
+            drawText(hudFont, signZ, rightCol, 22, directionColor); // Tied to directionColor
 
-            this.width = rightCol + mc.fontRendererObj.getStringWidth(cardinal) + 4;
+            this.width = rightCol + hudFont.getStringWidth(cardinal) + 4;
             this.height = 34;
         }
     }

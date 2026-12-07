@@ -89,6 +89,7 @@ final class ConsoleScreen extends GuiScreen {
     private int clipTop = Integer.MIN_VALUE;
     private int clipBottom = Integer.MAX_VALUE;
     private Option dragging;
+    private Transparency draggingTransparency;
     private int sliderX;
     private int sliderWidth;
     private float scale;
@@ -99,6 +100,32 @@ final class ConsoleScreen extends GuiScreen {
     private float menuAmount;
     private boolean entered;
     private boolean closing;
+
+    private enum Transparency {
+        PANELS("Panel opacity"), BACKDROP("Screen dimming"), HUD("HUD backgrounds");
+
+        final String label;
+
+        Transparency(String label) {
+            this.label = label;
+        }
+
+        int get(Controls controls) {
+            switch (this) {
+                case PANELS: return controls.panelOpacity;
+                case BACKDROP: return controls.backdropOpacity;
+                default: return controls.hudBackgroundOpacity;
+            }
+        }
+
+        void set(Controls controls, int value) {
+            switch (this) {
+                case PANELS: controls.panelOpacity = value; break;
+                case BACKDROP: controls.backdropOpacity = value; break;
+                case HUD: controls.hudBackgroundOpacity = value; break;
+            }
+        }
+    }
 
     ConsoleScreen(RangePractice mod) {
         this(mod, null);
@@ -168,8 +195,9 @@ final class ConsoleScreen extends GuiScreen {
         Keyboard.enableRepeatEvents(false);
         entered = false;
         draggingScroll = false;
-        if (dragging != null) {
+        if (dragging != null || draggingTransparency != null) {
             dragging = null;
+            draggingTransparency = null;
             mod.save();
         }
     }
@@ -193,7 +221,7 @@ final class ConsoleScreen extends GuiScreen {
         hint = null;
         scrollMax = 0;
         hits.clear();
-        drawRect(0, 0, width, height, RangeUi.alpha(0x101116, Math.round(139 * menuAmount)));
+        drawRect(0, 0, width, height, RangeUi.alpha(0x101116, Math.round(255 * controls.backdropOpacity / 100f * menuAmount)));
         float previousOpacity = RangeUi.opacity(menuAmount);
         GlStateManager.alphaFunc(GL11.GL_GREATER, 0.01f);
         GlStateManager.pushMatrix();
@@ -580,7 +608,8 @@ final class ConsoleScreen extends GuiScreen {
 
     private void dragSlider(int x) {
         float position = Math.max(0f, Math.min(1f, (x - sliderX) / (float) sliderWidth));
-        controls.values.put(dragging, dragging.min + Math.round(position * (dragging.max - dragging.min)));
+        if (draggingTransparency != null) draggingTransparency.set(controls, Math.round(position * 100));
+        else controls.values.put(dragging, dragging.min + Math.round(position * (dragging.max - dragging.min)));
     }
 
     private void changeOption(Option option, int value) {
@@ -590,11 +619,16 @@ final class ConsoleScreen extends GuiScreen {
 
     private void clientPage() {
         heading("Settings", "");
-        text("§lAppearance", LEFT, 88, TEXT);
-        preferenceLabel("Window size", 108);
+        int top = 86;
+        int contentHeight = 362;
+        auxiliaryScroll = MathHelper.clamp_int(auxiliaryScroll, 0, contentHeight - (BOTTOM - top));
+        beginClip(top, BOTTOM);
+        int offset = auxiliaryScroll;
+        text("§lAppearance", LEFT, 88 - offset, TEXT);
+        preferenceLabel("Window size", 108 - offset);
         int next = LEFT + 252;
         for (MenuSize size : MenuSize.values()) {
-            choice(next, 111, 79, size.label, controls.menuSize == size, () -> {
+            choice(next, 111 - offset, 79, size.label, controls.menuSize == size, () -> {
                 controls.menuSize = size;
                 positionMenu();
                 mod.save();
@@ -602,64 +636,91 @@ final class ConsoleScreen extends GuiScreen {
             next += 85;
         }
 
-        preferenceLabel("Accent color", 140);
+        preferenceLabel("Accent color", 140 - offset);
         next = LEFT + 174;
         for (MenuAccent color : MenuAccent.values()) {
             int x = next;
-            choice(x, 143, 79, "   " + color.label, controls.customMenuAccent == null && controls.menuAccent == color, () -> {
+            choice(x, 143 - offset, 79, "   " + color.label, controls.customMenuAccent == null && controls.menuAccent == color, () -> {
                 controls.menuAccent = color;
                 controls.customMenuAccent = null;
                 mod.save();
             });
-            rounded(x + 10, 150, 6, 6, 3, color.color);
+            rounded(x + 10, 150 - offset, 6, 6, 3, color.color);
             next += 85;
         }
-        choice(next, 143, 79, "   Custom", controls.customMenuAccent != null, () ->
-            mc.displayGuiScreen(new AccentPickerScreen(this, controls.accentColor(), color -> {
+        choice(next, 143 - offset, 79, "   Custom", controls.customMenuAccent != null, () ->
+            mc.displayGuiScreen(new AccentPickerScreen(this, controls, controls.accentColor(), color -> {
                 controls.customMenuAccent = color;
                 mod.save();
             })));
-        rounded(next + 10, 150, 6, 6, 3, controls.accentColor());
+        rounded(next + 10, 150 - offset, 6, 6, 3, controls.accentColor());
 
-        preferenceLabel("Module descriptions", 172);
-        choice(LEFT + 252, 175, 79, "Hide", !controls.menuDescriptions, () -> setDescriptions(false));
-        choice(LEFT + 337, 175, 79, "Show", controls.menuDescriptions, () -> setDescriptions(true));
+        preferenceLabel("Module descriptions", 172 - offset);
+        choice(LEFT + 252, 175 - offset, 79, "Hide", !controls.menuDescriptions, () -> setDescriptions(false));
+        choice(LEFT + 337, 175 - offset, 79, "Show", controls.menuDescriptions, () -> setDescriptions(true));
 
-        text("§lClient", LEFT, 206, TEXT);
-        preferenceLabel("Hotkey notifications", 223);
-        choice(LEFT + 252, 226, 79, "Chat", controls.chat, () -> setChat(true));
-        choice(LEFT + 337, 226, 79, "Hidden", !controls.chat, () -> setChat(false));
-        preferenceLabel("Menu key", 253);
-        right(keyName(mod.menuKey()) + "  ·  Change in Minecraft Controls", RIGHT - 10, 260, MUTED);
+        for (Transparency setting : Transparency.values()) {
+            drawTransparency(setting, 202 + setting.ordinal() * 26 - offset);
+        }
+        text("§lClient", LEFT, 284 - offset, TEXT);
+        preferenceLabel("Hotkey notifications", 301 - offset);
+        choice(LEFT + 252, 304 - offset, 79, "Chat", controls.chat, () -> setChat(true));
+        choice(LEFT + 337, 304 - offset, 79, "Hidden", !controls.chat, () -> setChat(false));
+        preferenceLabel("Menu key", 331 - offset);
+        right(keyName(mod.menuKey()) + "  ·  Change in Minecraft Controls", RIGHT - 10, 338 - offset, MUTED);
 
         String server = mod.engine.currentPitServer();
         boolean enabled = mod.engine.inPitWorld();
-        rounded(LEFT, 283, RIGHT - LEFT, 37, 5, CARD);
-        text("Pit Multiplayer", LEFT + 10, 287, TEXT);
+        rounded(LEFT, 361 - offset, RIGHT - LEFT, 37, 5, CARD);
+        text("Pit Multiplayer", LEFT + 10, 365 - offset, TEXT);
         String state = server.isEmpty() ? "Join a multiplayer server to enable Pit modules."
             : (enabled ? "On for " : "Off for ") + server;
-        text(fit(state, RIGHT - LEFT - 108), LEFT + 10, 304, MUTED);
+        text(fit(state, RIGHT - LEFT - 108), LEFT + 10, 382 - offset, MUTED);
         if (!server.isEmpty()) {
-            button(RIGHT - 89, 290, 79, 23, enabled ? "Disable" : "Enable", mod::togglePitServer);
+            button(RIGHT - 89, 368 - offset, 79, 23, enabled ? "Disable" : "Enable", mod::togglePitServer);
         }
 
         UpdateChecker.Result update = mod.updates.result();
-        rounded(LEFT, 324, RIGHT - LEFT, 44, 5, CARD);
-        text("Updates", LEFT + 10, 330, TEXT);
-        text("Installed " + RangePractice.VERSION + "  ·  " + update.message, LEFT + 10, 350, MUTED);
-        button(RIGHT - 212, 327, 110, 18, controls.checkForUpdates ? "Auto check on" : "Auto check off", () -> {
+        rounded(LEFT, 402 - offset, RIGHT - LEFT, 44, 5, CARD);
+        text("Updates", LEFT + 10, 408 - offset, TEXT);
+        text("Installed " + RangePractice.VERSION + "  ·  " + update.message, LEFT + 10, 428 - offset, MUTED);
+        button(RIGHT - 212, 405 - offset, 110, 18, controls.checkForUpdates ? "Auto check on" : "Auto check off", () -> {
             controls.checkForUpdates = !controls.checkForUpdates;
             mod.save();
             if (controls.checkForUpdates) mod.updates.check();
         });
-        button(RIGHT - 96, 327, 86, 18, "Check now", update.checking() ? null : mod.updates::check);
+        button(RIGHT - 96, 405 - offset, 86, 18, "Check now", update.checking() ? null : mod.updates::check);
         if (update.tag != null) {
-            button(RIGHT - 114, 348, 104, 17, "View on GitHub", () -> {
+            button(RIGHT - 114, 426 - offset, 104, 17, "View on GitHub", () -> {
                 ChatComponentText link = new ChatComponentText(update.releaseUrl());
                 link.getChatStyle().setChatClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, update.releaseUrl()));
                 if (!handleComponentClick(link)) mod.notice("Enable Web Links in Minecraft Chat Settings to open the release");
             });
         }
+        endClip();
+        scrollbar(top, BOTTOM, contentHeight, offset, 26);
+    }
+
+    private void drawTransparency(Transparency setting, int y) {
+        preferenceLabel(setting.label, y);
+        int x = LEFT + 233;
+        int w = 137;
+        int value = setting.get(controls);
+        float fill = w * value / 100f;
+        rounded(x, y + 12, w, 3, 2, BORDER);
+        rounded(x, y + 12, fill, 3, 2, accent());
+        rounded(x + fill - 4, y + 9, 8, 8, 4, TEXT);
+        right(value + "%", RIGHT - 95, y + 6, MUTED);
+        button(RIGHT - 84, y + 4, 72, 18, value == 0 ? "Restore" : "Clear", () -> {
+            setting.set(controls, value == 0 ? setting == Transparency.BACKDROP ? 54 : 100 : 0);
+            mod.save();
+        });
+        hit(x - 4, y + 1, w + 8, 24, () -> {
+            draggingTransparency = setting;
+            sliderX = x;
+            sliderWidth = w;
+            dragSlider(mouseX);
+        });
     }
 
     private void preferenceLabel(String label, int y) {
@@ -1013,7 +1074,7 @@ final class ConsoleScreen extends GuiScreen {
 
     private void choice(int x, int y, int w, String caption, boolean active, Runnable action) {
         if (active) {
-            rounded(x, y, w, 20, 5, RangeUi.mix(HOVER, accent(), .16f));
+            RangeUi.rounded(x, y, w, 20, 5, RangeUi.alpha(RangeUi.mix(HOVER, accent(), .16f), controls.panelOpacity * 255 / 100));
             RangeUi.outline(x, y, w, 20, 5, 1, RangeUi.mix(BORDER, accent(), .58f));
             center(caption, x + w / 2, y + (20 - fontRendererObj.FONT_HEIGHT) / 2, TEXT);
             hit(x, y, w, 20, action);
@@ -1071,11 +1132,18 @@ final class ConsoleScreen extends GuiScreen {
     }
 
     private void box(int x, int y, int w, int h, int color) {
-        drawRect(x, y, x + w, y + h, RangeUi.withOpacity(color));
+        drawRect(x, y, x + w, y + h, RangeUi.withOpacity(surface(color)));
     }
 
     private void rounded(float x, float y, float w, float h, float radius, int color) {
-        RangeUi.rounded(x, y, w, h, radius, color);
+        RangeUi.rounded(x, y, w, h, radius, surface(color));
+    }
+
+    private int surface(int color) {
+        if (color == INK || color == SIDEBAR || color == CARD || color == HOVER || color == PRESSED) {
+            return RangeUi.alpha(color, (color >>> 24) * controls.panelOpacity / 100);
+        }
+        return color;
     }
 
     private void text(String value, int x, int y, int color) {
@@ -1170,7 +1238,7 @@ final class ConsoleScreen extends GuiScreen {
 
     @Override
     protected void mouseClickMove(int x, int y, int button, long elapsed) {
-        if (dragging != null) {
+        if (dragging != null || draggingTransparency != null) {
             dragSlider(localX(x));
         } else if (draggingScroll) {
             dragScrollbar(localY(y));
@@ -1180,8 +1248,9 @@ final class ConsoleScreen extends GuiScreen {
     @Override
     protected void mouseReleased(int x, int y, int state) {
         draggingScroll = false;
-        if (dragging != null) {
+        if (dragging != null || draggingTransparency != null) {
             dragging = null;
+            draggingTransparency = null;
             mod.save();
         }
     }

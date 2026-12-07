@@ -73,6 +73,7 @@ public final class PitItemChecks {
         hudVisibilitySettings();
         hudLayoutSettings();
         appearanceAccents();
+        hudVisibilityAndOpacity();
         standaloneSettingsRoundTrip();
         releaseVersions();
         System.out.println("Pit item, gear, cooldown, status, standalone settings and release checks passed");
@@ -615,7 +616,7 @@ public final class PitItemChecks {
             HudLayout target = controls.hudLayouts.get(Widget.TARGET);
             require(target.avatarFrame == 100 && target.targetParts.size() == TargetPart.values().length,
                 "previous profiles show all target parts and the full avatar frame");
-            require(stats.backgroundTint(0xff445566) == 0x00445566, "zero opacity removes decorative fills");
+            require(stats.backgroundTint(0xff445566, 100) == 0x00445566, "zero opacity removes decorative fills");
             target.showTitle = false;
             target.avatarFrame = 25;
             target.targetParts.remove(TargetPart.ARMOR_BAR);
@@ -695,6 +696,50 @@ public final class PitItemChecks {
             Files.deleteIfExists(directory.resolve("profiles").resolve("Accent.properties"));
             Files.deleteIfExists(directory.resolve("profiles"));
             Files.deleteIfExists(settings);
+            Files.delete(directory);
+        }
+    }
+
+    private static void hudVisibilityAndOpacity() throws IOException {
+        Controls controls = new Controls();
+        require(Widget.STATS.enabled(controls, false, false), "Practice Stats can render outside Pit");
+        controls.enabled.put(Controls.Module.HUD_STATS, false);
+        require(!Widget.STATS.enabled(controls, false, false) && !Widget.STATS.enabled(controls, true, false),
+            "a disabled widget is hidden in any world");
+        controls.enabled.put(Controls.Module.HUD_MODULES, true);
+        require(Widget.MODULES.enabled(controls, false, false), "Active Modules can render outside Pit");
+        controls.enabled.put(Controls.Module.EVENT_LIST, true);
+        require(!Widget.FOX_EVENTS.enabled(controls, false, false) && Widget.FOX_EVENTS.enabled(controls, true, false),
+            "Pit-specific widgets appear on the configured Pit server");
+        require(!Widget.PIT.enabled(controls, true, false), "disabled Pit readouts do not produce an empty card");
+        controls.enabled.put(Controls.Module.DAMAGE_COUNTER, true);
+        require(Widget.PIT.enabled(controls, true, false), "an enabled Pit readout shows the shared card");
+        HudLayout stats = controls.hudLayouts.get(Widget.STATS);
+        stats.background = 50;
+        require(stats.backgroundTint(0xff445566, 50) == 0x3f445566, "HUD and widget background percentages combine");
+        require(stats.backgroundTint(0xff445566, 0) == 0x00445566, "global HUD opacity can clear every card");
+        stats.showBorder = false;
+        controls.panelOpacity = 38;
+        controls.backdropOpacity = 0;
+        controls.hudBackgroundOpacity = 72;
+        Path directory = Files.createTempDirectory("range-hud-opacity-");
+        try {
+            SettingsStore store = new SettingsStore(directory);
+            store.save(controls);
+            store.saveProfile("Opacity", controls);
+            Controls reloaded = new Controls();
+            store.load(reloaded);
+            require(reloaded.panelOpacity == 38 && reloaded.backdropOpacity == 0 && reloaded.hudBackgroundOpacity == 72,
+                "each global transparency control persists independently");
+            require(!reloaded.hudLayouts.get(Widget.STATS).showBorder, "widget border setting persists");
+            reloaded.panelOpacity = 61;
+            store.loadProfile("Opacity", reloaded);
+            require(reloaded.panelOpacity == 61 && !reloaded.hudLayouts.get(Widget.STATS).showBorder,
+                "profiles preserve widget borders and the current app opacity");
+        } finally {
+            Files.deleteIfExists(directory.resolve("profiles").resolve("Opacity.properties"));
+            Files.deleteIfExists(directory.resolve("profiles"));
+            Files.deleteIfExists(directory.resolve("settings.properties"));
             Files.delete(directory);
         }
     }

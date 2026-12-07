@@ -1431,6 +1431,15 @@ public final class PitGameplay {
         }
     }
 
+    static boolean hasHudModules(Controls controls) {
+        return controls.active(Module.HEALTH_COUNTER) || controls.active(Module.PIN_TIMER)
+            || controls.active(Module.PAPARAZZI) || controls.active(Module.LIFESTEAL)
+            || controls.active(Module.SOLITUDE) || controls.active(Module.MID_COUNT)
+            || controls.active(Module.STREAK_INFO) || controls.active(Module.PLAYER_GROUPS)
+            || controls.active(Module.COOLDOWNS) || controls.active(Module.DAMAGE_COUNTER)
+            || controls.active(Module.PROC_TICKS);
+    }
+
     void addHud(List<String> lines) {
         if (mc.theWorld != world || world == null || mc.thePlayer == null) {
             return;
@@ -1457,9 +1466,6 @@ public final class PitGameplay {
                 }
             }
             lines.add("Solitude " + close + " within 7 blocks");
-        }
-        if (on(Module.LOBBY_COUNT)) {
-            lines.add("Lobby " + population() + " players");
         }
         if (on(Module.MID_COUNT) && ring() != null) {
             int count = 0;

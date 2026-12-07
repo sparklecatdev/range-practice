@@ -35,7 +35,7 @@ public class BossBarModule extends DraggableHUD {
         GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
 
         mc.getTextureManager().bindTexture(Gui.icons);
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = hudFont;
 
         int barWidth = 182;
         int filledWidth = (int)(bossHealth * (float)barWidth);

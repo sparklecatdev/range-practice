@@ -110,7 +110,7 @@ public class SessionStatsHUD extends DraggableHUD {
         if ((!enabled && !isEditing) || mc.theWorld == null) return;
         if (!isInPit && !isEditing) return;
 
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = hudFont;
         int currentY = 0;
         int maxWidth = 0;
 

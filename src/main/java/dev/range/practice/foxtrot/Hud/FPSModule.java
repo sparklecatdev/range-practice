@@ -20,7 +20,7 @@ public class FPSModule extends DraggableHUD {
     public void draw(boolean isEditing) {
         if (!RangePracticeHooks.featureEnabled.test("HUD_FPS", enabled) && !isEditing) return;
 
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = hudFont;
         int currentFPS = Minecraft.getDebugFPS();
 
         if (showBackground) {
@@ -36,7 +36,7 @@ public class FPSModule extends DraggableHUD {
             // Draw centered string without shadow
             fr.drawString(text, (this.width / 2) - (textWidth / 2), 4, textColor);
         } else {
-            String text = "[" + currentFPS + " FPS]";
+            String text = currentFPS + " FPS";
             this.width = fr.getStringWidth(text);
             this.height = fr.FONT_HEIGHT + 2;
 

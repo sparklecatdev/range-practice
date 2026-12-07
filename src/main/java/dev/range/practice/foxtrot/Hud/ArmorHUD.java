@@ -38,7 +38,7 @@ public class ArmorHUD extends DraggableHUD {
 
         if (items.isEmpty()) { this.width = 0; this.height = 0; return; }
 
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = hudFont;
         int maxDurabilityWidth = 0;
         for (ItemStack item : items) {
             if (item.isItemStackDamageable()) {

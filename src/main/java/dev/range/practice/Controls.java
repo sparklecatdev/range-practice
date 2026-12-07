@@ -83,6 +83,7 @@ final class Controls {
         int y;
         int size = 100;
         int background = 100;
+        boolean showBorder = true;
         boolean showIcon = true;
         boolean showTitle = true;
         HudAccent accent = HudAccent.DEFAULT;
@@ -95,10 +96,7 @@ final class Controls {
             y = widget.defaultY;
             if (widget.imported()) {
                 showIcon = false;
-                showTitle = widget == Widget.FOX_DARKS || widget == Widget.FOX_ENEMIES || widget == Widget.FOX_EVENTS
-                    || widget == Widget.FOX_FRIENDS || widget == Widget.FOX_NICKED || widget == Widget.FOX_REGS
-                    || widget == Widget.FOX_SESSION;
-                background = 0;
+                showTitle = true;
             }
         }
 
@@ -111,8 +109,8 @@ final class Controls {
             return showIcon || showTitle;
         }
 
-        int backgroundTint(int tint) {
-            return RangeUi.alpha(tint, (tint >>> 24) * background / 100);
+        int backgroundTint(int tint, int globalOpacity) {
+            return RangeUi.alpha(tint, (tint >>> 24) * background * globalOpacity / 10000);
         }
     }
 
@@ -613,6 +611,9 @@ final class Controls {
     MenuAccent menuAccent = MenuAccent.BLUE;
     Integer customMenuAccent;
     boolean menuDescriptions;
+    int panelOpacity = 100;
+    int backdropOpacity = 54;
+    int hudBackgroundOpacity = 100;
     boolean chat = true;
     boolean checkForUpdates = true;
     String pitServer = "";

@@ -47,7 +47,7 @@ public class CPSModule extends DraggableHUD {
     public void draw(boolean isEditing) {
         if (!enabled && !isEditing) return;
 
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = hudFont;
 
         if (showBackground) {
             this.width = 56;
@@ -61,7 +61,7 @@ public class CPSModule extends DraggableHUD {
             // Draw centered string without shadow (CheatBreaker style)
             fr.drawString(text, (this.width / 2) - (textWidth / 2), 4, textColor);
         } else {
-            String text = "[" + clicks.size() + " CPS]";
+            String text = clicks.size() + " CPS";
             this.width = fr.getStringWidth(text);
             this.height = fr.FONT_HEIGHT + 2;
 

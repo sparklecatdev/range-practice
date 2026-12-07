@@ -28,13 +28,15 @@ final class AccentPickerScreen extends GuiScreen {
 
     private final GuiScreen parent;
     private final IntConsumer applyColor;
+    private final Controls controls;
     private GuiTextField hex;
     private float hue, saturation, brightness;
     private int color;
     private Drag dragging;
 
-    AccentPickerScreen(GuiScreen parent, int color, IntConsumer applyColor) {
+    AccentPickerScreen(GuiScreen parent, Controls controls, int color, IntConsumer applyColor) {
         this.parent = parent;
+        this.controls = controls;
         this.applyColor = applyColor;
         setColor(color);
     }
@@ -68,8 +70,8 @@ final class AccentPickerScreen extends GuiScreen {
         int fy = y + FIELD_Y;
         FontRenderer font = RangeUi.font(mc);
         int border = 0xff424750;
-        drawRect(0, 0, width, height, 0x97090a0e);
-        RangeUi.rounded(x, y, WIDTH, HEIGHT, 9, 0xff1b1e25);
+        drawRect(0, 0, width, height, RangeUi.alpha(0x090a0e, controls.backdropOpacity * 255 / 100));
+        RangeUi.rounded(x, y, WIDTH, HEIGHT, 9, RangeUi.alpha(0x1b1e25, controls.panelOpacity * 255 / 100));
         RangeUi.outline(x, y, WIDTH, HEIGHT, 9, 1, border);
         PracticeHud.text(font, "§lAccent colour", x + 14, y + 11, RangeUi.TEXT);
 

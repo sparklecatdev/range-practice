@@ -45,13 +45,13 @@ public class TelebowHUD extends DraggableHUD {
 
     @Override
     public void draw(boolean isEditing) {
-        if ((!enabled && !isEditing) || mc.fontRendererObj == null) {
+        if ((!enabled && !isEditing) || hudFont == null) {
             this.width = 0;
             this.height = 0;
             return;
         }
 
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = hudFont;
         long currentTime = System.currentTimeMillis();
         boolean isActive = currentTime < timerEndTime;
 

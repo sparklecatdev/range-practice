@@ -34,7 +34,7 @@ public class RegHUD extends DraggableHUD {
         if ((!enabled && !isEditing) || mc.theWorld == null || mc.thePlayer == null) return;
 
         MapDetectionHandler.updateMap();
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = hudFont;
         int currentY = 0;
         int maxWidth = 0;
         boolean foundReg = false;

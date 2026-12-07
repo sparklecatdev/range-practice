@@ -96,7 +96,7 @@ public class EventHUD extends DraggableHUD {
     public void draw(boolean isEditing) {
         if ((!enabled && !isEditing) || mc.theWorld == null) return;
 
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = hudFont;
         int currentY = 0;
 
         int maxWidth = 0;

@@ -59,9 +59,9 @@ public class VenomTimer extends DraggableHUD {
             return;
         }
 
-        drawText(mc.fontRendererObj, text, 0, 0, 0xFFFFFF);
-        this.width = mc.fontRendererObj.getStringWidth(text);
-        this.height = mc.fontRendererObj.FONT_HEIGHT;
+        drawText(hudFont, text, 0, 0, 0xFFFFFF);
+        this.width = hudFont.getStringWidth(text);
+        this.height = hudFont.FONT_HEIGHT;
     }
 
     public void reset() {

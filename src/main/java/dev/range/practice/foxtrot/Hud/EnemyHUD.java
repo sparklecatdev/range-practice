@@ -30,7 +30,7 @@ public class EnemyHUD extends DraggableHUD {
 
         MapDetectionHandler.updateMap();
 
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = hudFont;
         int currentY = 0;
         int maxWidth = 0;
         boolean foundEnemy = false;

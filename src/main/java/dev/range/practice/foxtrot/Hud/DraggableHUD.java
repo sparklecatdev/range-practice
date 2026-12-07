@@ -1,24 +1,30 @@
 package dev.range.practice.foxtrot.Hud;
 
 import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.renderer.GlStateManager;
+import org.lwjgl.opengl.GL11;
 
 /** Coordinates and bounds for a Foxtrot renderer hosted by the Range Practice HUD editor. */
 public abstract class DraggableHUD {
     protected int width, height;
     private int accent = 0xffffff;
+    protected FontRenderer hudFont;
     public boolean isHorizontal;
     public abstract void draw(boolean editing);
 
-    public final void render(boolean editing, int accent) {
+    public final void render(FontRenderer font, int accent) {
+        this.hudFont = font;
         this.accent = accent;
         width = height = 0;
-        draw(editing);
+        draw(false);
     }
 
     public final int width() { return width; }
     public final int height() { return height; }
 
     protected final int drawText(FontRenderer font, String text, float x, float y, int color) {
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
         return font.drawString(text, x, y, (color & 0xffffff) == 0xffffff ? accent : color, true);
     }
 

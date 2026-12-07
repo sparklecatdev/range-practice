@@ -10,6 +10,9 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.util.MathHelper;
 import org.lwjgl.input.Keyboard;
 
+import java.util.ArrayList;
+import java.util.List;
+
 final class HudScreen extends GuiScreen {
     private static final int PANEL_WIDTH = 294;
     private static final int RESET_X = 176;
@@ -22,6 +25,7 @@ final class HudScreen extends GuiScreen {
     private static final int CUSTOM_ACCENT_X = 211;
     private static final int CUSTOM_ACCENT_WIDTH = 69;
     private static final int VISIBILITY_Y = 87;
+    private static final int BORDER_Y = 107;
     private static final int TITLE_X = 187;
     private static final int TOGGLE_WIDTH = 85;
     private static final int WIDGETS_X = 109;
@@ -46,6 +50,7 @@ final class HudScreen extends GuiScreen {
     private final RangePractice mod;
     private final ConsoleScreen parent;
     private final Box[] preview = new Box[WIDGETS.length];
+    private final List<Widget> enabledWidgets = new ArrayList<>();
     private Widget selected;
     private Drag dragging;
     private Box resizeStart;
@@ -64,8 +69,17 @@ final class HudScreen extends GuiScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        drawRect(0, 0, width, height, 0x42090a0e);
-        mod.hud.draw(width, height, preview, selected);
+        drawRect(0, 0, width, height, RangeUi.alpha(0x090a0e, mod.controls.backdropOpacity * 123 / 100));
+        enabledWidgets.clear();
+        for (Widget widget : WIDGETS) {
+            if (mod.hud.enabled(widget)) enabledWidgets.add(widget);
+        }
+        if (!enabledWidgets.contains(selected)) {
+            selected = null;
+            dragging = null;
+            targetDetails = false;
+        }
+        mod.hud.draw(width, height, preview);
         if (selected != null) {
             Box box = preview[selected.ordinal()];
             RangeUi.corners(box.x, box.y, box.width, box.height, 5, 1, mod.controls.accentColor());
@@ -88,7 +102,7 @@ final class HudScreen extends GuiScreen {
     private void drawPanel(FontRenderer font, int mouseX, int mouseY) {
         int left = panelLeft();
         int top = panelTop();
-        RangeUi.rounded(left, top, PANEL_WIDTH, panelHeight(), 8, 0xf91b1e25);
+        RangeUi.rounded(left, top, PANEL_WIDTH, panelHeight(), 8, surface(0xff1b1e25));
         RangeUi.outline(left, top, PANEL_WIDTH, panelHeight(), 8, 1, 0xff343843);
         String title = confirmReset ? "Reset all HUD settings?"
             : choosingWidget ? "Choose a widget" : selected == null ? "HUD Editor" : selected.label();
@@ -102,11 +116,15 @@ final class HudScreen extends GuiScreen {
         button(font, left + DONE_X, top + 4, 46, confirmReset ? "Cancel" : "Done", mouseX, mouseY, true);
         if (confirmReset) return;
         if (choosingWidget) {
-            for (Widget widget : WIDGETS) {
-                int x = left + pickerX(widget);
-                int y = top + pickerY(widget);
+            for (int i = 0; i < enabledWidgets.size(); i++) {
+                Widget widget = enabledWidgets.get(i);
+                int x = left + pickerX(i);
+                int y = top + pickerY(i);
                 button(font, x, y, PICKER_WIDTH, font.trimStringToWidth(widget.label(), PICKER_WIDTH - 8),
                     mouseX, mouseY, selected == widget);
+            }
+            if (enabledWidgets.isEmpty()) {
+                PracticeHud.text(font, "Enable a HUD module in Render.", left + 10, top + PICKER_TOP + 4, RangeUi.MUTED);
             }
             return;
         }
@@ -151,18 +169,19 @@ final class HudScreen extends GuiScreen {
             toggle(font, left + TITLE_X, top + VISIBILITY_Y, TOGGLE_WIDTH, selected == Widget.TARGET ? "Show name" : "Show title",
                 layout.showTitle, mouseX, mouseY);
         }
+        toggle(font, left + FIELD_X, top + BORDER_Y, TOGGLE_WIDTH, "Show border", layout.showBorder, mouseX, mouseY);
     }
 
     private int detailsToggleY() {
         return targetDetails ? 128 : VISIBILITY_Y;
     }
 
-    private static int pickerX(Widget widget) {
-        return 10 + widget.ordinal() % PICKER_COLUMNS * (PICKER_WIDTH + PICKER_GAP);
+    private static int pickerX(int index) {
+        return 10 + index % PICKER_COLUMNS * (PICKER_WIDTH + PICKER_GAP);
     }
 
-    private static int pickerY(Widget widget) {
-        return PICKER_TOP + widget.ordinal() / PICKER_COLUMNS * PICKER_ROW;
+    private static int pickerY(int index) {
+        return PICKER_TOP + index / PICKER_COLUMNS * PICKER_ROW;
     }
 
     private static int partX(TargetPart part) {
@@ -187,7 +206,7 @@ final class HudScreen extends GuiScreen {
     private void button(FontRenderer font, int x, int y, int w, String label, int mouseX, int mouseY, boolean primary) {
         boolean hover = over(mouseX, mouseY, x, y, w, 17);
         int fill = hover ? 0xff404753 : 0xff2b2f3a;
-        RangeUi.rounded(x, y, w, 17, 4, primary ? RangeUi.mix(fill, mod.controls.accentColor(), .3f) : fill);
+        RangeUi.rounded(x, y, w, 17, 4, surface(primary ? RangeUi.mix(fill, mod.controls.accentColor(), .3f) : fill));
         PracticeHud.text(font, label, x + (w - font.getStringWidth(label)) / 2, y + (17 - font.FONT_HEIGHT) / 2,
             RangeUi.TEXT);
     }
@@ -198,10 +217,14 @@ final class HudScreen extends GuiScreen {
 
     private void toggle(FontRenderer font, int x, int y, int width, String label, boolean checked, int mouseX, int mouseY) {
         boolean hover = over(mouseX, mouseY, x, y, width, 17);
-        RangeUi.rounded(x, y, width, 17, 4, hover ? 0xff404753 : 0xff2b2f3a);
+        RangeUi.rounded(x, y, width, 17, 4, surface(hover ? 0xff404753 : 0xff2b2f3a));
         RangeUi.outline(x + 6, y + 4, 9, 9, 2, 1, checked ? mod.controls.accentColor() : RangeUi.MUTED);
         if (checked) RangeUi.rounded(x + 8, y + 6, 5, 5, 1, mod.controls.accentColor());
         PracticeHud.text(font, label, x + 20, y + (17 - font.FONT_HEIGHT) / 2, RangeUi.TEXT);
+    }
+
+    private int surface(int color) {
+        return RangeUi.alpha(color, mod.controls.panelOpacity * 255 / 100);
     }
 
     private int panelLeft() {
@@ -221,9 +244,9 @@ final class HudScreen extends GuiScreen {
 
     private int panelHeight() {
         if (confirmReset) return 27;
-        if (choosingWidget) return pickerY(WIDGETS[WIDGETS.length - 1]) + PICKER_ROW + 5;
+        if (choosingWidget) return pickerY(Math.max(0, enabledWidgets.size() - 1)) + PICKER_ROW + 5;
         if (selected == null) return 27;
-        return targetDetails ? 152 : 109;
+        return targetDetails ? 152 : 130;
     }
 
     private boolean inPanel(int x, int y) {
@@ -296,9 +319,9 @@ final class HudScreen extends GuiScreen {
                 saveChanges();
             }
         } else if (choosingWidget) {
-            for (Widget widget : WIDGETS) {
-                if (over(x, y, pickerX(widget), pickerY(widget), PICKER_WIDTH, 17)) {
-                    selected = widget;
+            for (int i = 0; i < enabledWidgets.size(); i++) {
+                if (over(x, y, pickerX(i), pickerY(i), PICKER_WIDTH, 17)) {
+                    selected = enabledWidgets.get(i);
                     choosingWidget = targetDetails = false;
                     break;
                 }
@@ -324,9 +347,12 @@ final class HudScreen extends GuiScreen {
             } else if (selected != Widget.MODULES && over(x, y, TITLE_X, VISIBILITY_Y, TOGGLE_WIDTH, 17)) {
                 layout().showTitle = !layout().showTitle;
                 dirty = true;
+            } else if (over(x, y, FIELD_X, BORDER_Y, TOGGLE_WIDTH, 17)) {
+                layout().showBorder = !layout().showBorder;
+                dirty = true;
             } else if (over(x, y, CUSTOM_ACCENT_X, ACCENT_Y, CUSTOM_ACCENT_WIDTH, 17)) {
                 HudLayout layout = layout();
-                mc.displayGuiScreen(new AccentPickerScreen(this, layout.accentColor(mod.controls), color -> {
+                mc.displayGuiScreen(new AccentPickerScreen(this, mod.controls, layout.accentColor(mod.controls), color -> {
                     layout.customAccent = color;
                     mod.save();
                 }));
@@ -414,9 +440,12 @@ final class HudScreen extends GuiScreen {
             else finishOrCancel();
         } else if (key == Keyboard.KEY_R && !Keyboard.isRepeatEvent()) {
             resetAll();
-        } else if (key == Keyboard.KEY_TAB && dragging == null && !confirmReset) {
-            int next = selected == null ? 0 : (selected.ordinal() + 1) % WIDGETS.length;
-            selected = WIDGETS[next];
+        } else if (key == Keyboard.KEY_TAB && dragging == null && !confirmReset && !enabledWidgets.isEmpty()) {
+            int direction = isShiftKeyDown() ? -1 : 1;
+            int current = enabledWidgets.indexOf(selected);
+            int next = current < 0 ? direction < 0 ? enabledWidgets.size() - 1 : 0
+                : Math.floorMod(current + direction, enabledWidgets.size());
+            selected = enabledWidgets.get(next);
             choosingWidget = targetDetails = false;
         }
     }

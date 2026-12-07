@@ -37,7 +37,7 @@ public class PotionHUD extends DraggableHUD {
         }
 
         MapDetectionHandler.updateMap();
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = hudFont;
         int currentY = 5;
         int maxWidth = 0;
 
@@ -87,7 +87,7 @@ public class PotionHUD extends DraggableHUD {
     }
 
     private void drawDummyPotions() {
-        FontRenderer fr = mc.fontRendererObj;
+        FontRenderer fr = hudFont;
         int currentY = 5;
         int maxWidth = 0;
 

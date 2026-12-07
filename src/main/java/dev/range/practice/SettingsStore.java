@@ -41,6 +41,9 @@ final class SettingsStore {
         controls.menuAccent = choice(MenuAccent.class, data.getProperty("menu.accent"), MenuAccent.BLUE);
         controls.customMenuAccent = RangeUi.parseHexColor(data.getProperty("menu.accent_custom"));
         controls.menuDescriptions = bool(data, "menu.descriptions", false);
+        controls.panelOpacity = number(data, "menu.panel_opacity", 100, 0, 100);
+        controls.backdropOpacity = number(data, "menu.backdrop_opacity", 54, 0, 100);
+        controls.hudBackgroundOpacity = number(data, "menu.hud_background_opacity", 100, 0, 100);
         controls.checkForUpdates = bool(data, "updates.auto_check", true);
         controls.favorites.clear();
         for (String name : data.getProperty("menu.favorites", "").split(",")) {
@@ -121,6 +124,9 @@ final class SettingsStore {
         if (controls.customMenuAccent == null) data.remove("menu.accent_custom");
         else data.setProperty("menu.accent_custom", RangeUi.hexColor(controls.customMenuAccent));
         data.setProperty("menu.descriptions", Boolean.toString(controls.menuDescriptions));
+        data.setProperty("menu.panel_opacity", Integer.toString(controls.panelOpacity));
+        data.setProperty("menu.backdrop_opacity", Integer.toString(controls.backdropOpacity));
+        data.setProperty("menu.hud_background_opacity", Integer.toString(controls.hudBackgroundOpacity));
         data.setProperty("updates.auto_check", Boolean.toString(controls.checkForUpdates));
         data.setProperty("menu.favorites", controls.favorites.stream().map(Module::name).collect(Collectors.joining(",")));
         write(root.resolve("settings.properties"), data);
@@ -140,6 +146,7 @@ final class SettingsStore {
             data.setProperty(widget.key + ".y", Integer.toString(layout.y));
             data.setProperty(widget.key + ".size", Integer.toString(layout.size));
             data.setProperty(widget.key + ".background", Integer.toString(layout.background));
+            data.setProperty(widget.key + ".show_border", Boolean.toString(layout.showBorder));
             data.setProperty(widget.key + ".show_icon", Boolean.toString(layout.showIcon));
             data.setProperty(widget.key + ".show_title", Boolean.toString(layout.showTitle));
             data.setProperty(widget.key + ".accent", layout.accent.name());
@@ -182,6 +189,7 @@ final class SettingsStore {
             layout.y = number(data, widget.key + ".y", widget.defaultY, 0, 1000);
             layout.size = number(data, widget.key + ".size", 100, HudLayout.MIN_SIZE, HudLayout.MAX_SIZE);
             layout.background = number(data, widget.key + ".background", defaults.background, 0, 100);
+            layout.showBorder = bool(data, widget.key + ".show_border", true);
             layout.showIcon = bool(data, widget.key + ".show_icon", defaults.showIcon);
             layout.showTitle = bool(data, widget.key + ".show_title", defaults.showTitle);
             layout.accent = choice(HudAccent.class, data.getProperty(widget.key + ".accent"), HudAccent.DEFAULT);
