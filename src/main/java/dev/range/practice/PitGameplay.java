@@ -712,13 +712,12 @@ public final class PitGameplay {
     }
 
     private boolean featherSwap(long now) {
-        if (!on(Module.FEATHER_SWAP) || mod.combat.paused() || mc.thePlayer.isUsingItem() || now < nextFeatherSwap
-            || pauseDuringBeast(Option.FEATHER_PAUSE_BEAST)) {
+        if (!on(Module.FEATHER_SWAP) || mod.combat.paused() || mc.thePlayer.isUsingItem() || now < nextFeatherSwap) {
             return false;
         }
         ItemStack stored = mc.thePlayer.inventory.getStackInSlot(FEATHER_STORAGE);
         ItemStack held = mc.thePlayer.inventory.getStackInSlot(FEATHER_HOTBAR);
-        boolean active = megastreak.active();
+        boolean active = megastreak.active() || pauseDuringBeast(Option.FEATHER_PAUSE_BEAST);
         if (PitItems.funkyFeather(active ? held : stored) && !PitItems.funkyFeather(active ? stored : held)
             && mod.items.canSwap() && !mod.items.locked(FEATHER_HOTBAR)
             && mod.items.swapReady(Module.FEATHER_SWAP, active)) {

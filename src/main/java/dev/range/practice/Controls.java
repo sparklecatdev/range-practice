@@ -553,7 +553,7 @@ final class Controls {
         INVENTORY_SWAP_SPEED(Module.INVENTORY_SWAP, true),
         FEATHER_SWAP_DELAY(Module.FEATHER_SWAP),
         FEATHER_SWAP_SPEED(Module.FEATHER_SWAP, true),
-        FEATHER_PAUSE_BEAST(Module.FEATHER_SWAP, "Pause during Beast", 0, 1, 0, "Off", "On"),
+        FEATHER_PAUSE_BEAST(Module.FEATHER_SWAP, "Put feather away during Beast", 0, 1, 0, "Off", "On"),
         ARMA_SWAP_DELAY(Module.ARMA_SWAP),
         ARMA_SWAP_SPEED(Module.ARMA_SWAP, true),
         AUTO_ARMA_TIMEOUT(Module.AUTO_ARMA, "Restore after last hit (seconds)", 1, 20, 6),
