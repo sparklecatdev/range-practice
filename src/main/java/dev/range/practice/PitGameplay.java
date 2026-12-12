@@ -170,7 +170,8 @@ public final class PitGameplay {
     private String partyInvite, partyAccept;
     private boolean partySent;
     private long partyUntil, nextDenick;
-    private Field rightClick, jumpTicks;
+    private Field rightClick, jumpTicks, particleLayers;
+    private boolean particleFilterUnavailable;
     private boolean noUseField, noJumpField;
     private PendingClear pendingClear;
     private PitIdentity identity;
@@ -246,7 +247,10 @@ public final class PitGameplay {
             venomUntil = pinUntil = 0;
         }
         wasDead = dead;
-        if (!dead) syncDisplay(now);
+        if (!dead) {
+            syncDisplay(now);
+            filterParticles();
+        }
         events.values().removeIf(until -> until <= now);
         menuEvents.removeIf(event -> event.getValue() <= now);
         if (on(Module.EVENT_LIST)) {
@@ -344,6 +348,44 @@ public final class PitGameplay {
                 mod.warn("Place delay unavailable", error);
             }
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void filterParticles() {
+        boolean night = value(Option.POTION_HIDE_NIGHT_VISION) == 1;
+        boolean smoke = on(Module.HIDE_PANTS_SMOKE);
+        if ((!night && !smoke) || particleFilterUnavailable || mc.effectRenderer == null) return;
+        try {
+            if (particleLayers == null) {
+                particleLayers = ReflectionHelper.findField(net.minecraft.client.particle.EffectRenderer.class,
+                    "fxLayers", "field_78876_b");
+            }
+            List<net.minecraft.client.particle.EntityFX>[][] layers =
+                (List<net.minecraft.client.particle.EntityFX>[][]) particleLayers.get(mc.effectRenderer);
+            List<EntityPlayer> wearers = new ArrayList<>();
+            if (smoke) {
+                for (EntityPlayer player : world.playerEntities) {
+                    if (mc.thePlayer.getDistanceSqToEntity(player) < 48 * 48
+                        && PitItems.pantsEnchant(player, "Got To Go Fast")) wearers.add(player);
+                }
+            }
+            for (List<net.minecraft.client.particle.EntityFX> layer : layers[0]) {
+                layer.removeIf(particle -> night && nightVisionParticle(particle)
+                    || particle instanceof net.minecraft.client.particle.EntitySmokeFX
+                        && wearers.stream().anyMatch(player -> particle.getDistanceSqToEntity(player) < 2.25));
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            particleFilterUnavailable = true;
+            mod.warn("Particle filters unavailable", error);
+        }
+    }
+
+    private static boolean nightVisionParticle(net.minecraft.client.particle.EntityFX particle) {
+        if (!(particle instanceof net.minecraft.client.particle.EntitySpellParticleFX)) return false;
+        int tint = net.minecraft.potion.Potion.nightVision.getLiquidColor();
+        return Math.round(particle.getRedColorF() * 255) == (tint >> 16 & 255)
+            && Math.round(particle.getGreenColorF() * 255) == (tint >> 8 & 255)
+            && Math.round(particle.getBlueColorF() * 255) == (tint & 255);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

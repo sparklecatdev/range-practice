@@ -239,6 +239,7 @@ final class Controls {
         HEALTH_COUNTER(Page.RENDER, "Health Counter", "Display your exact health and absorption."),
         POTION_HUD(Page.RENDER, "Potion HUD", "Display active potion effects and durations."),
         LIFESTEAL(Page.RENDER, "Lifesteal Tracker", "Track healing amounts explicitly reported by the server."),
+        HIDE_PANTS_SMOKE(Page.RENDER, "Hide Got To Go Fast smoke", "Hide smoke close to players wearing Got To Go Fast pants."),
         SOUND_REMOVER(Page.RENDER, "Sound Remover", "Silence the selected vanilla sound used by loud enchants."),
         TELEBOW_TIMER(Page.RENDER, "Telebow Timer", "Estimate your Telebow cooldown from the last shot."),
         BARRIER_ESP(Page.RENDER, "Barrier Highlighter", "Outline nearby barriers."),
