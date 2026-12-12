@@ -33,7 +33,7 @@ final class PitDisplay {
         "^streak gold\\s*:\\s*" + NUMBER + "\\s*g?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern COUNTDOWN = Pattern.compile("^(\\d{1,3}):([0-5]\\d)$");
     private static final Pattern MEGA_NAME = Pattern.compile(
-        "^(?:Overdrive|Beast(?:mode)?|Hermit|Highlander|Grand Finale|Uberstreak|To the Moon|Magnum Opus)$",
+        "^(?:Overdrive|Beast(?:mode)?|Hermit|Highlander|Grand Finale|Uber(?:streak)?(?:[ -](?:100|200|300|400))?|To the Moon|Magnum Opus)$",
         Pattern.CASE_INSENSITIVE);
     private static final Pattern BOUNTY_SUFFIX = Pattern.compile(
         "^\\[?\\s*" + NUMBER + "\\s*g\\s*\\]?$", Pattern.CASE_INSENSITIVE);
@@ -181,9 +181,15 @@ final class PitDisplay {
     }
 
     private void acceptStatus(String value) {
+        if (MEGA_NAME.matcher(value).matches()) {
+            megastreak = value;
+            return;
+        }
         String status = value.replaceFirst("\\s*\\([^)]*\\)$", "").trim();
         if (MEGA_NAME.matcher(status).matches()) {
-            megastreak = status;
+            String stage = value.substring(status.length()).trim();
+            megastreak = status.matches("(?i)uber(?:streak)?") && stage.matches("\\((?:100|200|300|400)\\)")
+                ? status + " " + stage.substring(1, stage.length() - 1) : status;
         }
         Matcher marked = BOUNTIED_STATUS.matcher(value);
         if (marked.matches()) {

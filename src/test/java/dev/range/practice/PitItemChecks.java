@@ -406,6 +406,14 @@ public final class PitItemChecks {
             "a local streak count is not an activation");
         require("Beastmode".equals(PitGameplay.ownMegastreak("MEGASTREAK! Beastmode", "Tester", true)),
             "known personal shorthand during an active streak");
+        require(!PitGameplay.featherMegastreakComplete("Uberstreak", 100)
+            && !PitGameplay.featherMegastreakComplete("Uber 200", 200)
+            && !PitGameplay.featherMegastreakComplete("Uberstreak 300", 300), "early Uber stages leave the feather equipped");
+        require(PitGameplay.featherMegastreakComplete("Uberstreak", 400)
+            && PitGameplay.featherMegastreakComplete("Uber 400", 0)
+            && PitGameplay.featherMegastreakComplete("Overdrive", 50), "Uber 400 and other megastreaks stow the feather");
+        require("Uberstreak 400".equals(PitDisplay.parse(Arrays.asList("Status: Uberstreak (400)")).megastreak),
+            "sidebar recognizes a numbered Uberstreak");
         PitGameplay.MegastreakState state = new PitGameplay.MegastreakState();
         state.activate("Overdrive");
         state.updateDisplay("", 2);

@@ -109,7 +109,7 @@ public final class PitGameplay {
         "^MEGASTREAK[!: ]+(?:\\[[^]\\r\\n]{1,24}\\] )*(?:([A-Za-z0-9_]{1,16}) )?(?:has |have )?"
             + "(?:activated|reached|triggered) (?:your )?" + MEGASTREAK_NAME + "[!.]?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern PERSONAL_MEGASTREAK = Pattern.compile(
-        "^MEGASTREAK[!: ]+(?:your )?(Overdrive|Beast(?:mode)?|Hermit|Highlander|Grand Finale|Uberstreak|To the Moon|Magnum Opus)[!.]?$",
+        "^MEGASTREAK[!: ]+(?:your )?(Overdrive|Beast(?:mode)?|Hermit|Highlander|Grand Finale|Uber(?:streak)?(?:[ -](?:100|200|300|400))?|To the Moon|Magnum Opus)[!.]?$",
         Pattern.CASE_INSENSITIVE);
     private static final int FEATHER_HOTBAR = 8;
     private static final int FEATHER_STORAGE = 27 + FEATHER_HOTBAR;
@@ -764,7 +764,7 @@ public final class PitGameplay {
         }
         ItemStack stored = mc.thePlayer.inventory.getStackInSlot(FEATHER_STORAGE);
         ItemStack held = mc.thePlayer.inventory.getStackInSlot(FEATHER_HOTBAR);
-        boolean active = megastreak.active() || pauseDuringBeast(Option.FEATHER_PAUSE_BEAST);
+        boolean active = featherMegastreakComplete(megastreak.name, streak) || pauseDuringBeast(Option.FEATHER_PAUSE_BEAST);
         if (PitItems.funkyFeather(active ? held : stored) && !PitItems.funkyFeather(active ? stored : held)
             && mod.items.canSwap() && !mod.items.locked(FEATHER_HOTBAR)
             && mod.items.swapReady(Module.FEATHER_SWAP, active)) {
@@ -774,6 +774,12 @@ public final class PitGameplay {
             return started;
         }
         return false;
+    }
+
+    static boolean featherMegastreakComplete(String name, double displayedStreak) {
+        if (name.isEmpty()) return false;
+        if (!name.matches("(?i)uber(?:streak)?(?:[ -](?:100|200|300|400))?")) return true;
+        return displayedStreak >= 400 || name.matches("(?i)uber(?:streak)?[ -]400");
     }
 
     boolean pauseDuringBeast(Option option) {
