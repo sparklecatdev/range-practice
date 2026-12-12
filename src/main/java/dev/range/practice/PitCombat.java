@@ -65,6 +65,9 @@ final class PitCombat {
     private VenomStage venomStage = VenomStage.READY;
     private final Map<EntityPlayer, Integer> recentSwings = new HashMap<>();
     private final Map<EntityPlayer, Integer> darkHits = new HashMap<>();
+    private final Map<String, Float> incomingDamage = new java.util.LinkedHashMap<>();
+    private int incomingDamageAt;
+    private float healthBeforeHit, pendingDamage;
     private int selfHurtTime, revengeTimer, pendingHitTick = -1;
     private int venomSlot = -1, venomReturn = -1;
     private boolean paused, venomRestored, restoreRequested, venomStarted, venomAfterPantsRestore;
@@ -173,6 +176,9 @@ final class PitCombat {
             manualVenomPants = venomDefensePants = autoArmaBoots = null;
             venomStage = VenomStage.READY;
             clearDarkHits();
+            incomingDamage.clear();
+            healthBeforeHit = -1;
+            pendingDamage = 0;
             selfHurtTime = revengeTimer = 0;
             Arrays.fill(venomArmor, null);
             venomSlot = venomReturn = -1;
@@ -205,13 +211,21 @@ final class PitCombat {
         if (!venomActive()) venomStarted = false;
         boolean trackForHud = on(Module.HUD_TARGET) && value(Option.TARGET_HUD_TIMEOUT) > 0;
         boolean trackForArma = inPit && on(Module.AUTO_ARMA) && !paused && !mod.pit.inSpawn();
-        if ((trackForHud || trackForArma) && player() != null && player().isEntityAlive() && !player().isSpectator()
+        boolean trackForDamage = inPit && on(Module.INCOMING_DAMAGE) && player() != null
+            && mod.pit.insideRing(new net.minecraft.util.BlockPos(player()));
+        if (player() == null || !player().isEntityAlive() || !inPit || !on(Module.INCOMING_DAMAGE)
+            || value(Option.INCOMING_DAMAGE_TIMEOUT) > 0
+                && player().ticksExisted - incomingDamageAt >= value(Option.INCOMING_DAMAGE_TIMEOUT) * 20) {
+            incomingDamage.clear();
+        }
+        if ((trackForHud || trackForArma || trackForDamage) && player() != null && player().isEntityAlive() && !player().isSpectator()
             && !mod.overlay.cameraActive()) {
             trackIncomingPlayerHit(player());
         } else if (player() != null) {
             recentSwings.clear();
             pendingHitTick = -1;
             selfHurtTime = player().hurtTime;
+            healthBeforeHit = player().getHealth() + player().getAbsorptionAmount();
             revengeTimer = player().getRevengeTimer();
         }
         if (inPit && player().isEntityAlive() && !mod.overlay.cameraActive()) {
@@ -813,7 +827,12 @@ final class PitCombat {
             }
         }
         int latestRevenge = self.getRevengeTimer();
+        float effectiveHealth = self.getHealth() + self.getAbsorptionAmount();
+        float lost = healthBeforeHit < 0 ? 0 : Math.max(0, healthBeforeHit - effectiveHealth);
+        healthBeforeHit = effectiveHealth;
+        if (pendingHitTick >= 0) pendingDamage += lost;
         if (self.hurtTime > selfHurtTime) {
+            pendingDamage = lost;
             // A remote hurt animation usually has no source. Allow one tick for adjacent swing packets.
             EntityLivingBase source = self.getAITarget();
             if (source != null && latestRevenge != revengeTimer) {
@@ -847,10 +866,20 @@ final class PitCombat {
     private void recordIncomingPlayerHit(EntityPlayerSP self, EntityPlayer attacker, int tick) {
         if (!nearbyPlayer(self, attacker, ARMA_COMBAT_RANGE)) return;
         mod.hud.recordCombat(attacker);
+        if (on(Module.INCOMING_DAMAGE) && pendingDamage > 0 && !mod.engine.isSimulated(attacker)
+            && mod.pit.insideRing(new net.minecraft.util.BlockPos(self))) {
+            incomingDamage.merge(attacker.getName(), pendingDamage / 2, Float::sum);
+            incomingDamageAt = tick;
+        }
         if (mod.engine.inPitWorld() && on(Module.AUTO_ARMA) && !paused && !mod.pit.inSpawn()
             && PitItems.nonVenomDarks(attacker.getCurrentArmor(1))) {
             darkHits.put(attacker, tick);
         }
+    }
+
+    void addIncomingDamage(java.util.List<String> lines) {
+        incomingDamage.entrySet().stream().sorted(Map.Entry.<String, Float>comparingByValue().reversed()).limit(5)
+            .forEach(hit -> lines.add(String.format(java.util.Locale.ROOT, "%s  %.1f hearts taken", hit.getKey(), hit.getValue())));
     }
 
     private boolean nearbyPlayer(EntityPlayerSP self, EntityPlayer other, double range) {
