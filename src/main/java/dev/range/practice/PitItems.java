@@ -309,7 +309,7 @@ public final class PitItems {
     }
 
     boolean protectedDrop(ItemStack stack) {
-        return active(Module.DROP_FIX) && mystic(stack) && (controls.value(Option.DROP_SCOPE) == 0
+        return !(mc.currentScreen instanceof GuiContainer) && active(Module.DROP_FIX) && mystic(stack) && (controls.value(Option.DROP_SCOPE) == 0
             || controls.pitPreferences.containsKey(protectionKey(stack)));
     }
 
@@ -1023,7 +1023,7 @@ public final class PitItems {
     private boolean protectRelease(GuiContainer gui, Slot slot, int button) {
         boolean lockedSlot = locked(slot);
         boolean outside = slot == null && !insideContainer(gui);
-        if (!lockedSlot && !active(Module.SLOT_LOCK) && !(outside && active(Module.DROP_FIX))) {
+        if (!lockedSlot && !active(Module.SLOT_LOCK) && !outside) {
             return false;
         }
         try {
