@@ -60,7 +60,7 @@ final class PitCombat {
     private World world;
     private EntityPlayerSP owner;
     private final PitItems.Swap[] venomArmor = new PitItems.Swap[4];
-    private PitItems.Swap pants, boots, manualPants, venomWeapon;
+    private PitItems.Swap pants, boots, manualPants, venomWeapon, darkWeapon;
     private PitItems.Swap manualVenomPants, venomDefensePants, autoArmaBoots;
     private VenomStage venomStage = VenomStage.READY;
     private final Map<EntityPlayer, Integer> recentSwings = new HashMap<>();
@@ -70,6 +70,7 @@ final class PitCombat {
     private boolean paused, venomRestored, restoreRequested, venomStarted, venomAfterPantsRestore;
     private Module pantsOwner;
     private Consumable autoConsumable;
+    private boolean darkRestorePending;
     private int swordReturn = -1, darkReturn = -1, darkSlot = -1;
     private ItemStack autoUse, bowStack;
     private int useSlot, useReturn;
@@ -167,7 +168,8 @@ final class PitCombat {
             holdUse(false);
             world = mc.theWorld;
             owner = player();
-            pants = boots = manualPants = venomWeapon = null;
+            darkRestorePending = false;
+            pants = boots = manualPants = venomWeapon = darkWeapon = null;
             manualVenomPants = venomDefensePants = autoArmaBoots = null;
             venomStage = VenomStage.READY;
             clearDarkHits();
@@ -224,6 +226,10 @@ final class PitCombat {
             if (restoreRequested || hasVenomGear() && !venomActive() && (value(Option.VENOM_RESTORE) == 1
                 || !on(Module.VENOM_SWAP) || controls.manualVenom())) {
                 restoreVenom();
+            }
+            if (darkRestorePending && items.canSwap()) {
+                darkRestorePending = false;
+                if (pantsOwner == Module.DARK_SWAP) action(Module.DARK_SWAP);
             }
             updateAutoArma();
         }
@@ -633,7 +639,7 @@ final class PitCombat {
                 return;
             }
             ItemStack stored = player().inventory.getStackInSlot(destination);
-            int slot = venomWeapon(stored) ? destination : items.find(36, PitCombat::venomWeapon);
+            int slot = PitItems.combatSpade(stored) ? destination : items.find(36, PitItems::combatSpade);
             if (venomWeapon == null && slot != destination) {
                 items.weapon(Module.VENOM_SWAP, slot, destination, swapped -> venomWeapon = swapped);
                 return;
@@ -647,10 +653,6 @@ final class PitCombat {
                 }
             }
         }
-    }
-
-    private static boolean venomWeapon(ItemStack stack) {
-        return stack != null && (stack.getItem() == Items.diamond_sword || PitItems.combatSpade(stack));
     }
 
     private boolean hasVenomGear() {
@@ -708,11 +710,13 @@ final class PitCombat {
     private boolean equipManualVenom() {
         if (PitItems.venomPants(player().getCurrentArmor(1))) {
             venomStage = VenomStage.VENOM;
+            equipSpade(Module.VENOM_SWAP, value(Option.VENOM_SLOT) - 1);
             return true;
         }
         if (items.equip(Module.VENOM_SWAP, items.find(36, PitItems::venomPants), 1, swapped -> {
             manualVenomPants = swapped;
             venomStage = VenomStage.VENOM;
+            if (!restoreRequested) equipSpade(Module.VENOM_SWAP, value(Option.VENOM_SLOT) - 1);
         })) return true;
         mod.chat("No available Combo: Venom pants");
         return false;
@@ -863,6 +867,31 @@ final class PitCombat {
         return items.find(36, stack -> PitItems.armor(stack, 1) && PitItems.hasEnchant(stack, enchant));
     }
 
+    private void equipSpade(Module module, int destination) {
+        if (items.locked(destination)) return;
+        if (PitItems.combatSpade(player().inventory.getStackInSlot(destination))) {
+            selectSpade(module, destination);
+        } else {
+            items.weapon(module, items.find(36, PitItems::combatSpade), destination, move -> {
+                if (module == Module.DARK_SWAP) darkWeapon = move;
+                else venomWeapon = move;
+                selectSpade(module, destination);
+            });
+        }
+    }
+
+    private void selectSpade(Module module, int slot) {
+        int previous = player().inventory.currentItem;
+        player().inventory.currentItem = slot;
+        if (module == Module.DARK_SWAP) {
+            darkReturn = previous;
+            darkSlot = slot;
+        } else {
+            venomReturn = previous;
+            venomSlot = slot;
+        }
+    }
+
     boolean action(Module module) {
         switch (module) {
             case ARMA_SWAP:
@@ -893,6 +922,11 @@ final class PitCombat {
                     return true;
                 }
                 if (pantsOwner == Module.DARK_SWAP) {
+                    if (darkWeapon != null && !items.restore(darkWeapon, () -> darkWeapon = null)) return true;
+                    if (items.inventoryInputLocked()) {
+                        darkRestorePending = true;
+                        return true;
+                    }
                     items.restore(pants, () -> {
                         pants = null;
                         pantsOwner = null;
@@ -905,11 +939,7 @@ final class PitCombat {
                     items.equip(module, items.find(36, PitItems::nonVenomDarks), 1, swapped -> {
                         pants = swapped;
                         pantsOwner = Module.DARK_SWAP;
-                        darkSlot = items.find(9, PitItems::combatSpade);
-                        if (darkSlot >= 0) {
-                            darkReturn = player().inventory.currentItem;
-                            player().inventory.currentItem = darkSlot;
-                        }
+                        equipSpade(module, value(Option.DARK_SPADE_SLOT) - 1);
                     });
                 }
                 return true;
