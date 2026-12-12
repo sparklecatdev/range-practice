@@ -346,15 +346,17 @@ public final class PitGameplay {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onSound(PlaySoundEvent event) {
         if (!mod.engine.inPitWorld() || event.sound == null) {
             return;
         }
-        String name = event.sound.getSoundLocation().getResourcePath();
+        if (event.result == null) return;
+        String name = event.result.getSoundLocation().getResourcePath();
         if (on(Module.SOUND_REMOVER)) {
             int mode = value(Option.TRACKER_SOUND);
-            if ((mode != 1 && name.equals("ambient.weather.thunder")) || (mode != 0 && name.startsWith("note."))) {
+            if ((mode != 1 && (name.equals("ambient.weather.thunder") || name.equals("entity.lightning.thunder")
+                || name.equals("ambient.weather.lightning.impact"))) || (mode != 0 && (name.startsWith("note.") || name.startsWith("block.note.")))) {
                 event.result = null;
             }
         }
