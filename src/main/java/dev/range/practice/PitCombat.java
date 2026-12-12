@@ -555,8 +555,9 @@ final class PitCombat {
         podDamaged = podEligible && pantsOwner != Module.AUTO_POD
             && (damaged || podDamaged);
         ItemStack worn = player().getCurrentArmor(1);
-        boolean spentPhoenix = pantsOwner == Module.AUTO_PHOENIX && pants != null
+        boolean spentArmor = (pantsOwner == Module.AUTO_PHOENIX || pantsOwner == Module.AUTO_CHECKOUT) && pants != null
             && PitItems.lives(pants.equipped) == 1 && worn == null;
+        boolean spentPhoenix = pantsOwner == Module.AUTO_PHOENIX && spentArmor;
         if (pantsOwner == Module.AUTO_PHOENIX && pants != null) {
             int before = PitItems.lives(pants.equipped);
             int after = PitItems.lives(worn);
@@ -587,7 +588,7 @@ final class PitCombat {
         }
         if (pants != null && wanted != pantsOwner) {
             if (items.swapReady(pantsOwner, Boolean.FALSE)) {
-                items.restore(pants, spentPhoenix, () -> {
+                items.restore(pants, spentArmor, () -> {
                     pants = null;
                     pantsOwner = null;
                 });
