@@ -618,7 +618,7 @@ public final class PitItems {
     }
 
     boolean quickMoveCareLoot(Slot slot) {
-        if (!(mc.currentScreen instanceof GuiContainer)) return false;
+        if (inventoryInputLocked() || !(mc.currentScreen instanceof GuiContainer)) return false;
         GuiContainer gui = (GuiContainer) mc.currentScreen;
         return !shiftCouldFillLocked(gui, slot) && click(gui, slot, 0, 1);
     }
@@ -924,7 +924,12 @@ public final class PitItems {
         int button = Mouse.getEventButton();
         boolean pressed = Mouse.getEventButtonState();
         if (inventoryInputLocked() && gui == inventoryMove.gui) {
-            if (button >= 0) blockedMouseButtons.set(button, pressed);
+            if (button >= 0) {
+                blockedMouseButtons.set(button, pressed);
+                if (pressed && active(Module.VENOM_SWAP) && button - 100 == controls.venomPanicKey) {
+                    mod.combat.requestVenomRestore();
+                }
+            }
             event.setCanceled(true);
             return;
         }
