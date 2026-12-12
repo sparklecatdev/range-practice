@@ -67,7 +67,7 @@ final class PitCombat {
     private final Map<EntityPlayer, Integer> darkHits = new HashMap<>();
     private int selfHurtTime, revengeTimer, pendingHitTick = -1;
     private int venomSlot = -1, venomReturn = -1;
-    private boolean paused, venomRestored, restoreRequested, venomStarted;
+    private boolean paused, venomRestored, restoreRequested, venomStarted, venomAfterPantsRestore;
     private Module pantsOwner;
     private Consumable autoConsumable;
     private int swordReturn = -1, darkReturn = -1, darkSlot = -1;
@@ -174,7 +174,7 @@ final class PitCombat {
             selfHurtTime = revengeTimer = 0;
             Arrays.fill(venomArmor, null);
             venomSlot = venomReturn = -1;
-            venomRestored = restoreRequested = venomStarted = false;
+            venomRestored = restoreRequested = venomStarted = venomAfterPantsRestore = false;
             pantsOwner = null;
             swordReturn = darkReturn = -1;
             bowStack = autoUse = null;
@@ -678,11 +678,15 @@ final class PitCombat {
         ItemStack worn = player().getCurrentArmor(1);
         if (venomStage == VenomStage.READY) {
             if (pants == null) return equipManualVenom();
+            venomAfterPantsRestore = true;
             if (items.restore(pants, () -> {
                 pants = null;
                 pantsOwner = null;
-                if (!restoreRequested && on(Module.VENOM_SWAP) && controls.manualVenom()) equipManualVenom();
+                boolean proceed = venomAfterPantsRestore;
+                venomAfterPantsRestore = false;
+                if (proceed && !restoreRequested && on(Module.VENOM_SWAP) && controls.manualVenom()) equipManualVenom();
             })) return true;
+            venomAfterPantsRestore = false;
             mod.chat("Unlock the original pants slot before starting Venom Swap");
             return false;
         }
@@ -716,6 +720,7 @@ final class PitCombat {
 
     void requestVenomRestore() {
         items.cancelScheduledSwap(Module.VENOM_SWAP);
+        venomAfterPantsRestore = false;
         if (!hasVenomGear() && venomStage == VenomStage.READY && !items.movingGear(Module.VENOM_SWAP)) {
             mod.chat("No Venom gear to restore");
             return;
