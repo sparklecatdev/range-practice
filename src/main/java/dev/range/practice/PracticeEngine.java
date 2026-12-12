@@ -77,7 +77,13 @@ final class PracticeEngine {
     }
 
     boolean inPitWorld() {
-        return !controls.pitServer.isEmpty() && controls.pitServer.equals(currentPitServer());
+        String current = currentPitServer();
+        if (current.isEmpty()) return false;
+        if (current.equals(controls.pitServer) || current.matches("(?:[a-z0-9-]+\\.)*pitclassic\\.net(?::[0-9]+)?")) return true;
+        net.minecraft.scoreboard.ScoreObjective objective = PitDisplay.sidebarObjective(mc.theWorld.getScoreboard(), mc.thePlayer);
+        if (objective == null) return false;
+        String title = net.minecraft.util.StringUtils.stripControlCodes(objective.getDisplayName()).trim();
+        return title.matches("(?i)(?:the[ _]+)?pit(?:[ _]+classic)?");
     }
 
     boolean canPlay() {

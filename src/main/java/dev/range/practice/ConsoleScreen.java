@@ -479,7 +479,7 @@ final class ConsoleScreen extends GuiScreen {
             descriptionY += fontRendererObj.FONT_HEIGHT;
         }
         if (module.pitOnly() && !mod.engine.inPitWorld()) {
-            text("Requires Pit Multiplayer in Settings.", LEFT, descriptionY, AMBER);
+            text("Available in a detected Pit lobby.", LEFT, descriptionY, AMBER);
             descriptionY += fontRendererObj.FONT_HEIGHT;
         }
 
@@ -718,17 +718,6 @@ final class ConsoleScreen extends GuiScreen {
         choice(LEFT + 337, 332 - offset, 79, "Hidden", !controls.chat, () -> setChat(false));
         preferenceLabel("Menu key", 359 - offset);
         right(keyName(mod.menuKey()) + "  ·  Change in Minecraft Controls", RIGHT - 10, 366 - offset, MUTED);
-
-        String server = mod.engine.currentPitServer();
-        boolean enabled = mod.engine.inPitWorld();
-        rounded(LEFT, 389 - offset, RIGHT - LEFT, 37, 5, CARD);
-        text("Pit Multiplayer", LEFT + 10, 393 - offset, TEXT);
-        String state = server.isEmpty() ? "Join a multiplayer server to enable Pit modules."
-            : (enabled ? "On for " : "Off for ") + server;
-        text(fit(state, RIGHT - LEFT - 108), LEFT + 10, 410 - offset, MUTED);
-        if (!server.isEmpty()) {
-            button(RIGHT - 89, 396 - offset, 79, 23, enabled ? "Disable" : "Enable", mod::togglePitServer);
-        }
 
         UpdateChecker.Result update = mod.updates.result();
         rounded(LEFT, 430 - offset, RIGHT - LEFT, 44, 5, CARD);
@@ -969,13 +958,6 @@ final class ConsoleScreen extends GuiScreen {
         int keysX = RIGHT - fontRendererObj.getStringWidth(keys);
         right(keys, RIGHT, y, MUTED);
         int x = LEFT;
-        if (!mod.engine.currentPitServer().isEmpty() && !mod.engine.inPitWorld()) {
-            String action = "Pit Multiplayer off";
-            int w = fontRendererObj.getStringWidth(action) + 12;
-            text(action, x, y, AMBER);
-            hit(x, y - 3, w, 18, () -> changePage(Page.CLIENT));
-            x += w + 8;
-        }
         String status = System.currentTimeMillis() < mod.statusUntil ? mod.status : hint;
         if (status != null) text(fit(status, keysX - x - 12), x, y, RangeUi.accentText(accent()));
     }

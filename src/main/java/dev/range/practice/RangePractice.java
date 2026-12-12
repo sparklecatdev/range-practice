@@ -166,7 +166,7 @@ public final class RangePractice {
             if (args.length > 0 && (args[0].equalsIgnoreCase("friend") || args[0].equalsIgnoreCase("enemy"))) {
                 foxtrot.relationship(args[0].toLowerCase(Locale.ROOT), args);
             } else if (!engine.inPitWorld()) {
-                chat("Open the Range Practice menu and turn on Pit Multiplayer in Settings.");
+                chat("Join a Pit lobby to use this command.");
             } else if (!pit.configure(args)) {
                 throw new WrongUsageException(getCommandUsage(sender));
             }
@@ -286,22 +286,6 @@ public final class RangePractice {
         } catch (ReflectiveOperationException | RuntimeException error) {
             chatInputUnavailable = true;
             warn("PitTools chat completion unavailable", error);
-        }
-    }
-
-    void togglePitServer() {
-        String current = engine.currentPitServer();
-        if (current.isEmpty()) {
-            return;
-        }
-        String previous = controls.pitServer;
-        controls.pitServer = current.equals(previous) ? "" : current;
-        try {
-            store.save(controls);
-            notice(controls.pitServer.isEmpty() ? "Pit Multiplayer disabled" : "Pit Multiplayer enabled for " + current);
-        } catch (IOException error) {
-            controls.pitServer = previous;
-            warn("Couldn't save Pit Multiplayer", error);
         }
     }
 
