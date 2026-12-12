@@ -55,6 +55,7 @@ final class FoxtrotPort {
         RangePracticeHooks.wTapTargetAllowed = entity -> !(entity instanceof EntityPlayer)
             || !selected(Option.WTAP_ANTIBOT) || !mod.engine.isSimulated((EntityPlayer) entity);
         RangePracticeHooks.featureEnabled = this::featureEnabled;
+        RangePracticeHooks.displayText = mod.pit::maskHudText;
         RangePracticeHooks.realName = mod.pit::realName;
         RangePracticeHooks.playerStatus = mod.pit::playerStatus;
         RangePracticeHooks.pitEvents = mod.pit::upcomingEvents;

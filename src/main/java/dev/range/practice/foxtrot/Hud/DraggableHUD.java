@@ -40,7 +40,7 @@ public abstract class DraggableHUD {
         drawContent(() -> {
             GlStateManager.enableBlend();
             GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
-            font.drawString(text, x, y, (color & 0xffffff) == 0xffffff ? accent : color, true);
+            font.drawString(dev.range.practice.foxtrot.RangePracticeHooks.displayText.apply(text), x, y, (color & 0xffffff) == 0xffffff ? accent : color, true);
         });
     }
 

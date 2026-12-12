@@ -417,7 +417,7 @@ final class PracticeHud {
     }
 
     private void hudText(FontRenderer font, String value, int x, int y, int tint, HudLayout layout) {
-        text(font, value, x, y, tint, layout.background * controls.hudBackgroundOpacity <= 1500);
+        text(font, mod.pit.maskHudText(value), x, y, tint, layout.background * controls.hudBackgroundOpacity <= 1500);
     }
 
     private static void text(FontRenderer font, String value, int x, int y, int tint, boolean shadow) {

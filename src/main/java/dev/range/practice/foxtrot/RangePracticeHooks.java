@@ -8,6 +8,7 @@ import java.awt.Point;
 import java.util.function.BiPredicate;
 
 public final class RangePracticeHooks {
+    public static java.util.function.UnaryOperator<String> displayText = text -> text;
     public static BiPredicate<GuiContainer, Point> inventoryClickAllowed = (gui, point) -> true;
     public static BiPredicate<String, Boolean> featureEnabled = (module, original) -> original;
 

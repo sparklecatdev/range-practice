@@ -1338,6 +1338,10 @@ public final class PitGameplay {
         return identityActive() ? identity().ownRow(text) : text;
     }
 
+    String maskHudText(String text) {
+        return identityActive() ? identity().chatText(text) : text;
+    }
+
     IChatComponent maskChat(IChatComponent source) {
         return identityActive() ? identity().chatComponent(source) : source;
     }
