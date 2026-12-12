@@ -246,17 +246,21 @@ final class FoxtrotPort {
         List<String> names = kind.equals("friend") ? FriendsHUD.friendsList : EnemyHUD.targetList;
         String property = kind.equals("enemy") ? "enemies" : "friends";
         if (args.length == 1 || (args.length == 2 && args[1].equalsIgnoreCase("list"))) {
-            mod.chat(names.isEmpty() ? "No " + property + " saved" : kindLabel(property) + "  " + String.join(", ", names));
+            mod.chat(names.isEmpty() ? "No " + property + " saved" : kindLabel(property) + "  "
+                + names.stream().map(name -> enemyLabel(kind, name)).collect(java.util.stream.Collectors.joining(", ")));
             return true;
         }
         String operation = args.length == 2 ? "toggle" : args[1].toLowerCase(java.util.Locale.ROOT);
-        String target = args.length > 3 ? "" : args[args.length - 1];
+        String target = args.length == 2 ? args[1] : args[2];
+        boolean withReason = kind.equals("enemy") && operation.equals("add") && args.length > 3;
+        if (args.length > 3 && !withReason) target = "";
+        final String name = target;
         if (!PLAYER_NAME.matcher(target).matches() || target.equalsIgnoreCase(mc.thePlayer == null ? "" : mc.thePlayer.getName())
             || (!operation.equals("add") && !operation.equals("remove") && !operation.equals("toggle"))) {
-            mod.chat("Use /pittools " + kind + " add <player>, remove <player>, or list");
+            mod.chat("Use /pittools " + kind + " add <player>" + (kind.equals("enemy") ? " [reason]" : "") + ", remove <player>, or list");
             return true;
         }
-        boolean existing = names.stream().anyMatch(target::equalsIgnoreCase);
+        boolean existing = names.stream().anyMatch(name::equalsIgnoreCase);
         boolean add = operation.equals("add") || operation.equals("toggle") && !existing;
         if (add && !existing) {
             if (names.size() >= 100) {
@@ -265,17 +269,30 @@ final class FoxtrotPort {
             }
             names.add(target);
             List<String> other = kind.equals("enemy") ? FriendsHUD.friendsList : EnemyHUD.targetList;
-            if (other.removeIf(target::equalsIgnoreCase)) {
+            if (other.removeIf(name::equalsIgnoreCase)) {
                 saveNames(kind.equals("enemy") ? "friends" : "enemies", other);
+                if (kind.equals("friend")) controls.pitPreferences.remove(enemyReasonKey(target));
             }
             names.sort(String.CASE_INSENSITIVE_ORDER);
         } else if (!add) {
-            names.removeIf(target::equalsIgnoreCase);
+            names.removeIf(name::equalsIgnoreCase);
         }
+        if (withReason) controls.pitPreferences.setProperty(enemyReasonKey(target), String.join(" ",
+            java.util.Arrays.copyOfRange(args, 3, args.length)));
+        if (!add && kind.equals("enemy")) controls.pitPreferences.remove(enemyReasonKey(target));
         saveNames(property, names);
         mod.save();
         mod.chat(target + (add ? " is on your " : " is off your ") + kind + " list");
         return true;
+    }
+
+    private String enemyLabel(String kind, String name) {
+        String reason = kind.equals("enemy") ? controls.pitPreferences.getProperty(enemyReasonKey(name), "") : "";
+        return reason.isEmpty() ? name : name + " (" + reason + ")";
+    }
+
+    private static String enemyReasonKey(String name) {
+        return "enemy.reason." + name.toLowerCase(java.util.Locale.ROOT);
     }
 
     private void saveNames(String property, List<String> names) {

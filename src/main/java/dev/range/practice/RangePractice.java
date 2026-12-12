@@ -190,13 +190,17 @@ public final class RangePractice {
                 return getListOfStringsMatchingLastWord(args, EnumChatFormatting.getValidValues(true, false));
             }
             if (subcommand.equals("friend") || subcommand.equals("enemy")) {
-                Set<String> names = pitPlayerNames(controls.pitPreferences.getProperty(
-                    subcommand.equals("friend") ? "friends" : "enemies", ""));
+                String saved = controls.pitPreferences.getProperty(subcommand.equals("friend") ? "friends" : "enemies", "");
+                Set<String> names = pitPlayerNames(saved);
                 if (args.length == 2) {
                     Collections.addAll(names, "add", "remove", "list");
                     return getListOfStringsMatchingLastWord(args, names);
                 }
                 if (args.length == 3 && (args[1].equalsIgnoreCase("add") || args[1].equalsIgnoreCase("remove"))) {
+                    if (args[1].equalsIgnoreCase("remove")) {
+                        names.clear();
+                        for (String name : saved.split("[ ,]+")) addCompletionName(names, name);
+                    }
                     return getListOfStringsMatchingLastWord(args, names);
                 }
             }
