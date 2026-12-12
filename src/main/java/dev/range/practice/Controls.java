@@ -410,6 +410,7 @@ final class Controls {
         BULLET_MAX_DELAY(Module.BULLET_TIME, "Max restore delay (ms)", 0, 1500, 250),
         BULLET_MIN_DELAY(Module.BULLET_TIME, "Min restore delay (ms)", 0, 1500, 100),
         MYSTIC_LIVES(Module.LOW_LIFE, "Highlight at or below (lives)", 0, 20, 5),
+        POTION_HIDE_NIGHT_VISION(Module.POTION_HUD, "Hide Night Vision", 0, 1, 1, "Off", "On"),
         POTION_DIRECTION(Module.POTION_HUD, "Layout", 0, 1, 0, "Vertical", "Horizontal"),
         ARMOR_DIRECTION(Module.HUD_ARMOR, "Layout", 0, 1, 0, "Vertical", "Horizontal"),
         COORDS_DIRECTION(Module.HUD_COORDS, "Layout", 0, 1, 0, "Vertical", "Horizontal"),

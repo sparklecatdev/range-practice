@@ -188,6 +188,7 @@ final class FoxtrotPort {
         RingHelper.preventMisplace = selected(Option.RING_GUARD);
         RingHelper.renderRing = RingHelper.enabled && mod.pit.ring() == null;
 
+        PotionHUD.hideNightVision = selected(Option.POTION_HIDE_NIGHT_VISION);
         PotionHUD.instance.isHorizontal = selected(Option.POTION_DIRECTION);
         ArmorHUD.instance.isHorizontal = selected(Option.ARMOR_DIRECTION);
         CoordsHUD.instance.isHorizontal = selected(Option.COORDS_DIRECTION);

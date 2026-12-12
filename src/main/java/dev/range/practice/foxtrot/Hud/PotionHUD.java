@@ -16,6 +16,7 @@ public class PotionHUD extends DraggableHUD {
     private final Minecraft mc = Minecraft.getMinecraft();
 
     public static boolean enabled = true;
+    public static boolean hideNightVision = true;
     public static int nameColor = 0xFFFFFF;
     public static int durationColor = 0xAAAAAA;
 
@@ -24,6 +25,10 @@ public class PotionHUD extends DraggableHUD {
         if (!RangePracticeHooks.featureEnabled.test("POTION_HUD", enabled) || mc.theWorld == null || mc.thePlayer == null) return;
 
         Collection<PotionEffect> effects = mc.thePlayer.getActivePotionEffects();
+        if (hideNightVision) {
+            effects = effects.stream().filter(effect -> effect.getPotionID() != Potion.nightVision.id)
+                .collect(java.util.stream.Collectors.toList());
+        }
 
         if (isEditing && effects.isEmpty()) {
             drawDummyPotions();
