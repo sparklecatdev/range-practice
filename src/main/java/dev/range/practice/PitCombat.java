@@ -237,7 +237,7 @@ final class PitCombat {
             if (!on(Module.VENOM_SWAP) || !controls.manualVenom()) {
                 restoreRequested |= venomStage != VenomStage.READY;
             }
-            if (restoreRequested || hasVenomGear() && !venomActive() && (value(Option.VENOM_RESTORE) == 1
+            if (restoreRequested || venomStage == VenomStage.READY && hasVenomGear() && !venomActive() && (value(Option.VENOM_RESTORE) == 1
                 || !on(Module.VENOM_SWAP) || controls.manualVenom())) {
                 restoreVenom();
             }
@@ -682,7 +682,7 @@ final class PitCombat {
     }
 
     boolean cycleVenom() {
-        if (restoreRequested || hasVenomGear() || !items.canSwap() || player().isUsingItem()) return false;
+        if (restoreRequested || venomStage == VenomStage.READY && hasVenomGear() || !items.canSwap() || player().isUsingItem()) return false;
         if (pantsOwner == Module.DARK_SWAP || manualPants != null) {
             mod.chat("Restore your other manual pants swap before starting Venom Swap");
             return false;
