@@ -18,7 +18,6 @@ import net.minecraft.event.ClickEvent;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.ContainerChest;
 import net.minecraft.inventory.IInventory;
@@ -32,7 +31,6 @@ import net.minecraft.util.BlockPos;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
-import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.StringUtils;
 import net.minecraft.world.World;
 import net.minecraftforge.client.GuiIngameForge;
@@ -319,13 +317,6 @@ public final class PitGameplay {
                 noJumpField = true;
                 mod.warn("Jump control unavailable", error);
             }
-        }
-        ItemStack held = mc.thePlayer.getHeldItem();
-        MovingObjectPosition hit = mc.objectMouseOver;
-        if (on(Module.CAKE_CLICKER) && mc.gameSettings.keyBindUseItem.isKeyDown() && hit != null
-            && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK && world.getBlockState(hit.getBlockPos()).getBlock() == Blocks.cake
-            && mc.playerController.onPlayerRightClick(mc.thePlayer, mc.theWorld, held, hit.getBlockPos(), hit.sideHit, hit.hitVec)) {
-            mc.thePlayer.swingItem();
         }
     }
 

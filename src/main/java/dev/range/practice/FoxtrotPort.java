@@ -149,6 +149,7 @@ final class FoxtrotPort {
         AutoClicker.inventoryFill = controls.active(Module.INVENTORY_FILL);
         AutoClicker.inventoryFillCps = controls.decimalValue(Option.CLICK_INV_CPS);
         AutoClicker.fastPlaceEnabled = controls.active(Module.RIGHT_CLICKER);
+        AutoClicker.rightCakes = controls.value(Option.RIGHT_CAKES);
         AutoClicker.rightHold = selected(Option.RIGHT_HOLD);
         AutoClicker.rightBlocksOnly = selected(Option.RIGHT_BLOCKS);
         AutoClicker.rightMin = controls.decimalValue(Option.RIGHT_MIN_CPS);

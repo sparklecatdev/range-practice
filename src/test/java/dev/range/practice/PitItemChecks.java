@@ -74,6 +74,7 @@ public final class PitItemChecks {
         simulationUuids();
         teamColorSettings();
         hudVisibilitySettings();
+        cakeClickerMigration();
         require(PracticeHud.combatTargetRecent(119, 20, 5) && !PracticeHud.combatTargetRecent(120, 20, 5),
             "combat HUD lasts until the configured timeout");
         require(!PracticeHud.combatTargetRecent(20, 20, 0) && !PracticeHud.combatTargetRecent(19, 20, 5),
@@ -615,6 +616,35 @@ public final class PitItemChecks {
         } finally {
             Files.deleteIfExists(directory.resolve("profiles").resolve("Hidden Scripts.properties"));
             Files.deleteIfExists(directory.resolve("profiles"));
+            Files.deleteIfExists(settings);
+            Files.delete(directory);
+        }
+    }
+
+    private static void cakeClickerMigration() throws IOException {
+        Path directory = Files.createTempDirectory("range-cake-clicker-");
+        Path settings = directory.resolve("settings.properties");
+        SettingsStore store = new SettingsStore(directory);
+        Controls controls = new Controls();
+        try {
+            Files.write(settings, ("cake_clicker.enabled=true\ncake_clicker.key=25\nright_hold=0\n")
+                .getBytes(StandardCharsets.UTF_8));
+            store.load(controls);
+            require(controls.active(Controls.Module.RIGHT_CLICKER) && controls.value(Controls.Option.RIGHT_CAKES) == 2
+                && controls.value(Controls.Option.RIGHT_HOLD) == 1 && controls.keys.get(Controls.Module.RIGHT_CLICKER) == 25,
+                "legacy Cake Clicker migrates to hold-to-click cakes only");
+
+            Files.write(settings, ("cake_clicker.enabled=true\nright_clicker.enabled=true\nright_hold=0\n")
+                .getBytes(StandardCharsets.UTF_8));
+            store.load(controls);
+            require(controls.value(Controls.Option.RIGHT_CAKES) == 1 && controls.value(Controls.Option.RIGHT_HOLD) == 0,
+                "existing Right Clicker includes cakes and keeps its activation setting");
+
+            controls.values.put(Controls.Option.RIGHT_CAKES, 0);
+            store.save(controls);
+            store.load(controls);
+            require(controls.value(Controls.Option.RIGHT_CAKES) == 0, "explicit cake preference survives reload");
+        } finally {
             Files.deleteIfExists(settings);
             Files.delete(directory);
         }

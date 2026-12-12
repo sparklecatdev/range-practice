@@ -6,7 +6,9 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.multiplayer.PlayerControllerMP;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.*;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
@@ -54,6 +56,7 @@ public class AutoClicker {
 
     public static boolean weaponOnly, targetOnly;
     public static int miningDelay;
+    public static int rightCakes;
     public static boolean rightHold = true, rightBlocksOnly = true;
     public static float rightMin = 7, rightMax = 13;
     public static int rightMode = 2;
@@ -130,7 +133,10 @@ public class AutoClicker {
         ItemStack held = mc.thePlayer.getHeldItem();
         boolean holdingBlock = (held != null && held.getItem() instanceof ItemBlock);
         boolean isActivelyMining = getIsActivelyMining();
-        boolean block = mc.objectMouseOver != null && mc.objectMouseOver.typeOfHit == net.minecraft.util.MovingObjectPosition.MovingObjectType.BLOCK;
+        MovingObjectPosition hit = mc.objectMouseOver;
+        boolean block = hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK;
+        boolean cake = activeRight && block && mc.theWorld.getBlockState(hit.getBlockPos()).getBlock() == Blocks.cake;
+        boolean rightTarget = cake ? rightCakes != 0 : rightCakes != 2 && (!rightBlocksOnly || holdingBlock);
         long now = System.currentTimeMillis();
         if (!block || !physical(attackKey)) blockSince = 0;
         else if (blockSince == 0) blockSince = now;
@@ -145,7 +151,7 @@ public class AutoClicker {
                 }
             }
             if (activeRight && rightHold && physical(useKey)) {
-                if (!rightBlocksOnly || holdingBlock) KeyBinding.setKeyBindState(useKey, false);
+                if (rightTarget) KeyBinding.setKeyBindState(useKey, false);
             }
             return;
         }
@@ -184,7 +190,7 @@ public class AutoClicker {
 
         // --- RIGHT CLICK LOGIC (FAST PLACE) ---
         if (activeRight) {
-            boolean shouldRightClick = (!rightHold || physical(useKey)) && (!rightBlocksOnly || holdingBlock) && !mc.thePlayer.isUsingItem();
+            boolean shouldRightClick = (!rightHold || physical(useKey)) && rightTarget && !mc.thePlayer.isUsingItem();
             if (shouldRightClick && System.currentTimeMillis() - lastRightClickTime >= nextRightDelay) {
                 KeyBinding.setKeyBindState(useKey, true);
                 syntheticUse = true;

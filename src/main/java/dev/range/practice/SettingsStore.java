@@ -238,6 +238,17 @@ final class SettingsStore {
                 : decimal(data.getProperty(key), option);
             controls.values.put(option, value);
         }
+        if (!data.containsKey("right_cakes") && bool(data, "cake_clicker.enabled", false)) {
+            boolean rightClickerEnabled = controls.enabled.get(Module.RIGHT_CLICKER);
+            controls.enabled.put(Module.RIGHT_CLICKER, true);
+            controls.values.put(Option.RIGHT_CAKES, rightClickerEnabled ? 1 : 2);
+            if (!rightClickerEnabled) {
+                controls.values.put(Option.RIGHT_HOLD, 1);
+                if (controls.keys.get(Module.RIGHT_CLICKER) == 0) {
+                    controls.keys.put(Module.RIGHT_CLICKER, number(data, "cake_clicker.key", 0, -100, 255));
+                }
+            }
+        }
         controls.espColors.clear();
         for (EspGroup group : EspGroup.values()) {
             Integer color = RangeUi.parseHexColor(data.getProperty(espColorKey(group)));
