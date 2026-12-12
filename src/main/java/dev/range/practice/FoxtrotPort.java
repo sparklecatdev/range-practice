@@ -53,7 +53,7 @@ final class FoxtrotPort {
         RangePracticeHooks.nonHighlightAllowed = player -> selected(Option.NON_HIGHLIGHTER_BYPASS)
             || !mod.engine.filteredBot(player);
         RangePracticeHooks.wTapTargetAllowed = entity -> !(entity instanceof EntityPlayer)
-            || !selected(Option.WTAP_ANTIBOT) || !mod.engine.filteredBot((EntityPlayer) entity);
+            || !selected(Option.WTAP_ANTIBOT) || !mod.engine.isSimulated((EntityPlayer) entity);
         RangePracticeHooks.featureEnabled = this::featureEnabled;
         RangePracticeHooks.realName = mod.pit::realName;
         RangePracticeHooks.playerStatus = mod.pit::playerStatus;

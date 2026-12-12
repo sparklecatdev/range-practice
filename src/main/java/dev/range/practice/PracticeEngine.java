@@ -340,6 +340,14 @@ final class PracticeEngine {
     boolean filteredBot(EntityPlayer target) {
         if (!botFilterEnabled()) return false;
         NetworkPlayerInfo info = playerInfo(target);
+        return isSimulated(target, info);
+    }
+
+    boolean isSimulated(EntityPlayer target) {
+        return isSimulated(target, playerInfo(target));
+    }
+
+    private static boolean isSimulated(EntityPlayer target, NetworkPlayerInfo info) {
         return simulatedPlayer(target, scoreboardTeam(target, info), info);
     }
 
