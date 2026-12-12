@@ -644,6 +644,8 @@ public final class PitGameplay {
 
     double streak() { return streak; }
 
+    double bounty() { return display.bounty; }
+
     boolean knowsStreak() { return streak > 0 || display.streak >= 0; }
 
     double bestStreak() { return Math.max(streak, bestStreak); }

@@ -549,6 +549,9 @@ final class PitCombat {
             wanted = Module.AUTO_PHOENIX;
         } else if (podEligible && (pantsOwner == Module.AUTO_POD || value(Option.POD_TRIGGER) == 0 || podDamaged)) {
             wanted = Module.AUTO_POD;
+        } else if (on(Module.AUTO_CHECKOUT) && !mod.pit.inSpawn() && mod.pit.bounty() >= 5000
+            && (pantsOwner == Module.AUTO_CHECKOUT || pantsWith("Self-checkout") >= 0)) {
+            wanted = Module.AUTO_CHECKOUT;
         } else if (on(Module.AUTO_DARK) && target instanceof EntityPlayer
             && atHealth(target, value(Option.DARK_HEALTH))
             && (PitItems.pantsEnchant((EntityPlayer) target, "Escape Pod") || PitItems.pantsEnchant((EntityPlayer) target, "Phoenix"))) {
@@ -577,6 +580,7 @@ final class PitCombat {
         int slot;
         switch (wanted) {
             case AUTO_POD: slot = podSlot(); break;
+            case AUTO_CHECKOUT: slot = pantsWith("Self-checkout"); break;
             case AUTO_PHOENIX: slot = pantsWith("Phoenix"); break;
             case PAPARAZZI: slot = pantsWith("Paparazzi"); break;
             case AUTO_MISERY:
