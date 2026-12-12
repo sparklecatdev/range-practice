@@ -262,6 +262,7 @@ public final class PitGameplay {
         } else {
             paparazziNotified = false;
         }
+        if (!dead && !mc.thePlayer.isSpectator()) clickCarePackage();
         if (dead || mc.thePlayer.isSpectator() || mc.currentScreen != null || mod.overlay.cameraActive() || !mc.inGameHasFocus) {
             return;
         }
@@ -943,6 +944,27 @@ public final class PitGameplay {
         String key = module == Module.CHAT_MACRO ? "macro" : module == Module.CHAT_MACRO_TWO ? "macro2" : "macro3";
         String text = pref(key);
         if (!text.isEmpty()) send(text);
+    }
+
+    private long nextCareClick;
+
+    private void clickCarePackage() {
+        if (!on(Module.CARE_PACKAGE) || !(mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiChest)
+            || !(mc.thePlayer.openContainer instanceof net.minecraft.inventory.ContainerChest)
+            || mc.thePlayer.inventory.getItemStack() != null || mod.items.inventoryInputLocked()) return;
+        net.minecraft.inventory.ContainerChest chest = (net.minecraft.inventory.ContainerChest) mc.thePlayer.openContainer;
+        net.minecraft.inventory.IInventory loot = chest.getLowerChestInventory();
+        if (!StringUtils.stripControlCodes(loot.getDisplayName().getUnformattedText()).toLowerCase(Locale.ROOT)
+            .contains("care package")) return;
+        long time = System.currentTimeMillis();
+        if (time < nextCareClick) return;
+        for (int index = 0; index < loot.getSizeInventory(); index++) {
+            if (loot.getStackInSlot(index) != null && mod.items.quickMoveCareLoot(chest.getSlot(index))) {
+                nextCareClick = time + value(Option.LOOT_DELAY);
+                return;
+            }
+        }
+        if (value(Option.LOOT_KEEP_OPEN) == 0) mc.thePlayer.closeScreen();
     }
 
     private long lastSend;

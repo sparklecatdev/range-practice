@@ -202,7 +202,7 @@ final class Controls {
         CAKE_CLICKER(Page.WORLD, "Cake Clicker", "Use a cake under the crosshair every tick while Use is held."),
         AUTO_FISH(Page.WORLD, "Auto Fish", "Detect bites from the bobber's movement and recast."),
         RING_HELPER(Page.WORLD, "Ring Helper", "Outline the detected Pit ring or the ring marked with /pittools ring."),
-        CARE_PACKAGE(Page.WORLD, "Chest Stealer", "Quick-move loot from chests and Care Packages."),
+        CARE_PACKAGE(Page.WORLD, "Care Package Clicker", "Quick-move loot from an open Care Package."),
         SPAWN_GUARD(Page.WORLD, "Spawn Guard", "Pause Range Practice combat automation inside the radius set with /pittools spawn."),
         PARTY_WARPER(Page.WORLD, "Party Warper", "Send /p warp periodically while the configured lobby has room."),
         AUTO_PARTY(Page.WORLD, "Auto Party", "Accept recognized invites from names added with /pittools party."),
@@ -322,7 +322,7 @@ final class Controls {
         // Modules supplied by the companion mods. Keep their identifiers for older settings,
         // but exclude them from the menu, hotkeys, and local gameplay.
         private static final EnumSet<Module> COMPANION_MODULES = EnumSet.of(
-            AFK_SCRIPT, AIM_ASSIST, ARMOR_SWITCH, ARROWS, CARE_PACKAGE,
+            AFK_SCRIPT, AIM_ASSIST, ARMOR_SWITCH, ARROWS,
             AUTO_ARMOR, AUTO_DENICK, AUTO_FISH,
             AUTO_HOTBAR, AUTO_LADDER, AUTO_PEARL,
             AUTO_SOUP, AUTO_TOOL, BAN_DETECTOR, BED_PLATES,

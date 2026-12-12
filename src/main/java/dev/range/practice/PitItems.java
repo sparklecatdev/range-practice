@@ -617,6 +617,12 @@ public final class PitItems {
         return gui;
     }
 
+    boolean quickMoveCareLoot(Slot slot) {
+        if (!(mc.currentScreen instanceof GuiContainer)) return false;
+        GuiContainer gui = (GuiContainer) mc.currentScreen;
+        return !shiftCouldFillLocked(gui, slot) && click(gui, slot, 0, 1);
+    }
+
     private boolean click(GuiContainer gui, Slot slot, int button, int mode) {
         if (inventoryClickUnavailable || mc.currentScreen != gui || mc.thePlayer.openContainer != gui.inventorySlots) {
             return false;
