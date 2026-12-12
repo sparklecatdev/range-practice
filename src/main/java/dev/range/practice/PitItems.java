@@ -313,7 +313,7 @@ public final class PitItems {
             || controls.pitPreferences.containsKey(protectionKey(stack)));
     }
 
-    static boolean mystic(ItemStack stack) {
+    public static boolean mystic(ItemStack stack) {
         if (stack == null) return false;
         Item item = stack.getItem();
         if (!(item instanceof ItemArmor || item instanceof ItemSword || item instanceof ItemBow)) {

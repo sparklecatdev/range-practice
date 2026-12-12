@@ -1,6 +1,7 @@
 package dev.range.practice.foxtrot.Render;
 
-import dev.range.practice.foxtrot.Handler.MapDetectionHandler;
+import dev.range.practice.PitItems;
+import dev.range.practice.foxtrot.RangePracticeHooks;
 import dev.range.practice.foxtrot.Hud.EventHUD;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
@@ -10,9 +11,7 @@ import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.init.Blocks;
-import net.minecraft.item.ItemNameTag;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.AxisAlignedBB;
@@ -45,7 +44,7 @@ public class PitESP {
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        if (mc.theWorld == null || mc.thePlayer == null || !espDragonEggs || !MapDetectionHandler.isInPit()) {
+        if (mc.theWorld == null || mc.thePlayer == null || !espDragonEggs || !RangePracticeHooks.inPit.getAsBoolean()) {
             reset();
             return;
         }
@@ -73,7 +72,7 @@ public class PitESP {
 
     @SubscribeEvent
     public void onRenderWorld(RenderWorldLastEvent event) {
-        if (mc.theWorld == null || mc.thePlayer == null || !MapDetectionHandler.isInPit()
+        if (mc.theWorld == null || mc.thePlayer == null || !RangePracticeHooks.inPit.getAsBoolean()
             || !(espChests || espDragonEggs || espRaffleTickets || espMystics)) return;
 
         double vX = mc.getRenderManager().viewerPosX, vY = mc.getRenderManager().viewerPosY, vZ = mc.getRenderManager().viewerPosZ;
@@ -84,7 +83,7 @@ public class PitESP {
                 if (tile instanceof TileEntityChest) {
                     BlockPos p = tile.getPos();
                     int cx = p.getX(), cy = p.getY(), cz = p.getZ();
-                    if (cx >= -30 && cx <= 117 && cy >= 47 && cy <= 63 && cz >= -30 && cz <= 95) {
+                    if (mc.thePlayer.getDistanceSq(p) <= 48 * 48) {
                         AxisAlignedBB bb = new AxisAlignedBB(cx - vX + 0.0625, cy - vY, cz - vZ + 0.0625, cx + 0.9375 - vX, cy + 0.875 - vY, cz + 0.9375 - vZ);
                         if (cam.isBoundingBoxInFrustum(bb.offset(vX, vY, vZ))) {
                             RenderUtils.setup3D();
@@ -101,11 +100,11 @@ public class PitESP {
             for (Entity e : mc.theWorld.loadedEntityList) {
                 if (e instanceof EntityItem && cam.isBoundingBoxInFrustum(e.getEntityBoundingBox())) {
                     ItemStack s = ((EntityItem)e).getEntityItem(); if (s == null || s.getItem() == null) continue;
-                    if (espRaffleTickets && s.getItem() instanceof ItemNameTag && net.minecraft.util.StringUtils.stripControlCodes(s.getDisplayName()).contains("Raffle Ticket")) renderItem(e, event.partialTicks, 0xFFFFAA00, "Raffle Ticket");
-                    else if (espMystics && s.hasTagCompound()) {
-                        NBTTagCompound n = s.getTagCompound();
-                        if (n.hasKey("ExtraAttributes") && (n.getCompoundTag("ExtraAttributes").hasKey("Nonce") || n.getCompoundTag("ExtraAttributes").hasKey("CustomEnchants")))
-                            renderItem(e, event.partialTicks, 0xFFFFFF55, "Mystic Drop");
+                    if (espRaffleTickets && s.hasDisplayName()
+                        && net.minecraft.util.StringUtils.stripControlCodes(s.getDisplayName()).contains("Raffle Ticket")) {
+                        renderItem(e, event.partialTicks, 0xFFFFAA00, "Raffle Ticket");
+                    } else if (espMystics && PitItems.mystic(s)) {
+                        renderItem(e, event.partialTicks, 0xFFFFFF55, "Mystic Drop");
                     }
                 }
             }
