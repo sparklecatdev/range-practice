@@ -322,13 +322,12 @@ final class Controls {
         // Modules supplied by the companion mods. Keep their identifiers for older settings,
         // but exclude them from the menu, hotkeys, and local gameplay.
         private static final EnumSet<Module> COMPANION_MODULES = EnumSet.of(
-            AFK_SCRIPT, AIM_ASSIST, ARMOR_SWITCH, ARROWS,
+            AFK_SCRIPT, AIM_ASSIST, ARMOR_SWITCH, ARROWS, CARE_PACKAGE,
             AUTO_ARMOR, AUTO_DENICK, AUTO_FISH,
             AUTO_HOTBAR, AUTO_LADDER, AUTO_PEARL,
             AUTO_SOUP, AUTO_TOOL, BAN_DETECTOR, BED_PLATES,
             BLOCK_ESP, BLOCK_HIT, BLOCK_HIT_ANIMATION, BLOCK_OVERLAY, BOW_AIM,
-            CARE_PACKAGE, CHAMS, CHAT_MACRO, CHAT_MACRO_THREE,
-            CHAT_MACRO_TWO, CLEAR_WATER, CLUTCH, DEAD_LOBBY,
+            CHAMS, CLEAR_WATER, CLUTCH, DEAD_LOBBY,
             FAST_PLACE, FOCUS, FREE_CAM, FREE_LOOK, FULLBRIGHT,
             HEALTH_COUNTER, HIT_FLICK, HIT_SELECT, HUD_CLOCK,
             HUD_COMPASS, HUD_KEYS, HUD_REACH,

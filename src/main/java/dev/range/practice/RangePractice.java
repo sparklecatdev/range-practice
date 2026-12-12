@@ -153,7 +153,7 @@ public final class RangePractice {
 
         @Override
         public String getCommandUsage(ICommandSender sender) {
-            return "/pittools <spawn|ring|party|follow|lobby|modchat|modchat-command|nick|alias|rank|level|prestige|name|chat|friend|enemy|scammers|protect|streaks|clear|confirm|cancel> [value]";
+            return "/pittools <spawn|ring|party|follow|lobby|modchat|modchat-command|macro|macro2|macro3|nick|alias|rank|level|prestige|name|chat|friend|enemy|scammers|protect|streaks|clear|confirm|cancel> [value]";
         }
 
         @Override
@@ -176,7 +176,7 @@ public final class RangePractice {
         public List<String> addTabCompletionOptions(ICommandSender sender, String[] args, BlockPos pos) {
             if (args.length == 1) {
                 List<String> commands = new ArrayList<>(PitGameplay.CLEARABLE);
-                Collections.addAll(commands, "modchat", "chat", "streaks", "friend", "enemy", "nick", "pres", "clear", "confirm", "cancel");
+                Collections.addAll(commands, "modchat", "macro", "macro2", "macro3", "chat", "streaks", "friend", "enemy", "nick", "pres", "clear", "confirm", "cancel");
                 return getListOfStringsMatchingLastWord(args, commands);
             }
             String subcommand = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
@@ -417,6 +417,8 @@ public final class RangePractice {
             }
             if (module == Module.INVENTORY_SWAP) {
                 engine.inventorySwap();
+            } else if (module == Module.CHAT_MACRO || module == Module.CHAT_MACRO_TWO || module == Module.CHAT_MACRO_THREE) {
+                if (controls.active(module)) pit.runMacro(module);
             } else if (module == Module.VENOM_SWAP && controls.manualVenom()) {
                 if (engine.inPitWorld() && !overlay.cameraActive() && controls.active(module) && !controls.locked.get(module)) {
                     items.scheduleSwap(module, () -> engine.inPitWorld() && !controls.locked.get(module)

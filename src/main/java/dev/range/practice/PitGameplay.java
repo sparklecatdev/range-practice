@@ -939,6 +939,12 @@ public final class PitGameplay {
         reachedMilestone = false;
     }
 
+    void runMacro(Module module) {
+        String key = module == Module.CHAT_MACRO ? "macro" : module == Module.CHAT_MACRO_TWO ? "macro2" : "macro3";
+        String text = pref(key);
+        if (!text.isEmpty()) send(text);
+    }
+
     private long lastSend;
 
     private boolean send(String message) {
@@ -1030,6 +1036,15 @@ public final class PitGameplay {
                 break;
             case "modchat":
                 return sendModChat(value);
+            case "macro": case "macro2": case "macro3":
+                if (value.length() > 100) {
+                    mod.chat("Chat macros are limited to 100 characters");
+                } else if (value.isEmpty()) {
+                    requestClear(key, null, key);
+                } else {
+                    savePreference(key, value, key + " saved");
+                }
+                return true;
             case "alias":
                 if (!subcommand.equals("alias") && value.equalsIgnoreCase("hide")) value = "Player";
                 if (!value.isEmpty() && !PLAYER.matcher(value).matches()) {
