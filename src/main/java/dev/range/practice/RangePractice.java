@@ -53,7 +53,7 @@ import java.util.UUID;
 @Mod(modid = "rangepractice", name = "Range Practice", version = RangePractice.VERSION,
     acceptedMinecraftVersions = "[1.8.9]", clientSideOnly = true)
 public final class RangePractice {
-    static final String VERSION = "1.6.14";
+    static final String VERSION = "1.6.15";
     final Controls controls = new Controls();
     final UpdateChecker updates = new UpdateChecker();
     SettingsStore store;
