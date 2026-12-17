@@ -36,7 +36,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class PitCombat {
-    private static final int AURA_IMMUNITY_TICKS = 15 * 20;
     private static final int FIRST_AID_COOLDOWN_TICKS = 30 * 20;
     private static final int MOOSHROOM_SPAWN_EGG = 96;
     private static final int SKELETON_SPAWN_EGG = 51;
@@ -101,7 +100,7 @@ final class PitCombat {
     enum Consumable {
         GOLDEN_HEAD(Module.AUTO_GHEAD, Option.CONSUMABLE_HEALTH, Items.skull, "Golden Head"),
         STEAK(Module.AUTO_STEAK, Option.STEAK_HEALTH, Items.cooked_beef, "AAA Steak", "Tasty Steak"),
-        AURA(Module.AUTO_AURA_ITEM, Option.AURA_HEALTH, null, "Aura of Protection"),
+        AURA(Module.AUTO_AURA_ITEM, null, null, "Aura of Protection"),
         EGG(Module.AUTO_HEAL_EGG, Option.HEAL_EGG_HEALTH, Items.spawn_egg, "First-Aid Egg"),
         SOUP(Module.AUTO_SOUP, Option.SOUP_HEALTH, Items.mushroom_stew, "Tasty Soup", "Assist Soup"),
         RAGE_POTATO(Module.AUTO_POTATO, Option.POTATO_HEALTH, Items.baked_potato, "Rage Potato"),
@@ -379,11 +378,12 @@ final class PitCombat {
         if (!eggEligible) eggOffered = false;
         if (eggOffered && Consumable.EGG.ready(player.getHeldItem())) return true;
         if (!right && !holdingBow() && !player.isUsingItem() && !mod.pit.inSpawn()
-            && player.getHealth() < player.getMaxHealth() && pendingUse == null && now >= nextUseAttempt) {
+            && pendingUse == null && now >= nextUseAttempt) {
             for (Consumable item : Consumable.values()) {
                 if (item == Consumable.EGG) {
                     if (eggEligible && offerEgg()) return true;
-                } else if (item.module != null && on(item.module) && atHealth(player, value(item.health))
+                } else if (item.module != null && on(item.module)
+                    && (item == Consumable.AURA || player.getHealth() < player.getMaxHealth() && atHealth(player, value(item.health)))
                     && useConsumable(item)) {
                     return true;
                 }
@@ -514,7 +514,7 @@ final class PitCombat {
                     case EGG:
                         cooldowns.put(Consumable.EGG, now() + FIRST_AID_COOLDOWN_TICKS);
                         break;
-                    case AURA: cooldowns.put(Consumable.AURA, now() + AURA_IMMUNITY_TICKS); break;
+                    case AURA: cooldowns.put(Consumable.AURA, now() + value(Option.AURA_DURATION) * 20L); break;
                     case CHICKEN: cooldowns.put(Consumable.CHICKEN, now() + 120 * 20); break;
                     default: break;
                 }
@@ -1211,7 +1211,7 @@ final class PitCombat {
                 }
             }
             long aura = cooldowns.getOrDefault(Consumable.AURA, 0L) - now;
-            if (aura > 0) lines.add("Aura protection ~" + PitGameplay.seconds(aura));
+            if (aura > 0) lines.add("Next Aura in " + PitGameplay.seconds(aura));
             long chicken = cooldowns.getOrDefault(Consumable.CHICKEN, 0L) - now;
             if (chicken > 0) lines.add("Marvelous Chicken ~" + PitGameplay.seconds(chicken));
         }

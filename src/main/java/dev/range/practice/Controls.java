@@ -156,7 +156,7 @@ final class Controls {
 
     enum Module {
         AUTO_USE(Page.COMBAT, "Auto Use", "AutoAura, AutoEgg and other Pit consumables. Toggle each part in the settings."),
-        AUTO_AURA_ITEM(Page.COMBAT, "AutoAura", "Use Aura of Protection at low health.", AUTO_USE),
+        AUTO_AURA_ITEM(Page.COMBAT, "AutoAura", "Use Aura of Protection on a timer, starting when ready.", AUTO_USE),
         AUTO_HEAL_EGG(Page.COMBAT, "AutoEgg", "Select a ready First-Aid Egg at low health and return to your previous slot after use.", AUTO_USE),
         AUTO_SOUP(Page.PLAYER, "AutoSoup", "Use Pit soup or practice stew at low health.", AUTO_USE),
         REFILLER(Page.COMBAT, "Refiller", "Restock obsidian from your inventory."),
@@ -424,7 +424,7 @@ final class Controls {
         SPRINT_FLY_MULTIPLIER(Module.AUTO_SPRINT, "Creative flight multiplier", 1, 10, 4, 2),
         SPRINT_SNEAK(Module.AUTO_SPRINT, "Toggle sneak in singleplayer or as operator", 0, 1, 0, "Off", "On"),
         SPRINT_FLY(Module.AUTO_SPRINT, "Creative flight boost", 0, 1, 0, "Off", "On"),
-        AURA_HEALTH(Module.AUTO_AURA_ITEM, "Use at (% max health)", 1, 9, 7, true),
+        AURA_DURATION(Module.AUTO_AURA_ITEM, "Time between uses (seconds)", 1, 120, 15),
         SOUP_HEALTH(Module.SCRIPTS, "Low-health trigger (% max health)", 1, 9, 5, true),
         OBSIDIAN_MIN(Module.AUTO_OBI, "Restock below", 1, 32, 8),
         STREAK_NOTICE(Module.AUTO_STREAK, "Kill notices", 0, 1, 1, "Off", "On"),
