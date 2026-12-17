@@ -1,6 +1,6 @@
 # Range Practice
 
-Range Practice is a client mod for Minecraft Java Edition 1.8.9 with gameplay modules for private single-player and opted-in Pit multiplayer.
+Range Practice is a client mod for Minecraft Java Edition 1.8.9 with gameplay modules for private single-player and multiplayer.
 
 ## Install
 
@@ -15,8 +15,12 @@ Range Practice includes its Foxtrot HUDs and Pit modules in the standalone JAR. 
 
 ## Pit multiplayer
 
-- Pit modules are available automatically on PitClassic or while the sidebar identifies a Pit lobby. Enable the modules you want and close the menu to use them.
-- Auto Use matches named Pit consumables in the hotbar at the configured health thresholds. AutoEgg selects a ready First-Aid Egg once per low-health stretch for manual use. Enable **Pause during Beast** to suspend selection during the Beast major event. It returns to your previous slot after use, recovery, or a Beast pause, or leaves your selection in place if you switch slots yourself. The cooldown HUD estimates timers after the inventory reflects a use, and labels Aura of Protection’s duration as protection time. [Hypixel’s Tryhard Patch](https://hypixel.net/threads/the-pit-1-0-5-tryhard-patch.4667681/) · [Bonk Patch](https://hypixel.net/threads/the-pit-1-0-6-bonk-patch.4838497/)
+- Enabled modules run on every multiplayer server. Items, events and streaks still require matching game data. Check automatic chat and item use before joining another server.
+- Open a module and set **Manual action** to run it once even with automation off. The regular key still controls automation. Press the gear action again to restore the earlier equipment. Venom cycles through defense before restoring. Care Package works inside its chest and Reconnect on the disconnect screen. Manual Quick Maths and Party use the latest eligible prompt within 12 seconds. Manual Scripts runs the first ready, enabled action.
+- **Player → Right Clicker → Cake clicks** supports Off, Include cakes and Cakes only. Previously enabled Cake Clicker settings migrate on load.
+- **Render → Feather Warning** pulses red when a Funky Feather is missing from your hotbar or needs putting away. The default requires equipped mystic armor. You can require a mystic sword or bow in the hotbar too, or select any gear. The warning follows Feather Swap’s Beast setting and waits for Uber 400.
+- **AutoAura** uses the first available Aura of Protection when ready, then waits 1–120 seconds after each confirmed use (15 by default).
+- Other Auto Use modules match named Pit consumables in the hotbar at the configured health thresholds. AutoEgg selects a ready First-Aid Egg once per low-health stretch for manual use. Enable **Pause during Beast** to suspend selection during the Beast major event. It returns to your previous slot after use, recovery, or a Beast pause, or leaves your selection in place if you switch slots yourself. The cooldown HUD estimates timers after the inventory reflects a use, and shows the time until the next Aura use. [Hypixel’s Tryhard Patch](https://hypixel.net/threads/the-pit-1-0-5-tryhard-patch.4667681/) · [Bonk Patch](https://hypixel.net/threads/the-pit-1-0-6-bonk-patch.4838497/)
 - AutoStreak, Streak Info, streak history, kill-triggered scripts, and First-Aid Egg cooldown estimates read your streak from the sidebar or tab display when available. The displayed streak retains decimals. Whole-point increases feed kill-triggered actions. Practice Stats and Paparazzi use the sidebar's active event and remaining time when available. Chat notices remain a fallback.
 - Enable **Target HUD** in Render to see the health, armor, and distance of the player under your crosshair or your recent opponent. **Combat linger** defaults to five seconds after the last attack or identifiable hit. Set it to zero to show only the aimed or manually locked player.
 - **World → Anti Bot** filters players with version 2 UUIDs, as Foxtrot’s NameTags does, and players labeled `[NPC]` or `[Simulated]`. The bot filter applies to targeting, the Target HUD, and the player lists. You can also filter teammates by server team or name color. Use **Auto-Detect color** to read your name color, or turn it off and select **Your team color**. **Recolor visuals** applies team colors to the Target HUD and the player lists when **Teams by color** is on.
