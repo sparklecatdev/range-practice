@@ -479,7 +479,7 @@ final class ConsoleScreen extends GuiScreen {
             descriptionY += fontRendererObj.FONT_HEIGHT;
         }
         if (module.pitOnly() && !mod.engine.inPitWorld()) {
-            text("Available in a detected Pit lobby.", LEFT, descriptionY, AMBER);
+            text("Available in multiplayer.", LEFT, descriptionY, AMBER);
             descriptionY += fontRendererObj.FONT_HEIGHT;
         }
 

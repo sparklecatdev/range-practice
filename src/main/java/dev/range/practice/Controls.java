@@ -208,7 +208,7 @@ final class Controls {
         AUTO_PARTY(Page.WORLD, "Auto Party", "Accept recognized invites from names added with /pittools party."),
         LOBBY_FOLLOW(Page.WORLD, "Lobby Follow", "Use a configured lobby command until a chosen player is in tab."),
         DEAD_LOBBY(Page.WORLD, "Dead Lobby Finder", "Use a configured lobby command until population is low."),
-        AUTO_RECONNECT(Page.WORLD, "Auto Reconnect", "Retry the opted-in server once after a disconnect."),
+        AUTO_RECONNECT(Page.WORLD, "Auto Reconnect", "Retry the last server once after a disconnect."),
         AUTO_MATH(Page.WORLD, "Auto Quick Maths", "Solve arithmetic from recognized Quick Maths notices."),
         BAN_DETECTOR(Page.WORLD, "Ban Detector", "Highlight player names from recognized lobby ban notices."),
         SCAMMER_ALERTS(Page.PLAYER, "Scammer Alerts", "Check trade requests against the /pittools scammers list."),

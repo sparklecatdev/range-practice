@@ -166,7 +166,7 @@ public final class RangePractice {
             if (args.length > 0 && (args[0].equalsIgnoreCase("friend") || args[0].equalsIgnoreCase("enemy"))) {
                 foxtrot.relationship(args[0].toLowerCase(Locale.ROOT), args);
             } else if (!engine.inPitWorld()) {
-                chat("Join a Pit lobby to use this command.");
+                chat("Join a multiplayer server to use this command.");
             } else if (!pit.configure(args)) {
                 throw new WrongUsageException(getCommandUsage(sender));
             }

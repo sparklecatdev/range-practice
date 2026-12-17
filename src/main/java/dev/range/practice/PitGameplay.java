@@ -290,7 +290,6 @@ public final class PitGameplay {
     private void reconnect() {
         GuiScreen screen = mc.currentScreen;
         if (!on(Module.AUTO_RECONNECT) || reconnectTried || lastServer == null
-            || !controls.pitServer.equalsIgnoreCase(lastServer.serverIP.trim())
             || screen == null || !(screen instanceof GuiDisconnected
                 || ONECLIENT_DISCONNECTED.equals(screen.getClass().getName()))) {
             disconnectScreen = null;
