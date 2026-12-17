@@ -96,7 +96,8 @@ public final class PitItems {
     private InventoryMove inventoryMove;
     private GuiContainer recoveryScreen;
     private final BitSet blockedMouseButtons = new BitSet();
-    private final EnumMap<Module, PendingSwap> pendingSwaps = new EnumMap<>(Module.class);
+    private final java.util.LinkedHashMap<Module, PendingSwap> pendingSwaps = new java.util.LinkedHashMap<>();
+    private int retryAfter;
     private Field highlightedItem, highlightTicks;
     private GuiIngame aliasHud;
     private ItemStack originalHighlight, renderedHighlight;
@@ -349,6 +350,7 @@ public final class PitItems {
         if (stack.hasTagCompound()) {
             for (String field : ITEM_ID_FIELDS) {
                 String id = stack.getTagCompound().getString(field);
+                if (id.isEmpty()) id = stack.getTagCompound().getCompoundTag("ExtraAttributes").getString(field);
                 if (!id.isEmpty()) return id;
             }
         }
@@ -438,7 +440,7 @@ public final class PitItems {
 
     boolean canSwap() {
         EntityPlayerSP player = mc.thePlayer;
-        return inventoryMove == null && player != null && player.isEntityAlive() && !player.isSpectator()
+        return clientTick >= retryAfter && inventoryMove == null && player != null && player.isEntityAlive() && !player.isSpectator()
             && player.openContainer == player.inventoryContainer && player.inventory.getItemStack() == null
             && (mc.currentScreen instanceof GuiInventory || mc.currentScreen == null && mc.inGameHasFocus
                 && !player.capabilities.isCreativeMode);
@@ -452,6 +454,7 @@ public final class PitItems {
             timingPlayer = mc.thePlayer;
             timingWorld = mc.theWorld;
             swapWindows.clear();
+            retryAfter = 0;
             hotbarPacing.clear();
             if (inventoryMove != null) inventoryMove.releaseInput();
             inventoryMove = null;
@@ -485,9 +488,10 @@ public final class PitItems {
             openedInventory = null;
             inventoryOwner = null;
         }
-        if (!pendingSwaps.isEmpty()) {
+        if (clientTick >= retryAfter && !pendingSwaps.isEmpty()) {
             for (Module module : new ArrayList<>(pendingSwaps.keySet())) {
                 PendingSwap pending = pendingSwaps.get(module);
+                if (pending == null) continue;
                 if (!pending.matches() || !controls.active(module) || !mod.engine.canPlay() || mod.overlay.cameraActive()) {
                     pendingSwaps.remove(module);
                 } else if (clientTick >= pending.due) {
@@ -536,7 +540,7 @@ public final class PitItems {
     boolean scheduleSwap(Module module, BooleanSupplier action) {
         int delay = controls.swapDelay(module);
         if (pendingSwaps.containsKey(module)) return true;
-        if (delay == 0 && inventoryMove == null) return action.getAsBoolean();
+        if (delay == 0 && inventoryMove == null && clientTick >= retryAfter) return action.getAsBoolean();
         if (mc.thePlayer == null || !mc.thePlayer.isEntityAlive()) return false;
         pendingSwaps.putIfAbsent(module, new PendingSwap(clientTick + delay, action));
         return true;
@@ -580,7 +584,7 @@ public final class PitItems {
     }
 
     private final class PendingSwap {
-        private final GuiScreen screen = mc.currentScreen;
+        private final GuiScreen screen = mc.currentScreen == openedInventory ? null : mc.currentScreen;
         private final EntityPlayerSP player = mc.thePlayer;
         private final World world = mc.theWorld;
         private final Container container = player.openContainer;
@@ -659,7 +663,7 @@ public final class PitItems {
     }
 
     boolean scheduleHotbarSwap(Module module, int source, int hotbar, BooleanSupplier swap) {
-        if (controls.swapDelay(module) == 0 && inventoryMove == null && !pendingSwaps.containsKey(module)) {
+        if (controls.swapDelay(module) == 0 && clientTick >= retryAfter && inventoryMove == null && !pendingSwaps.containsKey(module)) {
             return swap.getAsBoolean();
         }
         ItemStack stored = ItemStack.copyItemStack(mc.thePlayer.inventory.getStackInSlot(source));
@@ -725,18 +729,20 @@ public final class PitItems {
             || replaced != null && (!to.canTakeStack(player) || !fits(from, replaced))) return false;
         GuiContainer gui = playerInventory();
         if (gui == null) return false;
+        // Number-key exchanges leave the cursor empty, only use them between player inventory slots.
+        if (source >= 9 && target >= 36) return startMove(module, gui, from, to, target - 36, completed);
+        if (target >= 9 && source >= 36) return startMove(module, gui, to, from, source - 36, completed);
         return startMove(module, gui, from, to, -1, completed);
     }
 
     private boolean startMove(Module module, GuiContainer gui, Slot source, Slot target, int hotbar, Runnable completed) {
-        if (!resetMouseGesture(gui)) return false;
+        if (clientTick < retryAfter || !resetMouseGesture(gui)) return false;
         blockedMouseButtons.clear();
         for (int button = 0; button < Mouse.getButtonCount(); button++) {
             blockedMouseButtons.set(button, Mouse.isButtonDown(button));
         }
         inventoryMove = new InventoryMove(module, gui, source, target, hotbar, completed);
-        inventoryMove.tick();
-        return inventoryMove != null;
+        return true;
     }
 
     private boolean resetMouseGesture(GuiContainer gui) {
@@ -778,6 +784,10 @@ public final class PitItems {
         return (Math.min(1000, Math.max(0, ping)) + 49) / 50;
     }
 
+    enum MoveState { START, CARRYING, RETURNING, VERIFY, RECOVER }
+
+    // A click changes the local inventory optimistically. Re-read all three
+    // locations before every subsequent action, including the final callback.
     private final class InventoryMove {
         private final EntityPlayerSP player = mc.thePlayer;
         private final Module module;
@@ -787,7 +797,8 @@ public final class PitItems {
         private final int hotbar, interval, settle;
         private final Runnable completed;
         private final boolean allowedGameInput;
-        private int step, nextClick = clientTick;
+        private int nextClick, deadline;
+        private MoveState state = MoveState.START;
         private boolean recovering;
 
         InventoryMove(Module module, GuiContainer gui, Slot source, Slot target, int hotbar, Runnable completed) {
@@ -804,6 +815,7 @@ public final class PitItems {
             int pingTicks = pingTicks(player);
             interval = clickInterval(controls.swapSpeed(module), pingTicks);
             settle = Math.max(Math.max(3, interval), pingTicks + 2);
+            waitTicks(gui == openedInventory ? Math.min(3, interval) : 1);
         }
 
         private boolean ownsScreen() {
@@ -818,21 +830,46 @@ public final class PitItems {
             }
             if (clientTick < nextClick) return;
             ItemStack cursor = player.inventory.getItemStack();
-            if (step == 3) {
-                if (matches(original, incoming, null)) finish(true);
-                else recover(cursor);
+            if (state != MoveState.START && matches(original, incoming, null)) {
+                if (state == MoveState.VERIFY || state == MoveState.RECOVER) finish(true);
+                else transition(MoveState.VERIFY);
                 return;
             }
-            if (step == 0 && matches(incoming, original, null)) {
-                if (hotbar >= 0) advance(source, hotbar, HOTBAR_SWAP, 3);
-                else advance(source, 0, PICKUP, 1);
-            } else if (step == 1 && matches(null, original, incoming) && fits(target, cursor)) {
-                advance(target, 0, PICKUP, original == null ? 3 : 2);
-            } else if (step == 2 && matches(null, incoming, original) && fits(source, cursor)) {
-                advance(source, 0, PICKUP, 3);
-            } else {
-                recover(cursor);
+            switch (state) {
+                case START:
+                    if (matches(incoming, original, null)) {
+                        if (hotbar >= 0) advance(source, hotbar, HOTBAR_SWAP, MoveState.VERIFY);
+                        else advance(source, 0, PICKUP, MoveState.CARRYING);
+                        return;
+                    }
+                    break;
+                case CARRYING:
+                    if (matches(null, original, incoming) && fits(target, cursor)) {
+                        advance(target, 0, PICKUP, original == null ? MoveState.VERIFY : MoveState.RETURNING);
+                        return;
+                    }
+                    break;
+                case RETURNING:
+                    if (matches(null, incoming, original) && fits(source, cursor)) {
+                        advance(source, 0, PICKUP, MoveState.VERIFY);
+                        return;
+                    }
+                    break;
+                default: break;
             }
+            // Partial slot corrections can arrive several ticks apart. Never
+            // replay a click against an unknown cursor or a different stack.
+            if (clientTick >= deadline) recover(cursor);
+        }
+
+        private void waitTicks(int ticks) {
+            nextClick = clientTick + ticks;
+            deadline = nextClick + settle;
+        }
+
+        private void transition(MoveState next) {
+            state = next;
+            waitTicks(next == MoveState.VERIFY || next == MoveState.RECOVER ? settle : interval);
         }
 
         private boolean matches(ItemStack from, ItemStack to, ItemStack cursor) {
@@ -840,24 +877,22 @@ public final class PitItems {
                 && sameStack(player.inventory.getItemStack(), cursor);
         }
 
-        private void advance(Slot slot, int button, int mode, int nextStep) {
+        private void advance(Slot slot, int button, int mode, MoveState nextStep) {
             if (!click(gui, slot, button, mode)) {
                 recover(player.inventory.getItemStack());
                 return;
             }
-            step = nextStep;
-            nextClick = clientTick + (step == 3 ? settle : interval);
+            transition(nextStep);
         }
 
         private void recover(ItemStack cursor) {
             // A rejected click can leave our item on the cursor. Return it to its
             // vacated slot when that is still safe and leave other items alone.
-            if (!recovering && step > 0 && cursor != null && !source.getHasStack()
+            if (!recovering && state != MoveState.START && cursor != null && !source.getHasStack()
                 && (sameStack(cursor, incoming) || sameStack(cursor, original)) && fits(source, cursor)
                 && click(gui, source, 0, PICKUP)) {
                 recovering = true;
-                step = 3;
-                nextClick = clientTick + settle;
+                transition(MoveState.RECOVER);
                 return;
             }
             if (cursor != null) {
@@ -877,6 +912,11 @@ public final class PitItems {
             releaseInput();
             inventoryMove = null;
             if (success) completed.run();
+            else {
+                retryAfter = clientTick + Math.max(10, settle);
+                if (ownsScreen() && player.inventory.getItemStack() == null)
+                    mod.notice(module.label + " interrupted • inventory changed");
+            }
         }
     }
 
@@ -912,7 +952,7 @@ public final class PitItems {
         // Let server containers, death screens and disconnects follow vanilla behavior.
         if (next instanceof GuiIngameMenu || next instanceof GuiChat || next instanceof ConsoleScreen
             || next instanceof HudScreen || next instanceof GuiInventory
-            || next == null && mc.thePlayer.inventory.getItemStack() != null) {
+            || next == null && (inventoryInputLocked() || mc.thePlayer.inventory.getItemStack() != null)) {
             event.setCanceled(true);
         }
     }
