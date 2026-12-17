@@ -394,6 +394,15 @@ public final class PitItemChecks {
     }
 
     private static void featherSwapSignals() {
+        ItemStack[] gear = new ItemStack[4], bar = new ItemStack[9];
+        require(PitGameplay.featherAlert(gear, bar, 0, false) == 0, "ordinary gear stays quiet");
+        gear[1] = item(Items.leather_leggings, 0, "Mystic Pants");
+        require(PitGameplay.featherAlert(gear, bar, 0, false) == 1, "set without feather");
+        require(PitGameplay.featherAlert(gear, bar, 1, false) == 0, "weapon required in strict mode");
+        bar[0] = item(Items.iron_sword, 0, "Mystic Sword");
+        bar[4] = item(Items.feather, 0, "Funky Feather");
+        require(PitGameplay.featherAlert(gear, bar, 1, false) == 0, "any hotbar slot works");
+        require(PitGameplay.featherAlert(gear, bar, 1, true) == -1, "stow after mega");
         require(PitItems.funkyFeather(item(Items.feather, 0, "§dFunky Feather")), "colored Funky Feather");
         require(!PitItems.funkyFeather(new ItemStack(Items.feather)), "vanilla feathers are ignored");
         require(!PitItems.funkyFeather(item(Items.paper, 0, "Funky Feather")), "a renamed item is not a feather");

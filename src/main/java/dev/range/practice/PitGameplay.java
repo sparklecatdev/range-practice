@@ -215,7 +215,7 @@ public final class PitGameplay {
             display = new PitDisplay();
             lastDisplayedStreak = -1;
             lastDisplayedCount = -1;
-            venomUntil = pinUntil = activeUntil = nextIdle = nextFeatherSwap = 0;
+            venomUntil = pinUntil = activeUntil = nextIdle = nextFeatherSwap = checkFeatherAt = 0;
             nextWarp = 0;
             nextDenick = 0;
             partyInvite = null;
@@ -748,13 +748,46 @@ public final class PitGameplay {
         }
     }
 
+    private boolean storeFeather() {
+        return featherMegastreakComplete(megastreak.name, streak) || pauseDuringBeast(Option.FEATHER_PAUSE_BEAST);
+    }
+
+    static int featherAlert(ItemStack[] armor, ItemStack[] inventory, int mode, boolean store) {
+        boolean suited = mode == 2, weapon = mode != 1, carried = false;
+        for (ItemStack equipment : armor) {
+            if (PitItems.mystic(equipment)) { suited = true; break; }
+        }
+        if (!suited) return 0;
+        for (int i = 0; i < 9; i++) {
+            ItemStack item = inventory[i];
+            carried |= PitItems.funkyFeather(item);
+            if (!weapon && item != null && (item.getItem() instanceof net.minecraft.item.ItemSword
+                || item.getItem() instanceof net.minecraft.item.ItemBow)) weapon = PitItems.mystic(item);
+        }
+        return !weapon || carried != store ? 0 : store ? -1 : 1;
+    }
+
+    private int featherAlert;
+    private long checkFeatherAt;
+    int featherWarning() {
+        if (!on(Module.FEATHER_WARNING) || !mod.engine.inPitWorld() || !mc.thePlayer.isEntityAlive()
+            || mc.thePlayer.isSpectator() || mc.currentScreen != null || mod.items.inventoryInputLocked()) return 0;
+        long tick = now();
+        if (tick >= checkFeatherAt || tick + 5 < checkFeatherAt) {
+            checkFeatherAt = tick + 5;
+            featherAlert = featherAlert(mc.thePlayer.inventory.armorInventory, mc.thePlayer.inventory.mainInventory,
+                value(Option.FEATHER_SET), storeFeather());
+        }
+        return featherAlert;
+    }
+
     private boolean featherSwap(long now) {
         if (!on(Module.FEATHER_SWAP) || mod.combat.paused() || mc.thePlayer.isUsingItem() || now < nextFeatherSwap) {
             return false;
         }
         ItemStack stored = mc.thePlayer.inventory.getStackInSlot(FEATHER_STORAGE);
         ItemStack held = mc.thePlayer.inventory.getStackInSlot(FEATHER_HOTBAR);
-        boolean active = featherMegastreakComplete(megastreak.name, streak) || pauseDuringBeast(Option.FEATHER_PAUSE_BEAST);
+        boolean active = storeFeather();
         if (PitItems.funkyFeather(active ? held : stored) && !PitItems.funkyFeather(active ? stored : held)
             && mod.items.canSwap() && !mod.items.locked(FEATHER_HOTBAR)
             && mod.items.swapReady(Module.FEATHER_SWAP, active)) {

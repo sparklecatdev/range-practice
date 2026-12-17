@@ -187,6 +187,18 @@ final class PracticeHud {
                 if (scaled) GlStateManager.popMatrix();
             }
         }
+        if (!edit) drawFeatherWarning(width, height, mod.pit.featherWarning());
+    }
+
+    private void drawFeatherWarning(int width, int height, int alert) {
+        if (alert == 0) return;
+        int opacity = 38 + (int) (25 * Math.sin(System.currentTimeMillis() * Math.PI / 600));
+        Gui.drawRect(0, 0, width, height, RangeUi.alpha(0xff121c, opacity));
+        String message = alert > 0 ? "Funky Feather missing from hotbar" : "Put your Funky Feather away";
+        FontRenderer font = controls.minecraftGuiFont ? mc.fontRendererObj : RangeUi.font(mc);
+        int x = (width - font.getStringWidth(message)) / 2, y = height / 3;
+        RangeUi.rounded(x - 8, y - 5, width - 2 * x + 16, font.FONT_HEIGHT + 10, 4, 0xe0731019);
+        font.drawStringWithShadow(message, x, y, RangeUi.TEXT);
     }
 
     private FontRenderer font(HudLayout layout) {
