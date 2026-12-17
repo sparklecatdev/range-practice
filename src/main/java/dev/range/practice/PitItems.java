@@ -714,14 +714,28 @@ public final class PitItems {
             || record.destination >= 36 && locked(record.destination - 36)) return false;
         Container inventory = mc.thePlayer.inventoryContainer;
         ItemStack worn = inventory.getSlot(record.destination).getStack();
-        if (sameGear(inventory.getSlot(record.source).getStack(), record.original)) {
-            if (sameGear(worn, record.equipped)) {
-                return exchange(record.module, record.destination, record.source, completed);
+        int source = record.source;
+        boolean equipped = sameGear(worn, record.equipped);
+        boolean spent = consumedArmor && worn == null && record.original != null;
+        if ((equipped || spent) && !sameGear(inventory.getSlot(source).getStack(), record.original)) {
+            // A refill or a manual rearrangement can move the original. Only
+            // follow a unique match. Never overwrite the new occupant.
+            int found = -1;
+            for (int slot = 9; slot < 45; slot++) {
+                if (slot == record.destination || slot >= 36 && locked(slot - 36)) continue;
+                if (!sameGear(inventory.getSlot(slot).getStack(), record.original)) continue;
+                if (found >= 0 && record.original != null) {
+                    found = -1;
+                    break;
+                }
+                found = slot;
+                if (record.original == null) break;
             }
-            if (consumedArmor && worn == null && record.original != null) {
-                return exchange(record.module, record.source, record.destination, completed);
-            }
+            source = found;
         }
+        if (source >= 0 && equipped) return exchange(record.module, record.destination, source, completed);
+        if (source >= 0 && spent) return exchange(record.module, source, record.destination, completed);
+        if (source < 0) mod.notice("Restore skipped • original gear missing or ambiguous");
         completed.run();
         return true;
     }
@@ -1041,6 +1055,18 @@ public final class PitItems {
 
     private ItemStack ownerStack;
     private long ownerUntil;
+
+    boolean manualFill() {
+        if (!(mc.currentScreen instanceof GuiContainer) || mc.thePlayer == null
+            || mc.thePlayer.inventory.getItemStack() != null || inventoryInputLocked()) return false;
+        GuiContainer gui = (GuiContainer) mc.currentScreen;
+        int x = Mouse.getX() * gui.width / mc.displayWidth;
+        int y = gui.height - Mouse.getY() * gui.height / mc.displayHeight - 1;
+        Slot hovered = mouseSlot(gui, x, y);
+        if (hovered != null && hovered.getHasStack() && hovered.canTakeStack(mc.thePlayer)
+            && allowsRepeatedShiftClick(gui, x, y)) click(gui, hovered, 0, 1);
+        return true;
+    }
 
     boolean allowsRepeatedShiftClick(GuiContainer gui, int mouseX, int mouseY) {
         if (inventoryInputLocked() || blockedMouseButtons.get(0)) return false;

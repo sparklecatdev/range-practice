@@ -387,7 +387,8 @@ public final class RangePractice {
         if (key == 0 || items.inventoryInputLocked() || items.cursorNeedsPlacement()) return false;
         for (Module module : Module.values()) {
             if (!module.included() || controls.manualKeys.get(module) != key || controls.locked.get(module)) continue;
-            if (screen) return pit.manualScreen(module);
+            if (screen) return module == Module.INVENTORY_FILL ? !combat.paused() && items.manualFill() : pit.manualScreen(module);
+            if (module == Module.INVENTORY_FILL || module == Module.CARE_PACKAGE || module == Module.AUTO_RECONNECT) return false;
             if (!engine.canPlay() || combat.paused() || overlay.cameraActive() || !mc.thePlayer.isEntityAlive()
                 || mc.thePlayer.isSpectator()) return false;
             items.scheduleSwap(module, () -> {
@@ -423,7 +424,7 @@ public final class RangePractice {
 
     private void handleBind(int key) {
         if (key == 0) return;
-        if (key != 0 && engine.inPitWorld() && mc.thePlayer.isEntityAlive() && !overlay.cameraActive()) {
+        if (engine.inPitWorld() && mc.thePlayer.isEntityAlive() && !overlay.cameraActive()) {
             if (key == controls.venomPanicKey) {
                 combat.requestVenomRestore();
                 return;

@@ -456,7 +456,12 @@ final class PracticeEngine {
         }
         if (controls.value(Option.SCRIPT_MODE) == 0) return runAction(ScriptRule.Action.MIDDLE_SLOT, aimedTarget());
         for (ScriptRule rule : controls.scripts) {
-            if (rule.enabled && tick >= rule.nextTick && runAction(rule.action, aimedTarget())) {
+            if (!rule.enabled || tick < rule.nextTick) continue;
+            boolean used;
+            if (rule.action == ScriptRule.Action.EGG) used = mod.combat.manualScriptUse(false);
+            else if (pit && rule.action == ScriptRule.Action.SOUP) used = mod.combat.manualScriptUse(true);
+            else used = runAction(rule.action, aimedTarget());
+            if (used) {
                 rule.nextTick = tick + rule.cooldown;
                 return true;
             }

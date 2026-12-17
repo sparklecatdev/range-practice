@@ -368,6 +368,8 @@ final class PitCombat {
             shotY = player.posY;
             shotZ = player.posZ;
         }
+        // Input events may queue a use after START, before this END tick.
+        if (useQueued) return true;
         if (autoUse != null) {
             if (now < useUntil && player.getHeldItem() == autoUse && player.isUsingItem()) {
                 return true;
@@ -434,6 +436,14 @@ final class PitCombat {
         return !mod.pit.inSpawn() && !holdingBow() && !player().isUsingItem() && !useDown
             && player().getHealth() < player().getMaxHealth()
             && useConsumable(Consumable.SOUP);
+    }
+
+    boolean manualScriptUse(boolean soup) {
+        if (pendingUse != null || now() < nextUseAttempt) return false;
+        int slot = items.find(9, stack -> soup ? Consumable.SOUP.ready(stack) : stack.getItem() == Items.egg);
+        if (!queueItemUse(slot, soup ? Consumable.SOUP : null)) return false;
+        manualUse = true;
+        return true;
     }
 
     boolean throwPracticeEgg(int slot) {

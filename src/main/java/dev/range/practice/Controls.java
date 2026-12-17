@@ -362,7 +362,7 @@ final class Controls {
                 case AUTO_POD: case AUTO_ARMA: case AUTO_DARK: case PAPARAZZI: case VENOM_SWAP:
                 case AUTO_BOW: case BULLET_TIME: case W_TAP: case AUTO_CLICKER: case RIGHT_CLICKER:
                 case AUTO_SPRINT: case SCRIPTS: case AUTO_PARTY: case PARTY_WARPER: case LOBBY_FOLLOW:
-                case AUTO_MATH: case CARE_PACKAGE: case AUTO_RECONNECT: return true;
+                case INVENTORY_FILL: case AUTO_MATH: case CARE_PACKAGE: case AUTO_RECONNECT: return true;
                 default: return false;
             }
         }
