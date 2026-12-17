@@ -383,7 +383,46 @@ public final class RangePractice {
         }
     }
 
+    private boolean manualBind(int key, boolean screen) {
+        if (key == 0 || items.inventoryInputLocked() || items.cursorNeedsPlacement()) return false;
+        for (Module module : Module.values()) {
+            if (!module.included() || controls.manualKeys.get(module) != key || controls.locked.get(module)) continue;
+            if (screen) return pit.manualScreen(module);
+            if (!engine.canPlay() || combat.paused() || overlay.cameraActive() || !mc.thePlayer.isEntityAlive()
+                || mc.thePlayer.isSpectator()) return false;
+            items.scheduleSwap(module, () -> {
+                if (combat.paused()) return false;
+                switch (module) {
+                    case AUTO_CLICKER: KeyBinding.onTick(mc.gameSettings.keyBindAttack.getKeyCode()); break;
+                    case RIGHT_CLICKER: KeyBinding.onTick(mc.gameSettings.keyBindUseItem.getKeyCode()); break;
+                    case AUTO_SPRINT: mc.thePlayer.setSprinting(true); break;
+                    case W_TAP: dev.range.practice.foxtrot.Combat.Wtap.instance.manualTap(); break;
+                    case AUTO_OBI: case SCRIPTS: return engine.manual(module);
+                    case AUTO_PARTY: case AUTO_MATH: case PARTY_WARPER: case LOBBY_FOLLOW: case FEATHER_SWAP:
+                        return pit.manual(module);
+                    default: return combat.manual(module);
+                }
+                return true;
+            }, true);
+            return true;
+        }
+        return false;
+    }
+
+    @SubscribeEvent
+    public void manualScreenKey(GuiScreenEvent.KeyboardInputEvent.Pre event) {
+        if (Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent() && manualBind(Keyboard.getEventKey(), true))
+            event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void manualScreenMouse(GuiScreenEvent.MouseInputEvent.Pre event) {
+        if (Mouse.getEventButton() >= 0 && Mouse.getEventButtonState() && manualBind(Mouse.getEventButton() - 100, true))
+            event.setCanceled(true);
+    }
+
     private void handleBind(int key) {
+        if (key == 0) return;
         if (key != 0 && engine.inPitWorld() && mc.thePlayer.isEntityAlive() && !overlay.cameraActive()) {
             if (key == controls.venomPanicKey) {
                 combat.requestVenomRestore();
@@ -398,8 +437,9 @@ public final class RangePractice {
                 return;
             }
         }
+        if (manualBind(key, false)) return;
         for (Module module : Module.values()) {
-            if (key == 0 || !module.included() || controls.keys.get(module) != key
+            if (!module.included() || controls.keys.get(module) != key
                 || (!engine.canPlay() && module.page != Controls.Page.RENDER)) {
                 continue;
             }

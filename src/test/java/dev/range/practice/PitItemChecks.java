@@ -75,6 +75,7 @@ public final class PitItemChecks {
         teamColorSettings();
         hudVisibilitySettings();
         cakeClickerMigration();
+        manualSettings();
         require(PracticeHud.combatTargetRecent(119, 20, 5) && !PracticeHud.combatTargetRecent(120, 20, 5),
             "combat HUD lasts until the configured timeout");
         require(!PracticeHud.combatTargetRecent(20, 20, 0) && !PracticeHud.combatTargetRecent(19, 20, 5),
@@ -627,6 +628,27 @@ public final class PitItemChecks {
             Files.deleteIfExists(directory.resolve("profiles"));
             Files.deleteIfExists(settings);
             Files.delete(directory);
+        }
+    }
+
+    private static void manualSettings() throws IOException {
+        Path directory = Files.createTempDirectory("range-manual-");
+        try {
+            SettingsStore store = new SettingsStore(directory);
+            Controls controls = new Controls();
+            for (Controls.Module module : Controls.Module.values()) {
+                if (module.manualAction()) controls.manualKeys.put(module, -98);
+            }
+            controls.values.put(Controls.Option.AURA_DURATION, 23);
+            store.save(controls);
+            Controls restored = new Controls();
+            store.load(restored);
+            require(restored.manualKeys.equals(controls.manualKeys), "manual mouse binds round trip");
+            require(restored.value(Controls.Option.AURA_DURATION) == 23, "Aura timer persists");
+            require(!restored.active(Controls.Module.AUTO_AURA_ITEM), "manual key leaves automation off");
+        } finally {
+            Files.deleteIfExists(directory.resolve("settings.properties"));
+            Files.deleteIfExists(directory);
         }
     }
 

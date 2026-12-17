@@ -16,7 +16,16 @@ public class AutoQuickMath {
     private long due;
 
     public void schedule(String expression) {
-        if (!enabled || expression.length() > 80) return;
+        if (enabled) solve(expression, false);
+    }
+
+    public void solveNow(String expression) {
+        if (enabled && answer == null) return;
+        solve(expression, true);
+    }
+
+    private void solve(String expression, boolean immediate) {
+        if (expression.length() > 80) return;
         try {
             double number = evaluate(expression);
             if (!Double.isFinite(number) || number < Integer.MIN_VALUE || number > Integer.MAX_VALUE) return;
@@ -26,6 +35,11 @@ public class AutoQuickMath {
             due = System.currentTimeMillis() + delay;
             player = Minecraft.getMinecraft().thePlayer;
             answer = Integer.toString((int) number);
+            if (immediate) {
+                player.sendChatMessage(answer);
+                answer = null;
+                player = null;
+            }
         } catch (IllegalArgumentException ignored) {
             // The server sent a prompt outside the supported arithmetic format.
         }

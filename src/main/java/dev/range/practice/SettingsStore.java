@@ -168,6 +168,7 @@ final class SettingsStore {
             String name = module.name().toLowerCase(Locale.ROOT);
             data.setProperty(name + ".enabled", controls.enabled.get(module).toString());
             data.setProperty(name + ".locked", controls.locked.get(module).toString());
+            if (module.manualAction()) data.setProperty(name + ".manual_key", controls.manualKeys.get(module).toString());
             data.setProperty(name + ".key", controls.keys.get(module).toString());
             if (controls.hiddenMenuEntries.contains(module)) {
                 data.setProperty(name + ".show_in_menu", "false");
@@ -223,6 +224,7 @@ final class SettingsStore {
             String name = module.name().toLowerCase(Locale.ROOT);
             controls.enabled.put(module, bool(data, name + ".enabled", module == Module.HUD_STATS));
             controls.locked.put(module, bool(data, name + ".locked", false));
+            controls.manualKeys.put(module, module.manualAction() ? number(data, name + ".manual_key", 0, -100, 255) : 0);
             controls.keys.put(module, number(data, name + ".key", 0, -100, 255));
             if (module.included() && !bool(data, name + ".show_in_menu", true)) controls.hiddenMenuEntries.add(module);
             if (module.hasHudEntry() && !bool(data, name + ".show_in_hud", true)) {

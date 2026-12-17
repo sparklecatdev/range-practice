@@ -355,6 +355,18 @@ final class Controls {
             return !COMPANION_MODULES.contains(this);
         }
 
+        boolean manualAction() {
+            switch (this) {
+                case AUTO_AURA_ITEM: case AUTO_HEAL_EGG: case AUTO_GHEAD: case AUTO_STEAK: case AUTO_POTATO:
+                case AUTO_OBI: case FEATHER_SWAP: case AUTO_MISERY: case AUTO_CHECKOUT: case AUTO_PHOENIX:
+                case AUTO_POD: case AUTO_ARMA: case AUTO_DARK: case PAPARAZZI: case VENOM_SWAP:
+                case AUTO_BOW: case BULLET_TIME: case W_TAP: case AUTO_CLICKER: case RIGHT_CLICKER:
+                case AUTO_SPRINT: case SCRIPTS: case AUTO_PARTY: case PARTY_WARPER: case LOBBY_FOLLOW:
+                case AUTO_MATH: case CARE_PACKAGE: case AUTO_RECONNECT: return true;
+                default: return false;
+            }
+        }
+
         boolean hasHudEntry() {
             return included() && page != Page.RENDER && parts.isEmpty();
         }
@@ -660,6 +672,7 @@ final class Controls {
 
     final EnumMap<Module, Boolean> enabled = new EnumMap<>(Module.class);
     final EnumMap<Module, Boolean> locked = new EnumMap<>(Module.class);
+    final EnumMap<Module, Integer> manualKeys = new EnumMap<>(Module.class);
     final EnumMap<Module, Integer> keys = new EnumMap<>(Module.class);
     final EnumMap<Option, Integer> values = new EnumMap<>(Option.class);
     final EnumMap<EspGroup, Integer> espColors = new EnumMap<>(EspGroup.class);
@@ -688,6 +701,7 @@ final class Controls {
             enabled.put(module, module == Module.HUD_STATS);
             locked.put(module, false);
             keys.put(module, 0);
+            manualKeys.put(module, 0);
         }
         for (Option option : Option.values()) {
             values.put(option, option.initial);

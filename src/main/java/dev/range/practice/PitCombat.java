@@ -92,7 +92,8 @@ final class PitCombat {
     private boolean useDown, holdingUse;
     private boolean useQueued, usePressedThisTick;
     private boolean podTriggered, phoenixTriggered, podDamaged;
-    private boolean eggOffered;
+    private boolean eggOffered, manualUse, singleShot, boundVenom;
+    private int bulletReturn = -1, bulletSlot;
     private int eggSlot = -1, eggReturn, eggCount;
 
     private enum VenomStage { READY, VENOM, DEFENSE }
@@ -170,6 +171,8 @@ final class PitCombat {
             holdUse(false);
             world = mc.theWorld;
             owner = player();
+            manualUse = singleShot = boundVenom = false;
+            bulletReturn = -1;
             darkRestorePending = false;
             pants = boots = manualPants = venomWeapon = darkWeapon = null;
             manualVenomPants = venomDefensePants = autoArmaBoots = null;
@@ -233,7 +236,7 @@ final class PitCombat {
             if (mod.pit.venomUntil <= now()) {
                 venomRestored = false;
             }
-            if (!on(Module.VENOM_SWAP) || !controls.manualVenom()) {
+            if (!boundVenom && (!on(Module.VENOM_SWAP) || !controls.manualVenom())) {
                 restoreRequested |= venomStage != VenomStage.READY;
             }
             if (restoreRequested || venomStage == VenomStage.READY && hasVenomGear() && !venomActive() && (value(Option.VENOM_RESTORE) == 1
@@ -253,7 +256,7 @@ final class PitCombat {
         if (useQueued) {
             useQueued = false;
             ItemStack expected = bowStack == null ? autoUse : bowStack;
-            boolean allowed = bowStack != null ? on(Module.AUTO_BOW) && !mod.pit.inSpawn() : autoUseAllowed();
+            boolean allowed = bowStack != null ? (singleShot || on(Module.AUTO_BOW)) && !mod.pit.inSpawn() : autoUseAllowed();
             if (!ready || !allowed || expected == null || owner.getHeldItem() != expected
                 || owner.isUsingItem() || RangePractice.physical(use) || use.getKeyCode() == 0) {
                 cancelBow();
@@ -270,7 +273,7 @@ final class PitCombat {
         }
         if (holdingUse) {
             ItemStack held = owner.getHeldItem();
-            if (ready && owner.isUsingItem() && (bowStack != null && held == bowStack && on(Module.AUTO_BOW)
+            if (ready && owner.isUsingItem() && (bowStack != null && held == bowStack && (singleShot || on(Module.AUTO_BOW))
                 || autoUse != null && held == autoUse && autoUseAllowed() && now() < useUntil)) {
                 holdUse(true);
             } else {
@@ -288,6 +291,7 @@ final class PitCombat {
                 fireAt = now() + value(Option.BOW_DRAW) + random.nextInt(value(Option.BOW_VARIATION) + 1);
                 holdUse(true);
             } else {
+                singleShot = false;
                 bowStack = null;
                 nextDraw = now() + 10;
             }
@@ -462,8 +466,10 @@ final class PitCombat {
     }
 
     private boolean autoUseAllowed() {
-        if (!mod.engine.inPitWorld()) return autoConsumable == null && on(Module.SCRIPTS);
-        return autoConsumable != null && !mod.pit.inSpawn()
+        if (manualUse) return true;
+        if (autoConsumable == null) return on(Module.SCRIPTS);
+        if (!mod.engine.inPitWorld()) return false;
+        return !mod.pit.inSpawn()
             && (autoConsumable == Consumable.SOUP ? on(Module.SCRIPTS) : on(autoConsumable.module));
     }
 
@@ -477,6 +483,7 @@ final class PitCombat {
                 restoreConsumableSlot();
             }
             autoUse = null;
+            manualUse = false;
             autoConsumable = null;
             useQueued = false;
             holdUse(false);
@@ -598,6 +605,16 @@ final class PitCombat {
         if (wanted == null || pants != null) {
             return;
         }
+        int slot = pantsSlot(wanted);
+        if (slot < 0 || !items.swapReady(wanted, slot)) return;
+        Module owner = wanted;
+        items.equip(owner, slot, 1, swapped -> {
+            pants = swapped;
+            pantsOwner = owner;
+        });
+    }
+
+    private int pantsSlot(Module wanted) {
         int slot;
         switch (wanted) {
             case AUTO_POD: slot = podSlot(); break;
@@ -609,12 +626,7 @@ final class PitCombat {
                 break;
             default: slot = items.find(36, PitItems::nonVenomDarks); break;
         }
-        if (slot < 0 || !items.swapReady(wanted, slot)) return;
-        Module owner = wanted;
-        items.equip(owner, slot, 1, swapped -> {
-            pants = swapped;
-            pantsOwner = owner;
-        });
+        return slot;
     }
 
     static boolean atHealth(EntityLivingBase player, int tenths) {
@@ -633,7 +645,7 @@ final class PitCombat {
     }
 
     boolean venomActive() {
-        return world != null && !venomRestored && !restoreRequested && !controls.manualVenom()
+        return world != null && !venomRestored && !restoreRequested && !controls.manualVenom() && !boundVenom
             && on(Module.VENOM_SWAP) && mod.pit.venomUntil > now();
     }
 
@@ -701,7 +713,7 @@ final class PitCombat {
                 pantsOwner = null;
                 boolean proceed = venomAfterPantsRestore;
                 venomAfterPantsRestore = false;
-                if (proceed && !restoreRequested && on(Module.VENOM_SWAP) && controls.manualVenom()) equipManualVenom();
+                if (proceed && !restoreRequested && (boundVenom || on(Module.VENOM_SWAP) && controls.manualVenom())) equipManualVenom();
             })) return true;
             venomAfterPantsRestore = false;
             mod.chat("Unlock the original pants slot before starting Venom Swap");
@@ -762,6 +774,7 @@ final class PitCombat {
             return;
         }
         venomStage = VenomStage.READY;
+        boundVenom = false;
         if (venomWeapon != null) {
             items.restore(venomWeapon, () -> venomWeapon = null);
             return;
@@ -922,6 +935,47 @@ final class PitCombat {
         }
     }
 
+    boolean manual(Module module) {
+        if (player().isUsingItem() || !items.canSwap()) return false;
+        for (Consumable item : Consumable.values()) {
+            if (module != item.module) continue;
+            if (pendingUse != null || now() < nextUseAttempt || now() < cooldowns.getOrDefault(item, 0L)) return false;
+            if (!queueItemUse(items.find(9, item::ready), item)) return false;
+            manualUse = true;
+            return true;
+        }
+        switch (module) {
+            case AUTO_ARMA: return action(Module.ARMA_SWAP);
+            case AUTO_DARK: return action(Module.DARK_SWAP);
+            case VENOM_SWAP:
+                if (!cycleVenom()) return false;
+                boundVenom = venomStage != VenomStage.READY || items.movingGear(module);
+                return true;
+            case AUTO_BOW:
+                singleShot = true;
+                if (bow(false) && bowStack != null) return true;
+                singleShot = false;
+                return false;
+            case BULLET_TIME:
+                if (bulletReturn >= 0 && player().inventory.currentItem == bulletSlot) {
+                    if (items.locked(bulletReturn) || !items.selectHotbar(module, bulletReturn)) return false;
+                    bulletReturn = -1;
+                    return true;
+                }
+                int slot = items.find(9, dev.range.practice.foxtrot.Misc.AutoBulletTime::hasBulletTime);
+                int previous = player().inventory.currentItem;
+                if (slot < 0 || !items.selectHotbar(module, slot)) return false;
+                bulletSlot = slot;
+                bulletReturn = previous;
+                return true;
+            case AUTO_MISERY: case AUTO_POD: case AUTO_PHOENIX: case AUTO_CHECKOUT: case PAPARAZZI:
+                if (venomStage != VenomStage.READY || venomArmor[1] != null || pants != null) return false;
+                if (manualPants != null) return items.restore(manualPants, true, () -> manualPants = null);
+                return items.equip(module, pantsSlot(module), 1, swapped -> manualPants = swapped);
+            default: return false;
+        }
+    }
+
     boolean action(Module module) {
         switch (module) {
             case ARMA_SWAP:
@@ -989,7 +1043,7 @@ final class PitCombat {
     }
 
     private boolean bow(boolean right) {
-        if (right || !on(Module.AUTO_BOW) || !holdingBow() || mod.pit.inSpawn()) {
+        if (right || !(singleShot || on(Module.AUTO_BOW)) || !holdingBow() || mod.pit.inSpawn()) {
             cancelBow();
             return false;
         }
@@ -1003,6 +1057,7 @@ final class PitCombat {
                 face(target, true, 180);
                 if (now() >= fireAt) {
                     releaseTelebow(bowStack, player().getItemInUseDuration());
+                    singleShot = false;
                     bowStack = null;
                     holdUse(false);
                     nextDraw = now() + value(Option.BOW_PAUSE);
@@ -1027,6 +1082,7 @@ final class PitCombat {
             && !RangePractice.physical(mc.gameSettings.keyBindUseItem)) {
             owner.clearItemInUse();
         }
+        singleShot = false;
         bowStack = null;
         useQueued = false;
         holdUse(false);

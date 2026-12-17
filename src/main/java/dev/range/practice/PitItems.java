@@ -492,7 +492,7 @@ public final class PitItems {
             for (Module module : new ArrayList<>(pendingSwaps.keySet())) {
                 PendingSwap pending = pendingSwaps.get(module);
                 if (pending == null) continue;
-                if (!pending.matches() || !controls.active(module) || !mod.engine.canPlay() || mod.overlay.cameraActive()) {
+                if (!pending.matches() || (pending.manual ? controls.locked.get(module) : !controls.active(module)) || !mod.engine.canPlay() || mod.overlay.cameraActive()) {
                     pendingSwaps.remove(module);
                 } else if (clientTick >= pending.due) {
                     pendingSwaps.remove(module);
@@ -538,11 +538,15 @@ public final class PitItems {
     }
 
     boolean scheduleSwap(Module module, BooleanSupplier action) {
+        return scheduleSwap(module, action, false);
+    }
+
+    boolean scheduleSwap(Module module, BooleanSupplier action, boolean manual) {
         int delay = controls.swapDelay(module);
         if (pendingSwaps.containsKey(module)) return true;
         if (delay == 0 && inventoryMove == null && clientTick >= retryAfter) return action.getAsBoolean();
         if (mc.thePlayer == null || !mc.thePlayer.isEntityAlive()) return false;
-        pendingSwaps.putIfAbsent(module, new PendingSwap(clientTick + delay, action));
+        pendingSwaps.putIfAbsent(module, new PendingSwap(clientTick + delay, action, manual));
         return true;
     }
 
@@ -592,7 +596,10 @@ public final class PitItems {
         private final int due;
         private final BooleanSupplier action;
 
-        PendingSwap(int due, BooleanSupplier action) {
+        private final boolean manual;
+
+        PendingSwap(int due, BooleanSupplier action, boolean manual) {
+            this.manual = manual;
             this.due = due;
             this.action = action;
         }
@@ -966,7 +973,7 @@ public final class PitItems {
         if (inventoryInputLocked() && gui == inventoryMove.gui) {
             if (button >= 0) {
                 blockedMouseButtons.set(button, pressed);
-                if (pressed && active(Module.VENOM_SWAP) && button - 100 == controls.venomPanicKey) {
+                if (pressed && button - 100 == controls.venomPanicKey) {
                     mod.combat.requestVenomRestore();
                 }
             }
@@ -1191,7 +1198,7 @@ public final class PitItems {
         if (!(event.gui instanceof GuiContainer)) return;
         GuiContainer gui = (GuiContainer) event.gui;
         if (inventoryInputLocked() && gui == inventoryMove.gui) {
-            if (active(Module.VENOM_SWAP) && Keyboard.getEventKey() == controls.venomPanicKey
+            if (controls.venomPanicKey != 0 && Keyboard.getEventKey() == controls.venomPanicKey
                 && Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent()) {
                 mod.combat.requestVenomRestore();
             }

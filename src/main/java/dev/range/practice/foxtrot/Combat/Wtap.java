@@ -23,6 +23,14 @@ public class Wtap {
     public static boolean selectHits = false;
     public static float maxDistance = 3;
 
+    private boolean manual;
+
+    public void manualTap() {
+        if (active || !canTrigger()) return;
+        hitTime = System.currentTimeMillis();
+        active = manual = true;
+    }
+
     private boolean active = false;
     private boolean releasing = false;
     private long hitTime = 0L;
@@ -42,10 +50,10 @@ public class Wtap {
         boolean forward = physicalKey(key);
         long now = System.currentTimeMillis();
 
-        if (!RangePracticeHooks.featureEnabled.test("W_TAP", enabled) || !forward
+        if (mc.thePlayer == null || mc.currentScreen != null || !manual && !RangePracticeHooks.featureEnabled.test("W_TAP", enabled) || !forward
             || (releasing ? now - releaseTime >= (long) repressDelay : !canTrigger())) {
             if (releasing) KeyBinding.setKeyBindState(key, forward && mc.currentScreen == null && mc.inGameHasFocus);
-            active = releasing = false;
+            active = releasing = manual = false;
         } else if (!releasing && now - hitTime >= (long) releaseDelay) {
             releasing = true;
             releaseTime = now;

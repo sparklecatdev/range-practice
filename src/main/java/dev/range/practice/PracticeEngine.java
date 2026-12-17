@@ -448,6 +448,22 @@ final class PracticeEngine {
         }
     }
 
+    boolean manual(Module module) {
+        if (!ready()) return false;
+        if (module == Module.AUTO_OBI) {
+            return refill(stack -> stack.getItem() == net.minecraft.item.Item.getItemFromBlock(Blocks.obsidian),
+                find(0, 9, stack -> stack.getItem() == net.minecraft.item.Item.getItemFromBlock(Blocks.obsidian)), module, true);
+        }
+        if (controls.value(Option.SCRIPT_MODE) == 0) return runAction(ScriptRule.Action.MIDDLE_SLOT, aimedTarget());
+        for (ScriptRule rule : controls.scripts) {
+            if (rule.enabled && tick >= rule.nextTick && runAction(rule.action, aimedTarget())) {
+                rule.nextTick = tick + rule.cooldown;
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean runScripts(EntityLivingBase aimed, boolean newTarget, boolean wounded, boolean killed) {
         if (!controls.active(Module.SCRIPTS)) {
             return false;
@@ -490,7 +506,7 @@ final class PracticeEngine {
         switch (action) {
             case MIDDLE_SLOT: return mod.items.selectHotbar(Module.SCRIPTS, controls.value(Option.MIDDLE_SLOT) - 1);
             case SOUP: return pit ? mod.combat.useSoup() : healWithSoup();
-            case EGG: return !pit && aimed != null && throwEgg();
+            case EGG: return aimed != null && throwEgg();
             case REFILL: return refillPotion();
             default: throw new IllegalArgumentException("Unsupported script action");
         }
@@ -563,6 +579,10 @@ final class PracticeEngine {
     }
 
     private boolean refill(Predicate<ItemStack> matcher, int destination, Module module) {
+        return refill(matcher, destination, module, false);
+    }
+
+    private boolean refill(Predicate<ItemStack> matcher, int destination, Module module, boolean manual) {
         if (player.openContainer != player.inventoryContainer || player.inventory.getItemStack() != null) {
             return false;
         }
@@ -579,7 +599,7 @@ final class PracticeEngine {
         }
         int source = find(9, 36, matcher);
         if (source < 0 || !mod.items.canSwap()
-            || module == Module.AUTO_OBI && !mod.items.swapReady(module, source * 9 + destination)) {
+            || !manual && module == Module.AUTO_OBI && !mod.items.swapReady(module, source * 9 + destination)) {
             return false;
         }
         return mod.items.swapInventorySlotToHotbar(module, source, destination);

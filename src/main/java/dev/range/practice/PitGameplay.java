@@ -167,6 +167,8 @@ public final class PitGameplay {
     private boolean maskedScoreboard;
     private String partyInvite, partyAccept;
     private boolean partySent;
+    private String mathPrompt;
+    private long mathUntil;
     private long partyUntil, nextDenick;
     private Field rightClick, jumpTicks, particleLayers;
     private boolean particleFilterUnavailable;
@@ -218,7 +220,7 @@ public final class PitGameplay {
             venomUntil = pinUntil = activeUntil = nextIdle = nextFeatherSwap = checkFeatherAt = 0;
             nextWarp = 0;
             nextDenick = 0;
-            partyInvite = null;
+            partyInvite = mathPrompt = null;
             paparazziNotified = wasDead = false;
             events.clear();
             menuEvents.clear();
@@ -264,7 +266,7 @@ public final class PitGameplay {
         } else {
             paparazziNotified = false;
         }
-        if (!dead && !mc.thePlayer.isSpectator()) clickCarePackage();
+        if (!dead && !mc.thePlayer.isSpectator()) clickCarePackage(false);
         if (dead || mc.thePlayer.isSpectator() || mc.currentScreen != null || mod.overlay.cameraActive() || !mc.inGameHasFocus) {
             return;
         }
@@ -420,9 +422,9 @@ public final class PitGameplay {
     private void serverCommands() {
         long time = System.currentTimeMillis();
         if (partyInvite != null) {
-            if (time >= partyUntil || !on(Module.AUTO_PARTY) || !listed("party", partyInvite)) {
+            if (time >= partyUntil || !listed("party", partyInvite)) {
                 partyInvite = null;
-            } else if (!partySent && send(partyAccept)) {
+            } else if (on(Module.AUTO_PARTY) && !partySent && send(partyAccept)) {
                 partySent = true;
                 return;
             }
@@ -573,7 +575,7 @@ public final class PitGameplay {
             trackEvent(part.trim(), now);
         }
         mod.combat.status(line);
-        if (type != 2 && on(Module.AUTO_PARTY)) {
+        if (type != 2 && (on(Module.AUTO_PARTY) || controls.manualKeys.get(Module.AUTO_PARTY) != 0)) {
             String inviter = partyInviter(line);
             if (!inviter.isEmpty() && listed("party", inviter)
                 && (!inviter.equalsIgnoreCase(partyInvite) || System.currentTimeMillis() >= partyUntil)) {
@@ -587,10 +589,12 @@ public final class PitGameplay {
                 mod.chat("Auto Party kept your current party");
             }
         }
-        if (on(Module.AUTO_MATH) && (type == 1 || line.regionMatches(true, 0, "QUICK MATHS", 0, 11))) {
+        if ((on(Module.AUTO_MATH) || controls.manualKeys.get(Module.AUTO_MATH) != 0) && (type == 1 || line.regionMatches(true, 0, "QUICK MATHS", 0, 11))) {
             Matcher maths = MATH.matcher(line);
             if (maths.matches()) {
-                mod.foxtrot.solveMath(maths.group(1));
+                mathPrompt = maths.group(1);
+                mathUntil = System.currentTimeMillis() + 12000;
+                if (on(Module.AUTO_MATH)) mod.foxtrot.solveMath(mathPrompt);
             }
         }
     }
@@ -1023,8 +1027,44 @@ public final class PitGameplay {
 
     private long nextCareClick;
 
-    private void clickCarePackage() {
-        if (!on(Module.CARE_PACKAGE) || !(mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiChest)
+    boolean manualScreen(Module module) {
+        if (module == Module.CARE_PACKAGE && mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiChest
+            && mc.thePlayer != null && !mod.combat.paused()) {
+            clickCarePackage(true);
+            return true;
+        }
+        if (module == Module.AUTO_RECONNECT && lastServer != null && mc.currentScreen != null
+            && (mc.currentScreen instanceof GuiDisconnected || ONECLIENT_DISCONNECTED.equals(mc.currentScreen.getClass().getName()))) {
+            reconnectTried = true;
+            mc.displayGuiScreen(new GuiConnecting(new GuiMultiplayer(new net.minecraft.client.gui.GuiMainMenu()), mc, lastServer));
+            return true;
+        }
+        return false;
+    }
+
+    boolean manual(Module module) {
+        switch (module) {
+            case PARTY_WARPER: return send("/p warp");
+            case LOBBY_FOLLOW: return send(pref("lobby"));
+            case AUTO_PARTY:
+                if (partyInvite == null || partySent || System.currentTimeMillis() >= partyUntil || !listed("party", partyInvite)) return false;
+                return partySent = send(partyAccept);
+            case AUTO_MATH:
+                if (mathPrompt == null || System.currentTimeMillis() >= mathUntil) return false;
+                dev.range.practice.foxtrot.Misc.AutoQuickMath.instance.solveNow(mathPrompt);
+                mathPrompt = null;
+                return true;
+            case FEATHER_SWAP:
+                if (!PitItems.funkyFeather(mc.thePlayer.inventory.getStackInSlot(FEATHER_STORAGE))
+                    && !PitItems.funkyFeather(mc.thePlayer.inventory.getStackInSlot(FEATHER_HOTBAR))) return false;
+                return mod.items.swapInventorySlotToHotbar(module, FEATHER_STORAGE, FEATHER_HOTBAR,
+                    () -> nextFeatherSwap = now() + 100);
+            default: return false;
+        }
+    }
+
+    private void clickCarePackage(boolean manual) {
+        if (!manual && !on(Module.CARE_PACKAGE) || !(mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiChest)
             || !(mc.thePlayer.openContainer instanceof net.minecraft.inventory.ContainerChest)
             || mc.thePlayer.inventory.getItemStack() != null || mod.items.inventoryInputLocked()) return;
         net.minecraft.inventory.ContainerChest chest = (net.minecraft.inventory.ContainerChest) mc.thePlayer.openContainer;
