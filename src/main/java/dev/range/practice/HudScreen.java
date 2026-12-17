@@ -86,6 +86,11 @@ final class HudScreen extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         drawRect(0, 0, width, height, RangeUi.alpha(0x090a0e, mod.controls.backdropOpacity * 123 / 100));
+        if (dragging != null) {
+            int guide = RangeUi.alpha(mod.controls.accentColor(), 100);
+            drawRect(width / 2, 0, width / 2 + 1, height, guide);
+            drawRect(0, height / 2, width, height / 2 + 1, guide);
+        }
         enabledWidgets.clear();
         for (Widget widget : WIDGETS) {
             if (mod.hud.enabled(widget)) enabledWidgets.add(widget);
@@ -119,8 +124,7 @@ final class HudScreen extends GuiScreen {
     private void drawPanel(FontRenderer font, int mouseX, int mouseY) {
         int left = panelLeft();
         int top = panelTop();
-        RangeUi.rounded(left, top, PANEL_WIDTH, panelHeight(), 8, surface(0xff1b1e25));
-        RangeUi.outline(left, top, PANEL_WIDTH, panelHeight(), 8, 1, 0xff343843);
+        RangeUi.panel(left, top, PANEL_WIDTH, panelHeight(), mod.controls.panelOpacity, mod.controls.accentColor());
         String title = confirmReset ? "Reset all HUD settings?"
             : editingEntries ? "Module visibility"
             : choosingWidget ? "Choose a widget" : selected == null ? "HUD Editor" : selected.label();
@@ -161,7 +165,7 @@ final class HudScreen extends GuiScreen {
         }
 
         HudLayout layout = layout();
-        RangeUi.rounded(left + 10, top + 24, PANEL_WIDTH - 20, 1, 0, 0xff343843);
+        RangeUi.rounded(left + 10, top + 24, PANEL_WIDTH - 20, 1, 0, RangeUi.OUTLINE_VARIANT);
         if (targetDetails) {
             slider(font, "Avatar frame", left, top + SIZE_Y, layout.avatarFrame, 0, 100);
             for (TargetPart part : TARGET_PARTS) {
@@ -174,7 +178,7 @@ final class HudScreen extends GuiScreen {
         slider(font, "Background", left, top + BACKGROUND_Y, layout.background, 0, 100);
         for (HudAccent accent : HudAccent.values()) {
             int x = left + FIELD_X + accent.ordinal() * 23;
-            RangeUi.rounded(x, top + ACCENT_Y + 1, 17, 14, 3, 0xff343843);
+            RangeUi.rounded(x, top + ACCENT_Y + 1, 17, 14, 3, RangeUi.OUTLINE_VARIANT);
             int tint = accent == HudAccent.DEFAULT ? mod.controls.accentColor() : accent.color;
             RangeUi.rounded(x + 3, top + ACCENT_Y + 4, 11, 8, 2, tint);
             if ((layout.customAccent == null && accent == layout.accent) || over(mouseX, mouseY, x, top + ACCENT_Y, 17, 17)) {
@@ -327,7 +331,7 @@ final class HudScreen extends GuiScreen {
         int track = left + FIELD_X;
         float length = TRACK_WIDTH * (value - min) / (float) (max - min);
         int accent = layout().accentColor(mod.controls);
-        RangeUi.rounded(track, y + 10, TRACK_WIDTH, 3, 1.5f, 0xff393f4d);
+        RangeUi.rounded(track, y + 10, TRACK_WIDTH, 3, 1.5f, RangeUi.HIGHEST);
         RangeUi.rounded(track, y + 10, length, 3, 1.5f, accent);
         RangeUi.rounded(track + length - 3, y + 8, 7, 7, 3.5f, accent);
         right(font, value + "%", left + PANEL_WIDTH - 10, y + 5);
@@ -335,7 +339,7 @@ final class HudScreen extends GuiScreen {
 
     private void button(FontRenderer font, int x, int y, int w, String label, int mouseX, int mouseY, boolean primary) {
         boolean hover = over(mouseX, mouseY, x, y, w, 17);
-        int fill = hover ? 0xff404753 : 0xff2b2f3a;
+        int fill = hover ? RangeUi.HIGHEST : RangeUi.HIGH;
         RangeUi.rounded(x, y, w, 17, 4, surface(primary ? RangeUi.mix(fill, mod.controls.accentColor(), .3f) : fill));
         PracticeHud.text(font, label, x + (w - font.getStringWidth(label)) / 2, y + (17 - font.FONT_HEIGHT) / 2,
             RangeUi.TEXT);
@@ -347,7 +351,7 @@ final class HudScreen extends GuiScreen {
 
     private void toggle(FontRenderer font, int x, int y, int width, String label, boolean checked, int mouseX, int mouseY) {
         boolean hover = over(mouseX, mouseY, x, y, width, 17);
-        RangeUi.rounded(x, y, width, 17, 4, surface(hover ? 0xff404753 : 0xff2b2f3a));
+        RangeUi.rounded(x, y, width, 17, 4, surface(hover ? RangeUi.HIGHEST : RangeUi.HIGH));
         RangeUi.outline(x + 6, y + 4, 9, 9, 2, 1, checked ? mod.controls.accentColor() : RangeUi.MUTED);
         if (checked) RangeUi.rounded(x + 8, y + 6, 5, 5, 1, mod.controls.accentColor());
         PracticeHud.text(font, label, x + 20, y + (17 - font.FONT_HEIGHT) / 2, RangeUi.TEXT);

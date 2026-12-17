@@ -26,16 +26,16 @@ import java.util.List;
 import java.util.Locale;
 
 final class ConsoleScreen extends GuiScreen {
-    private static final int BORDER = 0xff343843;
-    private static final int TEXT = 0xfff2f3f6;
-    private static final int MUTED = 0xffb8bdc9;
-    private static final int FAINT = 0xff9097a6;
+    private static final int BORDER = RangeUi.OUTLINE_VARIANT;
+    private static final int TEXT = RangeUi.TEXT;
+    private static final int MUTED = RangeUi.MUTED;
+    private static final int FAINT = RangeUi.OUTLINE;
     private static final int AMBER = RangeUi.WARNING;
-    private static final int INK = 0xff1b1e25;
-    private static final int SIDEBAR = 0xff16181e;
-    private static final int CARD = 0xff22252e;
-    private static final int HOVER = 0xff2b2f3a;
-    private static final int PRESSED = 0xff393f4d;
+    private static final int INK = RangeUi.LOW;
+    private static final int SIDEBAR = RangeUi.SURFACE;
+    private static final int CARD = RangeUi.CONTAINER;
+    private static final int HOVER = RangeUi.HIGH;
+    private static final int PRESSED = RangeUi.HIGHEST;
     private static final int W = 700;
     private static final int H = 408;
     private static final int SIDEBAR_WIDTH = 148;
@@ -46,11 +46,12 @@ final class ConsoleScreen extends GuiScreen {
     private static final int BOTTOM = H - 33;
     private static final int SETTING_ROW = 55;
     private static final int SEARCH_X = 171;
-    private static final int SEARCH_WIDTH = 232;
+    private static final int SEARCH_WIDTH = 288;
     private static final int SEARCH_Y = 11;
     private static final int POWER_COLUMN = RIGHT - 104;
     private static final int BIND_X = (W - 324) / 2;
     private static final int BIND_Y = (H - 132) / 2;
+    private static final String NAV_ICONS = "\uE5CA\uE87D\uE871\uE566\uE1B8\uE7FD\uE55C\uE8F4\uE86F\uE2C7\uE8B8";
     private static final Page[] NAVIGATION = {
         Page.ACTIVE, Page.FAVORITES, Page.ALL, Page.COMBAT, Page.MOVEMENT, Page.PLAYER,
         Page.WORLD, Page.RENDER, Page.SCRIPTS, Page.PROFILES, Page.CLIENT
@@ -255,7 +256,11 @@ final class ConsoleScreen extends GuiScreen {
     }
 
     private void navigation() {
-        text("§lRange Practice", 18, 16, TEXT);
+        rounded(13, 13, 23, 23, 7, accent());
+        RangeUi.diamond(24.5f, 24.5f, 7, SIDEBAR);
+        RangeUi.diamond(24.5f, 24.5f, 3, accent());
+        text("§lRange", 43, 10, TEXT);
+        text("Practice", 43, 25, FAINT);
         int y = 54;
         for (int i = 0; i < NAVIGATION.length; i++) {
             if (i == 3 || i == 8) {
@@ -266,10 +271,10 @@ final class ConsoleScreen extends GuiScreen {
             boolean current = item == page && !searching();
             if (current || over(9, y, SIDEBAR_WIDTH - 18, 25)) {
                 rounded(9, y, SIDEBAR_WIDTH - 18, 25, 5,
-                    current ? RangeUi.mix(HOVER, accent(), .15f) : HOVER);
+                    current ? RangeUi.mix(SIDEBAR, accent(), .19f) : HOVER);
             }
-            if (current) rounded(10, y + 6, 2, 13, 1, accent());
-            text(current ? "§l" + item.label : item.label, 19, y + 5, current ? TEXT : MUTED);
+            RangeUi.icon(NAV_ICONS.charAt(i), 22, y + 12, current ? RangeUi.accentText(accent()) : FAINT);
+            text(current ? "§l" + item.label : item.label, 36, y + 5, current ? RangeUi.accentText(accent()) : MUTED);
             hit(9, y, SIDEBAR_WIDTH - 18, 25, () -> changePage(item));
             y += 27;
         }
@@ -328,6 +333,8 @@ final class ConsoleScreen extends GuiScreen {
     private void moduleList() {
         List<Module> modules = modules();
         heading(searching() ? "Search results" : page.label, "");
+        String count = modules.size() + (modules.size() == 1 ? " module" : " modules");
+        right(count, RIGHT - (controls.hiddenMenuEntries.isEmpty() ? 9 : 135), 64, MUTED);
         if (!controls.hiddenMenuEntries.isEmpty()) hiddenModulesButton(59);
         if (modules.isEmpty()) {
             String message = searching() ? "No matching modules."
@@ -416,16 +423,19 @@ final class ConsoleScreen extends GuiScreen {
         int width = RIGHT - LEFT - 11;
         boolean focused = browsing && module == selected;
         boolean hover = over(LEFT, y, width, height);
-        if (focused || hover) {
-            rounded(LEFT, y + 1, width, height - 2, 5, hover ? HOVER : CARD);
-            if (focused) rounded(LEFT, y + 7, 2, height - 14, 1, accent());
-        }
-        box(LEFT + 8, y + height - 1, width - 16, 1, BORDER);
-        int x = LEFT + 10;
+        boolean active = controls.active(module);
+        int fill = hover ? HOVER : active ? RangeUi.mix(CARD, accent(), .055f) : CARD;
+        rounded(LEFT, y + 2, width, height - 4, 6, RangeUi.alpha(fill, controls.panelOpacity * 255 / 100));
+        if (focused) RangeUi.outline(LEFT, y + 2, width, height - 4, 6, 1, RangeUi.mix(BORDER, accent(), .45f));
+        int centerY = y + height / 2;
+        int marker = active ? RangeUi.accentText(accent()) : FAINT;
+        if (controls.favorites.contains(module)) RangeUi.icon('\uE87D', LEFT + 14, centerY, marker);
+        else rounded(LEFT + 12, centerY - 2, 4, 4, 2, marker);
+        int x = LEFT + 27;
         int textWidth = POWER_COLUMN - x - 15;
         int labelY = y + (controls.menuDescriptions ? 4 : (height - fontRendererObj.FONT_HEIGHT) / 2);
         boolean hidden = controls.hiddenMenuEntries.contains(module);
-        text(fit(module.label + (hidden ? " (hidden)" : ""), textWidth), x, labelY, hidden ? MUTED : TEXT);
+        text(fit(module.label + (hidden ? " (hidden)" : ""), textWidth), x, labelY, hidden ? MUTED : active ? RangeUi.accentText(accent()) : TEXT);
         if (controls.menuDescriptions) {
             String description = module.parent == null ? module.description : module.parent.label + "  ·  " + module.description;
             text(fit(description, textWidth), x, y + 20, MUTED);
@@ -1099,14 +1109,14 @@ final class ConsoleScreen extends GuiScreen {
         int tint = locked || enabled && !active ? AMBER : active ? accent() : MUTED;
         boolean overControl = over(x, y, w, 21);
         if (overControl) rounded(x, y, w, 21, 5, PRESSED);
-        String label = active ? "On" : enabled ? "Paused" : "Off";
+        String label = locked ? "Lock" : enabled && !active ? "Idle" : "";
         text(label, x + 5, y + 4, tint);
         float progress = animate(switches, module, enabled ? 1 : 0, 145);
         int track = x + w - 31;
         int fill = RangeUi.mix(overControl ? PRESSED : BORDER, tint, progress);
-        rounded(track, y + 4, 27, 13, 6, fill);
-        rounded(track + 3 + progress * 14, y + 7, 7, 7, 3.5f,
-            RangeUi.mix(MUTED, INK, progress));
+        rounded(track, y + 3, 29, 15, 7.5f, fill);
+        rounded(track + 3 + progress * 14, y + 6, 9, 9, 4.5f,
+            RangeUi.mix(MUTED, TEXT, progress));
         hit(x, y, w, 21, () -> mod.toggle(module, false));
         if (overControl) {
             hint = locked ? module.label + " is locked"
@@ -1116,9 +1126,10 @@ final class ConsoleScreen extends GuiScreen {
     }
 
     private void button(int x, int y, int w, int h, String caption, Runnable action) {
-        int color = action != null && over(x, y, w, h) ? PRESSED : HOVER;
+        boolean hover = action != null && over(x, y, w, h);
+        int color = hover ? RangeUi.mix(HOVER, accent(), .19f) : HOVER;
         rounded(x, y, w, h, 5, color);
-        RangeUi.outline(x, y, w, h, 5, 1, RangeUi.alpha(BORDER, 146));
+        RangeUi.outline(x, y, w, h, 5, 1, hover ? RangeUi.alpha(accent(), 170) : BORDER);
         center(fit(caption, w - 8), x + w / 2, y + (h - fontRendererObj.FONT_HEIGHT) / 2, action == null ? FAINT : TEXT);
         hit(x, y, w, h, action);
     }

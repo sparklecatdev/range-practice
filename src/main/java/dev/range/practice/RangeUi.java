@@ -14,15 +14,15 @@ final class RangeUi {
     static final int ON_PRIMARY_CONTAINER = 0xfff7f9ff;
     static final int ON_SECONDARY_CONTAINER = 0xffdbe5ff;
     static final int TERTIARY = 0xff9adbd0;
-    static final int SURFACE = 0xff10182d;
-    static final int LOW = 0xff15213a;
-    static final int CONTAINER = 0xff1a2947;
-    static final int HIGH = 0xff223459;
-    static final int HIGHEST = 0xff2b4274;
-    static final int TEXT = 0xfff2f5ff;
-    static final int MUTED = 0xffbecbeb;
-    static final int OUTLINE = 0xff91a5ce;
-    static final int OUTLINE_VARIANT = 0xff364d7a;
+    static final int SURFACE = 0xff101115;
+    static final int LOW = 0xff15171c;
+    static final int CONTAINER = 0xff1c1e25;
+    static final int HIGH = 0xff252831;
+    static final int HIGHEST = 0xff343842;
+    static final int TEXT = 0xfff6f7fc;
+    static final int MUTED = 0xffb1b5c2;
+    static final int OUTLINE = 0xff9196a7;
+    static final int OUTLINE_VARIANT = 0xff30333c;
     static final int ERROR = 0xffff9d9d;
     static final int WARNING = 0xffffc684;
 
@@ -150,11 +150,18 @@ final class RangeUi {
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
     }
 
+    static void panel(int x, int y, int w, int h, int opacity, int accent) {
+        rounded(x - 2, y + 2, w + 4, h + 1, 10, alpha(0, opacity / 2));
+        rounded(x, y, w, h, 8, alpha(LOW, opacity * 255 / 100));
+        outline(x, y, w, h, 8, 1, OUTLINE_VARIANT);
+        rounded(x + 12, y, 28, 2, 1, accent);
+    }
+
     static void hudCard(float x, float y, float w, float h, float r, int accent, boolean border) {
         rounded(x - 2, y + 2, w + 4, h + 1, r + 2, alpha(0, 45));
-        rounded(x, y, w, h, r, alpha(mix(CONTAINER, accent, .10f), 223));
+        rounded(x, y, w, h, r, alpha(mix(LOW, accent, .035f), 231));
         if (border) {
-            outline(x, y, w, h, r, 1f, alpha(mix(OUTLINE, accent, .45f), 120));
+            outline(x, y, w, h, r, 1f, alpha(mix(OUTLINE_VARIANT, accent, .22f), 175));
         }
     }
 

@@ -75,10 +75,9 @@ final class AccentPickerScreen extends GuiScreen {
         int fx = x + FIELD_X;
         int fy = y + FIELD_Y;
         FontRenderer font = controls.minecraftGuiFont ? mc.fontRendererObj : RangeUi.font(mc);
-        int border = 0xff424750;
+        int border = RangeUi.OUTLINE_VARIANT;
         drawRect(0, 0, width, height, RangeUi.alpha(0x090a0e, controls.backdropOpacity * 255 / 100));
-        RangeUi.rounded(x, y, WIDTH, HEIGHT, 9, RangeUi.alpha(0x1b1e25, controls.panelOpacity * 255 / 100));
-        RangeUi.outline(x, y, WIDTH, HEIGHT, 9, 1, border);
+        RangeUi.panel(x, y, WIDTH, HEIGHT, controls.panelOpacity, controls.accentColor());
         PracticeHud.text(font, "§l" + title, x + 14, y + 11, RangeUi.TEXT);
 
         int base = Color.HSBtoRGB(hue, 1, 1);
@@ -102,7 +101,7 @@ final class AccentPickerScreen extends GuiScreen {
         int footer = y + FOOTER_Y;
         RangeUi.rounded(x + 14, footer, 26, BUTTON_HEIGHT, 4, color);
         RangeUi.outline(x + 14, footer, 26, BUTTON_HEIGHT, 4, 1, border);
-        RangeUi.rounded(x + 47, footer, 76, BUTTON_HEIGHT, 4, 0xff252933);
+        RangeUi.rounded(x + 47, footer, 76, BUTTON_HEIGHT, 4, RangeUi.HIGH);
         int hexBorder = hex.isFocused() ? RangeUi.accentText(color) : border;
         RangeUi.outline(x + 47, footer, 76, BUTTON_HEIGHT, 4, 1, valid ? hexBorder : RangeUi.ERROR);
         RangeUi.blend();
@@ -116,7 +115,7 @@ final class AccentPickerScreen extends GuiScreen {
         int x = left() + offset;
         int y = top() + FOOTER_Y;
         int fill = enabled && in(mouseX - left(), mouseY - top(), offset, FOOTER_Y, BUTTON_WIDTH, BUTTON_HEIGHT)
-            ? 0xff3a414d : 0xff2b2f3a;
+            ? RangeUi.HIGHEST : RangeUi.HIGH;
         RangeUi.rounded(x, y, BUTTON_WIDTH, BUTTON_HEIGHT, 4, enabled && accent ? RangeUi.accentFill(fill, color) : fill);
         PracticeHud.text(font, caption, x + (BUTTON_WIDTH - font.getStringWidth(caption)) / 2,
             y + (BUTTON_HEIGHT - font.FONT_HEIGHT) / 2, enabled ? RangeUi.TEXT : RangeUi.MUTED);

@@ -316,11 +316,11 @@ final class PracticeHud {
             String label = box.lines.get(i);
             int size = font.getStringWidth(label) + modulePadding(layout);
             int y = box.y + i * 14;
-            RangeUi.rounded(right - size, y, size, 13, 4, hudFill(layout, RangeUi.alpha(RangeUi.mix(RangeUi.CONTAINER, accent, .10f), 223)));
+            RangeUi.rounded(right - size, y, size, 13, 2, hudFill(layout, RangeUi.alpha(RangeUi.LOW, 231)));
             if (layout.showBorder) {
-                RangeUi.outline(right - size, y, size, 13, 4, 1, hudFill(layout, RangeUi.alpha(accent, 115)));
+                RangeUi.rounded(right - 1, y, 1, 13, 0, hudFill(layout, accent));
             }
-            if (layout.showIcon) RangeUi.diamond(right - 3, y + 6.5f, 2, accent);
+            if (layout.showIcon) RangeUi.rounded(right - 6, y + 5, 3, 3, 1.5f, accent);
             int split = label.indexOf(" §7");
             if (split < 0) {
                 hudText(font, label, right - size + 6, y + 1, textAccent, layout);
